@@ -26,10 +26,11 @@
   --radius-xl:   20px;
   --radius-pill: 999px;
 
-  /* ── Spacing scale (0.25rem / 4px increments) ── */
-  --space-1:  0.25rem;  /*  4px */
-  --space-2:  0.5rem;   /*  8px */
-  --space-3:  0.75rem;  /* 12px */
+  /* ── Spacing scale — mapeo aprobado 6/10/14 (space-1/2/3) + 16/20/24/32 ──
+     (antes 4/8/12/16: se alineó al mapeo del proyecto, dt revisión CSS) */
+  --space-1:  0.375rem; /*  6px */
+  --space-2:  0.625rem; /* 10px */
+  --space-3:  0.875rem; /* 14px */
   --space-4:  1rem;     /* 16px */
   --space-5:  1.25rem;  /* 20px */
   --space-6:  1.5rem;   /* 24px */
