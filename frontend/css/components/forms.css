@@ -60,20 +60,8 @@
    DROP ZONE
    ═══════════════════════════════════════════════════════════ */
       .drop-zone {
-        border: 1px dashed var(--ui-border-2);
-        border-radius: var(--radius-md);
-        padding: var(--space-2) var(--space-3);
         text-align: center;
         cursor: pointer;
-        transition: background 0.2s, border-color 0.2s, transform 0.2s;
-        position: relative;
-        background: linear-gradient(160deg, color-mix(in srgb, var(--ui-warm) 4%, transparent), transparent);
-      }
-      .drop-zone:hover,
-      .drop-zone.dragover {
-        border-color: var(--ui-warn);
-        background: color-mix(in srgb, var(--ui-warm) 7%, transparent);
-        transform: translateY(-1px);
       }
       .drop-zone input {
         position: absolute;
@@ -99,8 +87,6 @@
         font-weight: 600;
       }
       .file-size-warn {
-        color: var(--ui-warn);
-        font-size: var(--text-xs);
         margin-top: var(--space-1);
         font-family: var(--mono);
       }
@@ -135,10 +121,8 @@
       /* FIX revisión (A11Y): hit-area ≥24px sin engordar la banda visual
          (clip en content-box preserva track/thumb delgados). */
       input[type="range"] {
-        height: 24px;
         padding-top: 9px;
         padding-bottom: 9px;
-        background-clip: content-box;
         -webkit-appearance: none;
         appearance: none;
         width: 100%;
@@ -151,26 +135,9 @@
         background: linear-gradient(90deg, var(--ui-warn) var(--pct, 30%), var(--ui-surface-3) var(--pct, 30%));
         cursor: pointer;
       }
-      input[type="range"]::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: var(--ui-warn);
-        box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-warm-bright) 30%, transparent);
-        transition: box-shadow 0.15s, transform 0.15s;
-      }
       input[type="range"]:hover::-webkit-slider-thumb {
         box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-warm-bright) 25%, transparent);
         transform: scale(1.15);
-      }
-      input[type="range"]::-moz-range-thumb {
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: var(--ui-warn);
-        border: none;
-        box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-warm-bright) 30%, transparent);
       }
 
       /* ── Checkboxes modernos ── */

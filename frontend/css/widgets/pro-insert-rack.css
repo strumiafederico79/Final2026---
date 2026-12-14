@@ -54,10 +54,6 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 36px;
-  padding: 0 var(--space-3);
-  background: linear-gradient(180deg, rgba(125, 232, 255, 0.08), transparent);
-  border-bottom: 1px solid var(--pir-border);
   user-select: none;
   cursor: grab;
 }
@@ -68,32 +64,15 @@
 .pir-titlebar-right { display: flex; align-items: center; gap: var(--space-2); }
 .pir-drag { cursor: grab; color: var(--pir-muted); padding: 0 var(--space-1); }
 .pir-drag:active { cursor: grabbing; }
-.pir-title { font-size: var(--text-lg); letter-spacing: 0.03em; font-weight: 700; }
-.pir-count {
-  font-size: var(--text-sm);
-  color: var(--pir-muted);
-  background: rgba(255, 255, 255, 0.05);
-  padding: 0.15rem var(--space-2);
-  border-radius: var(--radius-pill);
-}
 .pir-btn {
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--pir-text);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
-  font-size: var(--text-sm);
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
 }
-.pir-btn:hover { background: rgba(125, 232, 255, 0.15); border-color: var(--pir-accent); }
+.pir-btn:hover { background: rgba(125, 232, 255, 0.15); }
 .pir-btn--icon { padding: var(--space-1) var(--space-2); min-width: 26px; font-weight: 700; }
 .pir-btn--mini { padding: 0.15rem var(--space-1); font-size: var(--text-sm); background: rgba(255, 255, 255, 0.04); min-height: 24px; }
 .pir-btn--accent {
-  background: linear-gradient(135deg, rgba(125, 232, 255, 0.22), rgba(66, 232, 255, 0.18));
-  color: var(--pir-text);
   border: 1px solid rgba(125, 232, 255, 0.45);
-  font-weight: 600;
   padding: 0.3rem 0.7rem;
 }
 .pir-btn--accent:hover {
@@ -120,14 +99,10 @@
 
 /* ── Insert card ── */
 .pir-card {
-  background: linear-gradient(180deg, rgba(125, 232, 255, 0.04), rgba(13, 18, 36, 0.6));
-  border: 1px solid rgba(125, 232, 255, 0.18);
-  border-radius: var(--radius);
   display: flex;
   flex-direction: column;
   padding: var(--space-2) var(--space-2);
   position: relative;
-  transition: border-color 0.15s, background-color 0.15s, transform 0.12s;
   outline: none;
   font-size: var(--text-sm);
   touch-action: manipulation;
@@ -162,7 +137,6 @@
   font-size: var(--text-xs);
   margin-bottom: var(--space-1);
 }
-.pir-card-title { font-size: var(--text-sm); letter-spacing: 0.02em; }
 
 .pir-led {
   display: inline-block;

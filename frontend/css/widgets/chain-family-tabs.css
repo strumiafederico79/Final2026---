@@ -4,7 +4,10 @@
    Resuelve MX-04 (CSS inexistente para chain-family-tabs).
    ════════════════════════════════════════════════════════════════ */
 
-@layer sidebar {
+/* FIX revisión A-2: estaba envuelto en @layer sidebar — una capa nombrada
+   siempre pierde ante lo no-layer, así que la regla R2 (#pasoCadena.chain-r2
+   .process-card-body) perdía contra panels.css aunque tenía más especificidad.
+   Sin layer, la cascada normal decide (gana por especificidad/orden). */
   .chain-family-tabs {
     display: flex;
     gap: 4px;
@@ -71,7 +74,6 @@
     min-width: 80px;
     padding: var(--space-1) var(--space-2);
   }
-}
 
 /* Toggle button para activar/desactivar R2 (sticky en la sidebar) */
 .chain-r2-toggle {

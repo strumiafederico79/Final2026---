@@ -111,19 +111,7 @@
 
       /* ── Loudness meter ── */
       .loudness-meter {
-        background: var(--ui-surface);
-        border: 1px solid var(--ui-border);
         border-left: 2px solid var(--ui-warn);
-        border-radius: 7px;
-        padding: var(--space-2);
-      }
-      .loudness-meter h3 {
-        font-size: var(--text-xs);
-        font-family: var(--mono);
-        letter-spacing: 0.1em;
-        color: var(--ui-warn);
-        text-transform: uppercase;
-        margin-bottom: var(--space-4);
       }
       .lufs-display {
         display: flex;
@@ -131,40 +119,8 @@
         gap: var(--space-5);
         margin-bottom: var(--space-3);
       }
-      .lufs-number {
-        font-family: var(--mono);
-        font-size: var(--text-xl);
-        font-weight: 700;
-        color: var(--ui-warn);
-        line-height: 1;
-        text-shadow: 0 0 14px color-mix(in srgb, var(--ui-warm) 40%, transparent);
-      }
-      .lufs-label {
-        color: var(--ui-muted);
-        font-size: var(--text-xs);
-      }
       .lufs-bar-track {
         flex: 1;
-        height: 20px;
-        background: var(--ui-surface-3);
-        border-radius: 3px;
-        overflow: hidden;
-        position: relative;
-      }
-      .lufs-bar-fill {
-        height: 100%;
-        border-radius: 3px;
-        transition:
-          width 0.15s,
-          background 0.15s;
-      }
-      .lufs-zones {
-        display: flex;
-        justify-content: space-between;
-        font-size: var(--text-xs);
-        font-family: var(--mono);
-        color: var(--ui-muted);
-        margin-top: var(--space-1);
       }
       /* ── Waveform ── */
       .waveform-wrap {
@@ -203,12 +159,7 @@
       }
       /* ── VU Meters ── */
       .meters-wrap {
-        background: var(--ui-surface);
-        border: 1px solid var(--ui-border);
         border-left: 2px solid var(--ui-warn);
-        border-radius: var(--radius-md);
-        padding: var(--space-4);
-        margin-top: var(--space-4);
       }
       .meters-wrap h3 {
         font-size: var(--text-xs);
@@ -224,7 +175,6 @@
       .meters-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: var(--space-3);
       }
       .meter-col {
         display: flex;
@@ -233,10 +183,6 @@
         gap: var(--space-2);
       }
       .meter-col .meter-name {
-        font-size: var(--text-xs);
-        color: var(--ui-muted);
-        font-family: var(--mono);
-        letter-spacing: 0.05em;
         text-transform: uppercase;
       }
       .meter-track {
@@ -264,25 +210,16 @@
         border-radius: 0 0 3px 3px;
       }
       .meter-readout {
-        font-family: var(--mono);
-        font-size: var(--text-sm);
-        color: var(--ui-text);
         font-variant-numeric: tabular-nums;
       }
       .stereo-meter-track {
         width: 100%;
-        height: 24px;
-        background: var(--ui-surface-2);
-        border: 1px solid var(--ui-border);
-        border-radius: var(--radius-xs);
-        position: relative;
         overflow: hidden;
       }
       .stereo-meter-fill {
         position: absolute;
         top: 0;
         bottom: 0;
-        background: var(--ui-warn);
         transition:
           left 0.1s,
           width 0.1s;
@@ -292,8 +229,6 @@
         left: 50%;
         top: 0;
         bottom: 0;
-        width: 1px;
-        background: var(--ui-border-2);
       }
 
       .freqbands-grid {
@@ -306,48 +241,30 @@
         display: flex;
         align-items: center;
         gap: var(--space-2);
-        font-family: var(--mono);
-        font-size: var(--text-xs);
       }
       .freqband-label {
         width: 74px;
         flex-shrink: 0;
-        color: var(--ui-muted);
       }
       .freqband-track {
         flex: 1;
-        height: 5px;
-        background: var(--ui-surface-2);
-        border: 1px solid var(--ui-border);
-        border-radius: 2px;
         overflow: hidden;
       }
       .freqband-fill {
         height: 100%;
         width: 0%;
-        background: linear-gradient(90deg, var(--ui-warn), var(--ui-warn));
         transition: width 0.1s;
       }
       .freqband-val {
         width: 46px;
         flex-shrink: 0;
         text-align: right;
-        color: var(--ui-text);
       }
 
       /* ── Multiband GR ── */
       .mb-gr-section {
         margin-top: var(--space-4);
-        border-top: 1px solid var(--ui-border);
         padding-top: var(--space-4);
-      }
-      .mb-gr-title {
-        font-size: var(--text-xs);
-        color: var(--ui-muted);
-        font-family: var(--mono);
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        margin-bottom: var(--space-3);
       }
       .mb-gr-grid {
         display: flex;
@@ -362,25 +279,14 @@
       .mb-gr-label {
         width: 68px;
         flex-shrink: 0;
-        font-size: var(--text-xs);
-        color: var(--ui-muted);
-        font-family: var(--mono);
         text-transform: uppercase;
-        letter-spacing: 0.05em;
       }
       .mb-gr-bar-wrap {
         flex: 1;
         min-width: 0;
-        height: 9px;
-        background: var(--ui-surface-2);
-        border: 1px solid var(--ui-border);
-        border-radius: var(--radius-xs);
-        overflow: hidden;
       }
       .mb-gr-bar {
         height: 100%;
-        background: linear-gradient(to right, var(--ui-warn), var(--ui-warn));
-        border-radius: 3px;
         width: 0%;
         transition: width 0.12s;
       }
@@ -388,9 +294,6 @@
         width: 64px;
         flex-shrink: 0;
         text-align: right;
-        font-family: var(--mono);
-        font-size: var(--text-xs);
-        color: var(--ui-text);
       }
       .mb-vu-section {
         display: grid;
@@ -398,18 +301,7 @@
         gap: var(--space-3);
         margin-top: var(--space-4);
       }
-      .mb-vu-item {
-        background: var(--ui-surface-2);
-        border: 1px solid var(--ui-border);
-        border-radius: var(--radius-sm);
-        padding: var(--space-2) var(--space-3);
-      }
       .mb-vu-label {
-        font-family: var(--mono);
-        font-size: var(--text-sm);
-        color: var(--ui-muted);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
         margin-bottom: var(--space-2);
       }
       .mb-vu-row {
@@ -425,11 +317,6 @@
       }
       .mb-vu-key {
         color: var(--ui-muted);
-      }
-      .mb-vu-val {
-        font-family: var(--mono);
-        color: var(--ui-text);
-        font-weight: 700;
       }
       /* ── FFT ── */
       .fft-wrap {

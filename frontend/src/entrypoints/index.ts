@@ -6,7 +6,6 @@ import './../../css/base/reset.css';
 // pueda descartar sus definiciones :root (ver vite.config.ts).
 import './../../css/base/themes-professional.css';
 import './../../css/layout/layout-shell.css';
-import './../../css/layout/responsive.css';
 import './../../css/components/base.css';
 import './../../css/components/utilities.css';
 import './../../css/components/buttons.css';
@@ -25,9 +24,18 @@ import './../../css/components/ai-panel.css';
 import './../../css/components/toast.css';
 // auth.css NO se importa acá: solo lo usa login.html (entrypoints/login.ts).
 // Importarlo en la consola principal lo metía en el chunk compartido (~6.5KB).
+// ── Orden de cascada (revisión CSS) ──
+// pro-insert-rack ANTES de la skin (A-3/3b): la skin es la capa final; antes
+// el rack, importado después, ganaba donde la skin no tenía !important →
+// valores inconsistentes entre props del mismo componente.
+import './../../css/widgets/pro-insert-rack.css';
 import './../../css/skin/themes-professional-skin.css';
 import './../../css/widgets/chain-family-tabs.css';
-import './../../css/widgets/pro-insert-rack.css';
+// responsive.css al FINAL (A-1): una media-query no agrega especificidad y el
+// archivo iba 4º de 26 → 75 declaraciones de breakpoints anuladas por los
+// componentes importados después. Como último, los breakpoints ganan los
+// empates (y la skin conserva sus propias media-queries internas).
+import './../../css/layout/responsive.css';
 // pro-widgets-v2.css: lo importa premium-suite.ts (chunk lazy) — solo se usa
 // cuando la suite/widgets están cargados.
 

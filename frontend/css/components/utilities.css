@@ -318,12 +318,7 @@
       }
 
       .toggle-label {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        font-size: var(--text-sm);
         margin-bottom: 0.75rem;
-        cursor: pointer;
       }
       .toggle-label--compact {
         margin-bottom: var(--space-1);
@@ -552,11 +547,7 @@
       }
 
       .checkbox-row {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
         font-size: var(--text-sm);
-        cursor: pointer;
       }
 
       .checkbox-row.small-text {
@@ -574,27 +565,13 @@
       .preset-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--space-2);
       }
 
       .preset-btn {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid var(--ui-border);
-        border-radius: var(--radius-md);
-        color: var(--ui-text);
-        padding: var(--space-2) var(--space-2);
         text-align: center;
-        font-size: var(--text-xs);
-        font-weight: 600;
-        cursor: pointer;
-        transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        min-height: 32px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
       }
 
       .preset-btn:hover,
@@ -605,9 +582,7 @@
       }
 
       .preset-btn.active {
-        background: color-mix(in srgb, var(--ui-warm-bright) 14%, transparent);
         border-color: color-mix(in srgb, var(--ui-warm-bright) 28%, transparent);
-        color: var(--ui-text-warm);
       }
 
       .sidebar .drop-zone,

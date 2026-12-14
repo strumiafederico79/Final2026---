@@ -37,33 +37,8 @@
   flex-direction: column;
   gap: var(--space-2);
 }
-.lg-workspace-workspace-tabs {
-  display: flex;
-  gap: var(--space-1);
-  padding: 4px;
-  background: var(--ui-panel);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius);
-}
 .lg-workspace-workspace-tab {
-  flex: 1;
-  padding: 8px 12px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  color: var(--ui-muted);
-  font-family: var(--ui-font-display, inherit); font-weight: 600; font-size: var(--text-sm); line-height: normal;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-.lg-workspace-workspace-tab:hover {
-  color: var(--ui-text);
-  background: var(--ui-panel-strong);
-}
-.lg-workspace-workspace-tab.active {
-  color: var(--ui-text);
-  background: linear-gradient(135deg, var(--ui-accent2-ghost), var(--ui-accent-ghost));
-  border-color: var(--ui-border-strong);
+  flex: 1; line-height: normal;
 }
 .lg-workspace-tab-icon { margin-right: var(--space-1); }
 .console-workspace { display: none; }
@@ -73,11 +48,6 @@
 .lg-console {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  background: var(--ui-panel);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-3);
 }
 .lg-console-topbar {
   display: flex;
@@ -86,11 +56,7 @@
   gap: 12px;
 }
 .lg-console-title { display: flex; flex-direction: column; gap: 2px; }
-.lg-kicker {
-  font-family: var(--ui-font-mono, monospace); font-weight: 800; font-size: var(--text-2xs); line-height: 1;
-  letter-spacing: 0.18em;
-  color: var(--ui-accent);
-  text-transform: uppercase;
+.lg-kicker { line-height: 1;
 }
 .lg-muted { color: var(--ui-muted); font-size: var(--text-xs); }
 .lg-console-actions { display: flex; gap: var(--space-1); }
@@ -111,17 +77,6 @@
   grid-template-columns: minmax(0, 1.75fr) minmax(260px, 0.85fr);
   gap: 12px;
 }
-@media (max-width: 959px) {
-  .lg-console-main {
-    grid-template-columns: 1fr;
-  }
-}
-.lg-wave-panel {
-  background: var(--ui-panel-strong);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius);
-  padding: 12px;
-}
 .lg-panel-head {
   display: flex;
   justify-content: space-between;
@@ -135,26 +90,14 @@
   text-transform: uppercase;
 }
 .lg-readouts {
-  display: flex;
-  gap: 12px;
   font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-xs); line-height: normal;
   color: var(--ui-muted);
 }
 .lg-wave-stage {
-  position: relative;
   width: 100%;
-  height: 120px;
-  background: var(--ui-bg);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
 }
 .lg-wave-grid {
   position: absolute; inset: 0;
-  background-image:
-    linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
-  background-size: 32px 32px;
 }
 .lg-wave-marker {
   position: absolute;
@@ -169,72 +112,31 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 2px;
   height: 100%;
-  background: var(--ui-accent);
-  box-shadow: 0 0 8px var(--ui-accent-ghost);
   pointer-events: none;
   transform: translateX(0);
 }
 .lg-wave-footer {
-  display: flex;
   gap: 12px;
-  margin-top: 8px;
-  font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-xs); line-height: normal;
-  color: var(--ui-muted);
+  margin-top: 8px; font-weight: 600; line-height: normal;
 }
 
 /* ── Meter rack (L/R meters) ── */
 .lg-meter-rack {
-  display: flex;
   gap: 16px;
-  background: var(--ui-panel-strong);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius);
-  padding: 12px;
 }
-.lg-meter-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: var(--ui-font-mono, monospace); font-weight: 800; font-size: var(--text-2xs); line-height: normal;
-  letter-spacing: 0.16em;
+.lg-meter-head { line-height: normal;
   color: var(--ui-accent);
   text-transform: uppercase;
   margin-bottom: 8px;
 }
-.lg-meter-pair {
-  display: flex;
-  gap: var(--space-2);
-  flex: 1;
-}
-.lg-tall-meter {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  flex: 1;
-}
-.lg-tall-meter span { font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-2xs); line-height: normal; color: var(--ui-muted); }
-.lg-meter-track {
-  width: 24px;
-  height: 90px;
-  background: var(--ui-surface-3);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-xs);
-  position: relative;
-  overflow: hidden;
-}
+.lg-tall-meter span { line-height: normal; }
 .lg-meter-fill {
   position: absolute;
   bottom: 0; left: 0;
-  width: 100%;
   height: 0%;
-  background: linear-gradient(180deg, var(--ui-good), var(--ui-accent));
-  transition: height 0.05s ease;
 }
 .lg-meter-numbers {
-  display: flex;
   justify-content: space-between;
   font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
   color: var(--ui-muted);
@@ -243,25 +145,14 @@
 
 /* ── Transport group ── */
 .lg-transport-group {
-  display: flex;
-  gap: 8px;
-  padding: 8px;
-  background: var(--ui-panel-strong);
-  border: 1px solid var(--ui-border);
   border-radius: var(--radius);
-  align-items: center;
 }
-.lg-transport-hint {
-  font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
-  color: var(--ui-muted);
+.lg-transport-hint { font-weight: 600; line-height: normal;
   margin-left: auto;
 }
 .lg-transport-status {
   font-family: var(--ui-font-mono, monospace); font-weight: 700; font-size: var(--text-xs); line-height: normal;
   color: var(--ui-text);
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--ui-bg);
 }
 
 /* ── Live indicator ── */
@@ -348,22 +239,6 @@
   display: none;
 }
 
-/* ── Spectrum stage (inside lg-spectrum-panel) ── */
-.lg-spectrum-panel {
-  background: var(--ui-panel-strong);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius);
-  padding: 12px;
-}
-.lg-spectrum-stage {
-  position: relative;
-  height: 160px;
-  background: var(--ui-bg);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
 /* FIX revisión: bloque .lg-chain/.lg-chain-panel/.lg-chain-arrow eliminado
    (0 elementos en index.html ni creación dinámica en src). */
 
@@ -373,9 +248,6 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: 12px;
-  background: var(--ui-panel-strong);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius);
 }
 
 /* ── AB cluster (within lg-console-controlbar) ── */
@@ -401,16 +273,7 @@
 
 /* ── Compact utility ── */
 .compact { font-size: var(--text-md); }
-
-/* ── Brand lockup (header) ── */
-.brand-lockup { display: flex; align-items: center; gap: var(--space-2); }
-.brand-copy { display: flex; flex-direction: column; line-height: 1.2; }
-.brand-subtitle {
-  font-family: var(--ui-font-mono, monospace); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
-  letter-spacing: 0.16em;
-  color: var(--ui-muted);
-  text-transform: uppercase;
-}
+.brand-copy { line-height: 1.2; }
 
 /* ── Header button variants ── */
 .header-btn--wide { padding: 8px var(--space-3); }
@@ -422,23 +285,14 @@
   gap: 8px;
   align-items: center;
   padding: var(--space-2);
-  background: var(--ui-panel);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius);
 }
 .mxr-ch-header { display: flex; align-items: center; gap: 8px; }
-.mxr-ch-emoji { font-size: var(--text-lg); }
-.mxr-ch-name { font-family: var(--ui-font-display); font-weight: 700; font-size: var(--text-sm); line-height: normal; color: var(--ui-text); flex: 1; }
+.mxr-ch-name { line-height: normal; flex: 1; }
 .mxr-ch-details { font-family: var(--ui-font-mono, monospace); font-weight: 500; font-size: var(--text-2xs); line-height: normal; color: var(--ui-muted); }
 .mxr-ch-close {
   width: 22px; height: 22px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--ui-border);
-  background: transparent;
-  color: var(--ui-muted);
-  cursor: pointer;
 }
-.mxr-ch-close:hover { background: var(--ui-danger); color: #fff; border-color: var(--ui-danger); }
+.mxr-ch-close:hover { border-color: var(--ui-danger); }
 
 .mxr-fader-area {
   display: flex;
@@ -446,9 +300,7 @@
   align-items: center;
   gap: 4px;
 }
-.mxr-fader-val {
-  font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
-  color: var(--ui-muted);
+.mxr-fader-val { line-height: normal;
 }
 .mxr-fader-placeholder {
   width: 36px;
@@ -547,13 +399,7 @@
 }
 .mxr-btn-ms {
   flex: 1;
-  padding: 4px;
-  background: var(--ui-bg);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-xs);
-  color: var(--ui-muted);
-  font-family: var(--ui-font-mono, monospace); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
-  cursor: pointer;
+  padding: 4px; line-height: normal;
 }
 .mxr-btn-ms.active { background: var(--ui-warn); color: #000; border-color: var(--ui-warn); }
 .mxr-reset-btn {
@@ -580,13 +426,7 @@
 
 /* ── System chip (header brand center) ── */
 .system-chip {
-  display: inline-flex;
-  align-items: center;
   gap: var(--space-1);
-  padding: 4px var(--space-2);
-  background: var(--ui-panel-strong);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-pill);
   font-family: var(--ui-font-mono, monospace); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
   letter-spacing: 0.14em;
   color: var(--ui-text);
@@ -594,36 +434,20 @@
 }
 .system-dot {
   width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--ui-good);
-  box-shadow: 0 0 6px var(--ui-good);
 }
 
 /* ── Logo mark (LG inline en header) ── */
 .logo-mark {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: linear-gradient(135deg, var(--ui-accent), var(--ui-accent-2));
   color: var(--ui-bg);
-  font-family: var(--ui-font-mono, monospace); font-weight: 900; font-size: var(--text-base); line-height: normal;
+  font-family: var(--ui-font-mono, monospace);
   border-radius: var(--radius-md);
   box-shadow: 0 4px 12px var(--ui-accent-ghost);
 }
 
-/* ── Toast container (notifications) ── */
-.toast-container {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: var(--z-toast, 1100);
-  pointer-events: none;
-}
+/* FIX revisión MEDIO-6: el bloque .toast-container completo era muerto —
+   toast.css (importado después) define las mismas 8 props con equivalentes
+   exactos (16px=1rem, 8px=0.5rem) y gana por orden. */
 
 /* ── Limiter stage chip (mastering chain visualization) ── */
 .limiter {

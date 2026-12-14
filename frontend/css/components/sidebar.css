@@ -9,7 +9,6 @@
         display: flex;
         flex-direction: column;
         gap: var(--space-1);
-        background: var(--ui-surface);
         position: relative;
         transition: border-color 0.15s;
         scrollbar-width: thin;
@@ -80,9 +79,6 @@
    ═══════════════════════════════════════════════════════════ */
       .sidebar-tabs {
         display: flex;
-        gap: 2px;
-        padding: 4px;
-        background: var(--ui-surface-2);
         border-radius: var(--radius);
         flex-shrink: 0;
         margin-bottom: var(--space-2);
@@ -94,22 +90,12 @@
         padding: var(--space-1) var(--space-2);
         font-size: var(--text-sm);
         font-family: var(--sans);
-        font-weight: 600;
-        color: var(--ui-muted);
         background: transparent;
-        border: none;
-        border-radius: calc(var(--radius) - 2px);
         cursor: pointer;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        transition: background 0.15s, border-color 0.15s, color 0.15s;
         letter-spacing: 0.02em;
-      }
-      
-      .sidebar-tab:hover {
-        color: var(--ui-text);
-        background: var(--ui-panel-strong);
       }
 
       .sidebar-pane-archivo,

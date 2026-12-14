@@ -58,12 +58,6 @@
   min-width: 104px;
 }
 
-.lg-console-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(240px, .85fr);
-  gap: var(--space-2);
-}
-
 .lg-console-main > section,
 .lg-console-main > div {
   min-width: 0;
@@ -80,10 +74,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: var(--space-2);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-lg);
-  background: var(--ui-surface);
 }
 
 .lg-transport-btn,
@@ -152,48 +142,24 @@
   display: none;
 }
 
-#auth-user-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 4px 0 var(--space-2);
-  box-sizing: border-box;
-}
-
-#auth-user-bar[hidden] {
-  display: none !important;
-}
+/* FIX revisión MEDIO-5: el bloque #auth-user-bar (6 props) y el clon
+   #auth-user-bar[hidden] que vivían acá estaban muertos — header.css:172/187
+   define lo mismo con !important (mismos valores) y gana en la cascada. */
 
 .auth-user-name {
-  font-weight: 700;
-  color: var(--ui-accent);
   max-width: 140px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--text-sm);
 }
 
 .auth-logout-btn {
   height: 26px;
   padding: 0 8px;
   border-radius: var(--radius-sm, 4px);
-  border: 1px solid var(--ui-border);
-  background: var(--ui-panel-strong);
-  color: var(--ui-text-soft);
   font-size: var(--text-sm);
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all .18s ease;
-}
-
-.auth-logout-btn:hover {
-  border-color: var(--ui-danger);
-  color: var(--ui-danger);
 }
 
 .auth-admin-btn,
@@ -221,9 +187,6 @@
 }
 
 .spectrum-freq-scale {
-  display: flex;
-  justify-content: space-between;
-  padding: 4px 8px;
   font-size: var(--text-xs);
   color: var(--ui-muted);
   font-family: var(--mono);
