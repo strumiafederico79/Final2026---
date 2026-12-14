@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // mixer-engine.ts — mixer preview engine + server preview
 
 import { audioEngine } from '../../core/audio-engine';
@@ -5,28 +6,9 @@ import { audioTap } from '../../core/audio-tap';
 import { cachedEl, invalidateCachedEl } from '../../core/dom';
 import { wsAuthUrl } from '../../core/api';
 import { defaultStemParams, type StemParams } from './mixer-model';
+import { formatDbValue, formatLinearThresholdToDb, genUUID } from '../../core/utils';
 
-function formatDbValue(value: unknown, digits = 1): string {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return '—';
-  return `${n >= 0 ? '+' : ''}${n.toFixed(digits)} dB`;
-}
-
-function formatLinearThresholdToDb(value: unknown, digits = 1): string {
-  const db = 20 * Math.log10(Math.max(Number(value), 1e-9));
-  return `${db >= 0 ? '+' : ''}${db.toFixed(digits)} dB`;
-}
-
-function getGenUUID(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
+const getGenUUID = genUUID;
 
 export interface StemEntry {
   file: File | null;
@@ -83,11 +65,6 @@ interface MixerState {
   // FIX A17: `polling: ReturnType<typeof setInterval> | null` era dead code
   // — declarado en la interfaz e inicializado en `mixerState` pero nunca
   // asignado ni leído (el polling del aporte original no se portó al TS).
-}
-
-function genUUID(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 function dbToLin(db: number): number { return Math.pow(10, db / 20); }
@@ -456,7 +433,25 @@ async function runServerPreview(): Promise<void> {
       let pcmBytes = 0;
       const PCM_CAP_BYTES = 20 * 1024 * 1024; // 20 MB
       let gotDone = false;
+      // WS8 heartbeat activity-based: el backend no tiene handler ping/pong
+      // (verificado: grep "ping|pong" en routers/streaming.py → 0 matches), así
+      // que la señal de vida es el tráfico entrante (chunks cada ~1s). Ping
+      // cada 15s (inofensivo: en esta fase el server no lee) y close si, ya
+      // empezado el streaming, hay >30s sin mensajes → onclose resuelve con
+      // el audio parcial (WS7) en vez de colgar el preview para siempre.
+      let lastActivityAt = Date.now();
+      let streamingStarted = false;
+      const heartbeatId = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          try { ws.send(JSON.stringify({ event: 'ping' })); } catch { /* ignore */ }
+        }
+        if (streamingStarted && Date.now() - lastActivityAt > 30_000) {
+          try { ws.close(); } catch { /* ignore */ }
+        }
+      }, 15_000);
       ws.onmessage = (ev) => {
+        lastActivityAt = Date.now();
+        streamingStarted = true;
         if (typeof ev.data === 'string') {
           let msg: { event?: string; sample_rate?: number; channels?: number; message?: string };
           try {
@@ -497,10 +492,9 @@ async function runServerPreview(): Promise<void> {
       // WS4: loguear el error event (antes se descartaba sin log).
       ws.onerror = (e) => { console.warn('[mix-stream] WS error', e); reject(new Error('No se pudo abrir /ws/mix-stream')); };
       // WS5: No reconnect — 12s preview, user can re-click.
-      // WS8 TODO: heartbeat (ping cada 15s, close si no pong en 30s) — skip:
-      // backend /ws/mix-stream no tiene handler de ping/pong (verificado: grep
-      // "ping|pong" en routers/streaming.py → 0 matches).
+      // WS8: heartbeat activity-based (bloque sobre onmessage).
       ws.onclose = (ev: CloseEvent) => {
+        clearInterval(heartbeatId);
         if (!resolved) {
           resolved = true;
           // WS1: 4001 = auth fail → "Sesión expirada", sin path de partial.
@@ -642,35 +636,20 @@ export const mixerEngine = Object.freeze({
 });
 
 // Bridge to window.LGMDM.mixerEngine (legacy compat — audioTap reads this).
-interface LgmdmMixer {
-  mixerEngine?: typeof mixerEngine;
-  mixer?: { state: MixerState; previewEngine: PreviewEngine; functions: { playPreview: typeof playPreview; stopPreview: typeof stopPreview; togglePreview: typeof togglePreview } };
-  // `apiFetch` devuelve el body JSON; `client` se usa cuando hace falta
-  // conservar el Response (por ejemplo, para leer una descarga binaria).
-  api: {
-    apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-    client: {
-      get: (endpoint: string, options?: RequestInit) => Promise<Response>;
-      delete: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    };
-  };
-  errors?: { handleClientError?: (e: unknown, msg: string, ctx: Record<string, unknown>) => void };
-  // Index signature: cubre accesos sueltos como `lgmdm().mixerState as {...}`
-  // (fallback en `addStemFromLibrary`) sin tener que declarar cada propiedad.
-  [key: string]: unknown;
-}
 
-function lgmdm(): LgmdmMixer {
-  return ((window as unknown as Window & { LGMDM?: LgmdmMixer }).LGMDM || {}) as LgmdmMixer;
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local con
+// cast por unknown para evitar el merge con el slice global de core/state).
+type LgApiRequired = NonNullable<ReturnType<typeof lgmdm>['api']> & {
+  apiFetch: NonNullable<NonNullable<ReturnType<typeof lgmdm>['api']>['apiFetch']>;
+  client: NonNullable<NonNullable<ReturnType<typeof lgmdm>['api']>['client']>;
+};
+function lgApi(): LgApiRequired {
+  const a = lgmdm().api;
+  if (!a?.apiFetch || !a.client) throw new Error('[mixer-engine] api bridge no disponible');
+  return a as LgApiRequired;
 }
 
 const g = lgmdm();
-// Sin `Window &` a propósito: si escribimos `Window & { LGMDM?: LgmdmMixer }`,
-// la declaración global de `Window.LGMDM` (core/state.ts) se intersecta y el
-// target se vuelve `GlobalLgmdm & LgmdmMixer`, exigiendo que `g` satisfaga
-// también el slice global (con `exactOptionalPropertyTypes`). Usar un tipo
-// plano `{ LGMDM?: LgmdmMixer }` evita el merge. El cast pasa por `unknown`.
-(window as unknown as { LGMDM?: LgmdmMixer }).LGMDM = g;
 g.mixerEngine = mixerEngine;
 g.mixer = Object.freeze({
   state: mixerState,
@@ -730,7 +709,7 @@ export async function refreshStemLibrary(force: boolean = false): Promise<MixerL
     if (_stemLibrary.length > 0 || cacheAge >= STEM_LIB_TTL_MS) return _stemLibrary;
   }
   try {
-    const data = await lgmdm().api.apiFetch<{ files?: MixerLibraryItem[] }>('/mix/stem-library');
+    const data = await lgApi().apiFetch<{ files?: MixerLibraryItem[] }>('/mix/stem-library');
     _stemLibrary = data.files || [];
     _stemLibraryLoaded = true;
     _stemLibraryLoadedAt = Date.now();
@@ -758,7 +737,7 @@ export async function addStemFromLibrary(item: MixerLibraryItem): Promise<void> 
   };
   _freezeStem(state.stems[stemName] as { params: unknown });
   try {
-    const res = await lgmdm().api.client.get(`/mix/stem-library/${item.id}/download`);
+    const res = await lgApi().client.get(`/mix/stem-library/${item.id}/download`);
     if (!res.ok) throw new Error(await res.text());
     const blob = await res.blob();
     const file = new File([blob], item.original_filename || `${stemName}.wav`, { type: blob.type });
@@ -772,7 +751,7 @@ export async function addStemFromLibrary(item: MixerLibraryItem): Promise<void> 
 export async function deleteStemFromLibrary(item: MixerLibraryItem): Promise<void> {
   if (!confirm(`¿Borrar "${item.original_filename}" de la librería de stems?`)) return;
   try {
-    const res = await lgmdm().api.client.delete(`/mix/stem-library/${item.id}`);
+    const res = await lgApi().client.delete(`/mix/stem-library/${item.id}`);
     if (!res.ok) throw new Error(await res.text());
     _stemLibrary = _stemLibrary.filter((x) => x.id !== item.id);
   } catch (err) {
@@ -796,6 +775,5 @@ export function createMixerLibraryService(ctx: CreateMixerLibraryServiceCtx): {
 
 // Exponer en window.LGMDM para que mixer-ui.ts lo pueda usar.
 {
-  const w = window as Window & { LGMDM?: { createMixerLibraryService?: typeof createMixerLibraryService } };
-  if (w.LGMDM) w.LGMDM.createMixerLibraryService = createMixerLibraryService;
+  lgmdm().createMixerLibraryService = createMixerLibraryService;
 }

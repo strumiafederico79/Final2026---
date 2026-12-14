@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && node scripts/sri.mjs && node scripts/csp.mjs",
+    "build": "tsc && vite build && grep -rq -- \"--canvas-md:\" dist/css dist/assets && grep -rq -- \"--text-2xs:\" dist/css dist/assets && node scripts/sri.mjs && node scripts/csp.mjs",
     "serve": "vite preview"
   },
   "dependencies": {},

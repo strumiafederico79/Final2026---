@@ -14,46 +14,26 @@
 <!-- Strict CSP: no inline scripts. Inline styles allowed (Vite dev HMR, dyn style attrs). -->
 <!-- FIX B4: `wss://masteringstudio-api.duckdns.org` estaba duplicado en la CSP
      (csp.mjs lo deduplicaba en dist, pero el source estaba mal). Quitado el dup. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://masteringstudio-api.duckdns.org https://masteringstudio-api2.duckdns.org http://127.0.0.1:8000 http://127.0.0.1:8001 http://localhost:8000 http://localhost:8001 ws://127.0.0.1:8000 ws://127.0.0.1:8001 ws://localhost:8000 ws://localhost:8001 wss://masteringstudio-api.duckdns.org wss://masteringstudio-api2.duckdns.org blob:; media-src 'self' blob: data: https:; img-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self';"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://masteringstudio-api.duckdns.org https://masteringstudio-api2.duckdns.org http://127.0.0.1:8000 http://127.0.0.1:8001 http://localhost:8000 http://localhost:8001 ws://127.0.0.1:8000 ws://127.0.0.1:8001 ws://localhost:8000 ws://localhost:8001 wss://127.0.0.1:8000 wss://127.0.0.1:8001 wss://localhost:8000 wss://localhost:8001 wss://masteringstudio-api.duckdns.org wss://masteringstudio-api2.duckdns.org blob:; media-src 'self' blob: data: https:; img-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self';"/>
 <!-- FIX CSP-warning: `frame-ancestors` estaba en el meta CSP pero el browser
      lo ignora vía <meta> (solo se respeta vía HTTP header). Removido del meta
      (era ruido/perk que no hacía nada). Ahora se aplica via Caddy header
      abajo: Content-Security-Policy "frame-ancestors 'none'" en el site block
      de masteringstudio2.duckdns.org. -->
 <link href="/favicon.svg" rel="icon" type="image/svg+xml"/>
+<!-- Solo tokens+themes por <link>: son archivos public/ que NO entran al
+     bundle (el minificador CSS dropeaba sus definiciones :root). El resto
+     del CSS viene únicamente de los imports TS del entrypoint (única fuente
+     de verdad; antes duplicaba en dev: 26 requests extra y ~393KB repetidos). -->
 <link href="/css/base/tokens.css" rel="stylesheet"/>
-<link href="/css/base/reset.css" rel="stylesheet"/>
 <link href="/css/base/themes.css" rel="stylesheet"/>
-<link href="/css/base/themes-professional.css" rel="stylesheet"/>
-<link href="/css/layout/layout-shell.css" rel="stylesheet"/>
-<link href="/css/components/studio-pro.css" rel="stylesheet"/>
-<link href="/css/components/lgmdm-studio.css" rel="stylesheet"/>
-<link href="/css/components/base.css" rel="stylesheet"/>
-<link href="/css/components/utilities.css" rel="stylesheet"/>
-<link href="/css/components/buttons.css" rel="stylesheet"/>
-<link href="/css/components/forms.css" rel="stylesheet"/>
-<link href="/css/components/header.css" rel="stylesheet"/>
-<link href="/css/components/sidebar.css" rel="stylesheet"/>
-<link href="/css/components/panels.css" rel="stylesheet"/>
-<link href="/css/components/content-area.css" rel="stylesheet"/>
-<link href="/css/components/meters.css" rel="stylesheet"/>
-<link href="/css/components/preview.css" rel="stylesheet"/>
-<link href="/css/components/ai-panel.css" rel="stylesheet"/>
-<link href="/css/components/workflow.css" rel="stylesheet"/>
-<link href="/css/components/lgmdm.css" rel="stylesheet"/>
-<link href="/css/components/toast.css" rel="stylesheet"/>
-<link href="/css/widgets/chain-family-tabs.css" rel="stylesheet"/>
-<link href="/css/widgets/pro-widgets-v2.css" rel="stylesheet"/>
-<link href="/css/widgets/pro-insert-rack.css" rel="stylesheet"/>
-<link href="/css/layout/responsive.css" rel="stylesheet"/>
-<link href="/css/skin/themes-professional-skin.css" rel="stylesheet"/>
 </head>
 <body>
 <a href="#main" class="sr-only sr-only-focusable">Saltar al contenido principal</a>
 <div id="auth-overlay" class="hidden"></div>
 <div id="app-container" class="app-container">
 <!-- HEADER -->
-<header class="app-header"><div class="header-left"><div class="brand-lockup"><div aria-hidden="true" class="logo-mark">LG</div><div class="brand-copy"><h1 class="logo">LGMDM</h1><span class="brand-subtitle">INTELLIGENT MASTERING CONSOLE</span></div></div></div><div class="header-center"><div class="system-chip"><span aria-hidden="true" class="system-dot"></span><span>ENGINE READY</span></div></div><div class="header-right"><button id="btnOpenPremiumSuite" class="header-btn header-btn--wide" type="button" title="Suite Premium (12 funciones avanzadas de masterización)"><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5L2 6l6 7.5 6-7.5-2-3.5H4z"/><path d="M2 6h12"/><path d="M5.5 2.5L7 6l1 7.5 1-7.5 1.5-3.5"/></svg><span>SUITE PRO</span></button><button id="btnToggleInsertRack" class="header-btn header-btn--wide" type="button" title="Pro Insert Rack — 10 inserts DSP premium (arrastrable)" aria-expanded="false" aria-controls="proInsertRack"><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="3.5" rx="1"/><rect x="2" y="6.5" width="12" height="3.5" rx="1"/><rect x="2" y="10.5" width="12" height="3.5" rx="1"/><circle cx="5" cy="4.2" r="0.8" fill="currentColor"/><circle cx="11" cy="8.2" r="0.8" fill="currentColor"/><circle cx="5" cy="12.2" r="0.8" fill="currentColor"/></svg><span>RACK</span></button><button id="historyToggleBtn" class="header-btn" type="button" title="Historial de cambios (Ctrl+H)" aria-label="Mostrar historial de cambios (Ctrl+H)"><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8a5.5 5.5 0 1 1 1.6 3.9"/><path d="M2 4v4h4"/><path d="M8 5v3.2l2.2 1.3"/></svg></button><button aria-label="Cambiar tema visual" class="header-btn" id="theme-switcher-btn" title="Cambiar tema visual" type="button"><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12V2z"/></svg></button><div id="auth-user-bar" hidden=""><span class="auth-user-name">Usuario</span><button id="admin-panel-btn" class="header-btn auth-admin-btn" type="button" title="Panel de administración de usuarios" aria-label="Panel de administración" hidden=""><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.5"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3"/></svg></button><button id="logout-btn" class="header-btn auth-logout-btn" type="button" title="Cerrar sesión" aria-label="Cerrar sesión">⎋</button></div></div></header>
+<header class="app-header"><div class="header-left"><div class="brand-lockup"><div aria-hidden="true" class="logo-mark">LG</div><div class="brand-copy"><h1 class="logo">LGMDM</h1><span class="brand-subtitle">INTELLIGENT MASTERING CONSOLE</span></div></div></div><div class="header-center"><div class="system-chip"><span aria-hidden="true" class="system-dot"></span><span>ENGINE READY</span></div></div><div class="system-chip system-stats" aria-label="Uso de CPU y RAM"><span>CPU <b id="cpu-usage">—</b>%</span><span>RAM <b id="ram-usage">—</b>%</span></div><div class="header-right"><button id="btnOpenPremiumSuite" class="header-btn header-btn--wide" type="button" title="Suite Premium (12 funciones avanzadas de masterización)"><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5L2 6l6 7.5 6-7.5-2-3.5H4z"/><path d="M2 6h12"/><path d="M5.5 2.5L7 6l1 7.5 1-7.5 1.5-3.5"/></svg><span>SUITE PRO</span></button><button id="btnToggleInsertRack" class="header-btn header-btn--wide" type="button" title="Pro Insert Rack — 10 inserts DSP premium (arrastrable)" aria-expanded="false" aria-controls="proInsertRack"><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="3.5" rx="1"/><rect x="2" y="6.5" width="12" height="3.5" rx="1"/><rect x="2" y="10.5" width="12" height="3.5" rx="1"/><circle cx="5" cy="4.2" r="0.8" fill="currentColor"/><circle cx="11" cy="8.2" r="0.8" fill="currentColor"/><circle cx="5" cy="12.2" r="0.8" fill="currentColor"/></svg><span>RACK</span></button><button id="historyToggleBtn" class="header-btn" type="button" title="Historial de cambios (Ctrl+H)" aria-label="Mostrar historial de cambios (Ctrl+H)"><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8a5.5 5.5 0 1 1 1.6 3.9"/><path d="M2 4v4h4"/><path d="M8 5v3.2l2.2 1.3"/></svg></button><button aria-label="Cambiar tema visual" class="header-btn" id="theme-switcher-btn" title="Cambiar tema visual" type="button"><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12V2z"/></svg></button><div id="auth-user-bar" hidden=""><span class="auth-user-name">Usuario</span><button id="admin-panel-btn" class="header-btn auth-admin-btn" type="button" title="Panel de administración de usuarios" aria-label="Panel de administración" hidden=""><svg class="header-btn-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.5"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3"/></svg></button><button id="logout-btn" class="header-btn auth-logout-btn" type="button" title="Cerrar sesión" aria-label="Cerrar sesión">⎋</button></div></div></header>
 <!-- MAIN CONTAINER -->
 <div class="main-container lg-app-grid">
 <!-- SIDEBAR CON PESTAÑAS -->
@@ -1671,6 +1651,9 @@
 <button class="btn btn-ab grid-full" disabled="" id="btnAB" type="button" aria-label="Comparar A/B">
  A/B Compare
  </button>
+<button class="btn btn-secondary grid-full" id="btnMultiRef" type="button" aria-label="Masterizar contra múltiples referencias">
+ Multi-Referencia
+ </button>
 </div>
 <input aria-label="Nombre del tema para la descarga" class="hidden-panel" id="trackNameInput" maxlength="120" name="trackName" autocomplete="off" placeholder="Nombre del tema para la descarga" type="text"/>
 <button class="btn btn-download" id="btnDownload" type="button" aria-label="Descargar">Descargar Master</button>
@@ -1682,6 +1665,7 @@
 <!-- ══════ PASO 4 — Mixer ══════ -->
 <div class="sidebar-pane-mixer" id="pasoMixer" role="tabpanel" aria-labelledby="tabMixer">
 <div id="mixerSidePanel" class="mxr-side-panel"></div>
+<div id="mixerContentArea"></div>
 </div>
 </div>
 <!-- /control-stack -->
@@ -2087,6 +2071,8 @@
 <span id="consoleCompGr" class="sr-only">GR — dB</span>
 <div class="lg-transport-status"><span class="lg-status-dot"></span><span id="consoleStatus" role="status">Listo para recibir audio</span></div>
 <div aria-live="polite" class="preview-audio" id="previewAudioWrap"></div>
+<div class="lg-transport-status"><span id="previewPanelStatus" role="status">Listo para procesar</span></div>
+<div class="lg-transport-status"><span id="previewStatus" role="status"></span><span id="previewActionStatus" role="status">Esperando archivo</span></div>
 <div class="lg-transport-hint">SPACE · Play/Pause   ·   Ctrl+Shift+M · Master</div>
 </div>
 </section>
@@ -2287,7 +2273,7 @@
 <!-- FIX B3: el comentario original decía "09-visualizers.js" (archivo del
      aporte upstream) — en este port TS el equivalente es
      src/features/canvas/visualizer-helpers.ts. Aclarado. -->
-<div id="analysisDynamicContent"><p class="muted-small" role="status">Analiza un track para ver resultados</p></div>
+<span id="analysisStatus" role="status" aria-live="polite"></span><div id="analysisDynamicContent"><p class="muted-small" role="status">Analiza un track para ver resultados</p></div>
 </section>
 <section id="presets-workspace" class="lg-workspace-workspace presets-workspace" data-workspace="presets" role="tabpanel" aria-labelledby="tab-presets" hidden>
 <div class="lg-workspace-preset-head"><div><h2 class="control-card-title">Preset Studio</h2><p>Aplicá un carácter al motor sin llenar la pantalla de controles.</p></div><span class="lg-workspace-preset-badge">EXPERT READY</span></div>
@@ -2341,67 +2327,6 @@
 <div id="errorDisplay" role="alert" class="sr-only" aria-live="assertive"></div>
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-<!-- Templates para Mixer de Stems -->
-<template id="tmpl-eqband">
- <div class="mxr-eqband">
- <div class="mxr-eqband-label"></div>
- <div class="mxr-eqband-row">
- <span class="mxr-eqband-tag">Frec.</span>
- <input type="range" data-param="eq_freq" min="40" max="18000" step="10" aria-label="Frecuencia de ecualización">
- <span class="mxr-eqband-val"></span>
- </div>
- <div class="mxr-eqband-row">
- <span class="mxr-eqband-tag">Gan.</span>
- <input type="range" data-param="eq_gain_db" min="-12" max="12" step="0.5" aria-label="Ganancia de ecualización">
- <span class="mxr-eqband-val"></span>
- </div>
- <div class="mxr-eqband-row">
- <span class="mxr-eqband-tag">Q</span>
- <input type="range" data-param="eq_q" min="0.3" max="4" step="0.1" aria-label="Q de ecualización">
- <span class="mxr-eqband-val"></span>
- </div>
- </div>
-</template>
-
-<template id="tmpl-channel">
- <div class="mxr-channel" data-stem="">
- <div class="mxr-ch-header">
- <span class="mxr-ch-emoji"></span>
- <span class="mxr-ch-name"></span>
- <button class="mxr-ch-close" data-stem="" aria-label="Cerrar canal" type="button">&times;</button>
- </div>
- <div class="mxr-ch-uploading">Subiendo…</div>
- <div class="mxr-fader-area">
- <div class="mxr-db-scale">
- <span>+12</span><span>+6</span><span>0</span>
- <span>-6</span><span>-12</span><span>-∞</span>
- </div>
- <div class="mxr-fader-placeholder"></div>
- <div class="mxr-fader-val"></div>
- </div>
- <div class="mxr-vu-wrap">
- <div class="mxr-vu-bar"><div class="mxr-vu-fill"></div></div>
- <div class="mxr-vu-bar"><div class="mxr-vu-fill"></div></div>
- </div>
- <div class="mxr-pan-row">
- <span class="mxr-pan-label">L</span>
-  <input type="range" class="mxr-pan-slider" data-param="pan" min="-1" max="1" step="0.05" value="0" aria-label="Paneo">
- <span class="mxr-pan-label">R</span>
- <span class="mxr-pan-val"></span>
- </div>
-<div class="mxr-ms-row">
-<button class="mxr-btn-ms" data-action="mute" aria-label="Silenciar canal" type="button">M</button>
-<button class="mxr-btn-ms" data-action="solo" aria-label="Solo canal" type="button">S</button>
-<button class="mxr-btn-ms mxr-reset-btn" data-action="reset" aria-label="Resetear canal">↺</button>
-</div>
- <details class="mxr-ch-details" open>
- <summary class="details-summary">Controles del canal</summary>
- <div class="mxr-adv-section">Filtros</div>
-  <div class="param"><label>HP</label><span class="val"></span><input type="range" data-param="hp_cutoff_hz" min="20" max="500" step="5" aria-label="Filtro pasa-altos"></div>
-  <div class="param"><label>LP</label><span class="val"></span><input type="range" data-param="lp_cutoff_hz" min="2000" max="20000" step="100" aria-label="Filtro pasa-bajos"></div>
- <div class="mxr-adv-section">EQ 4 bandas</div>
- <div class="eq-bands-container"></div>
- </details>
- </div>
-</template>
+<!-- Templates del Mixer: los construye mixer-ui.ts por JS (initTemplates)
+     al cargar la pestaña Mixer; ya no se duplican en el HTML estático. -->
 </body></html>

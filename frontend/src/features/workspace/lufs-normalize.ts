@@ -1,32 +1,20 @@
+import { lg } from '../../core/lgmdm';
 // features/workspace/lufs-normalize.ts — Normalización pura por LUFS (sin pipeline).
 //
 
-interface StateShape {
-  selectedFile?: File | null;
-  _previewLibraryId?: string | null;
-}
 
-interface ApiShape {
-  apiBase: () => string;
-  apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-  client: {
-    get: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    post: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    put: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    patch: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    delete: (endpoint: string, options?: RequestInit) => Promise<Response>;
-  };
-}
 
-interface UiShape {
-  showToast?: (msg: string, kind: string, ms?: number) => void;
-}
 
-const lg = () => (window.LGMDM = window.LGMDM || {}) as Record<string, unknown> & {
-  state?: StateShape;
-  api?: ApiShape;
-  ui?: UiShape;
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
+type LgApiRequired = NonNullable<ReturnType<typeof lg>['api']> & {
+  client: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['client']>;
+  apiBase: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['apiBase']>;
 };
+function lgApi(): LgApiRequired {
+  const a = lg().api;
+  if (!a?.client || !a.apiBase) throw new Error('[lufs-normalize] api bridge no disponible');
+  return a as LgApiRequired;
+}
 
 const btn = document.getElementById('btnNormalizeLufs') as HTMLButtonElement | null;
 const statusEl = document.getElementById('normalize-status');
@@ -51,7 +39,7 @@ if (btn) {
       setStatus('Seleccioná un archivo primero', 'error');
       return;
     }
-    const api = lg().api;
+    const api = lgApi();
     if (!api) {
       setStatus('Error: API no inicializada', 'error');
       return;

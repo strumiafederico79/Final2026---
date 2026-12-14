@@ -266,10 +266,6 @@ class ReverbProcessor:
             room_size=room_size,
         )
 
-    def get_available_presets(self) -> Dict[str, str]:
-        """Lista de presets disponibles."""
-        return {k: v["name"] for k, v in ROOM_PRESETS.items()}
-
 
 # ── Conversión de parámetros normalizados (0-1) ───────────────────────────
 

@@ -1,10 +1,14 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // spectral-tilt.ts — pro widget
 
 import {
   clamp,
+  fitCanvas,
   freqFromX,
   getPrefersReducedMotion,
   logFreq,
+  setupCanvasResize,
   xFromFreq,
   yFromDb,
 } from '../../../core/utils';
@@ -21,8 +25,7 @@ interface ThemePalette {
 }
 
 function resolvePalette(): ThemePalette | null {
-  const w = window as Window & { LGMDM?: { themeColors?: () => ThemePalette | null } };
-  const tc = w.LGMDM?.themeColors?.();
+  const tc = lgmdm().themeColors?.();
   if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
@@ -100,10 +103,10 @@ export class SpectralTiltWidget {
   private _running = false;
   private _destroyed = false;
   private _hover: HoverState | null = null;
-  private _ro: ResizeObserver | null = null;
   private _ac: AbortController | null = null;
   private _beforeUnload: (() => void) | null = null;
-  private _draggingPivot = false; // FIX cleanup: este campo SÍ se usa (líneas 241, 247) — el comentario 'vestigial' era incorrecto.
+  private _draggingPivot = false; // FIX P4: ahora sí se lee en _onMouseMove (arrastre real).
+  private _dragLastX = 0; // FIX P4: último x del arrastre (delta incremental para Shift=fino).
 
   static Insert?: unknown;
 
@@ -122,24 +125,17 @@ export class SpectralTiltWidget {
     this._bindResize(signal);
     this._bind(signal);
     this._updateAria();
-    this._render(); // static frame always
-    this._running = true;
-    if (!getPrefersReducedMotion()) {
-      this._tick(performance.now());
-    }
+    this._render(); // static frame always — sin loop: update()/resize repintan
+    this._running = false;
 
     this._beforeUnload = () => { try { this.teardown(); } catch (_) { /* noop */ } };
     window.addEventListener('beforeunload', this._beforeUnload, { once: true, signal });
   }
 
   private _bindResize(signal: AbortSignal): void {
-    if (typeof ResizeObserver === 'undefined' || !this.canvas) return;
-    this._ro = new ResizeObserver(() => this._size());
-    this._ro.observe(this.canvas);
-    signal.addEventListener('abort', () => {
-      try { this._ro?.disconnect(); } catch (_) { /* noop */ }
-      this._ro = null;
-    });
+    if (!this.canvas) return;
+    const cleanup = setupCanvasResize(this.canvas, () => { this._size(); this._render(); }, { setStyle: false });
+    signal.addEventListener('abort', () => cleanup(), { once: true });
   }
 
   private _size(): void {
@@ -148,9 +144,7 @@ export class SpectralTiltWidget {
     this.cssWidth = Math.max(rect.width, 320);
     this.cssHeight = Math.max(rect.height, 180);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.cssWidth * this.dpr);
-    this.canvas.height = Math.floor(this.cssHeight * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    fitCanvas(this.canvas, this.cssWidth, this.cssHeight, this.dpr, 'css');
   }
 
   private _bind(signal: AbortSignal): void {
@@ -159,13 +153,20 @@ export class SpectralTiltWidget {
     const onLeave = (): void => { this._hover = null; };
     const onDown = (e: MouseEvent): void => this._onClick(e);
     const onKey = (e: KeyboardEvent): void => this._onKeydown(e);
+    // FIX P4: fin de arrastre en window (el puntero puede salir del canvas).
+    const onUp = (): void => { this._draggingPivot = false; };
+    const onDblClick = (e: MouseEvent): void => this._onDblClick(e);
     this.canvas.addEventListener('mousemove', onMove, { signal });
     this.canvas.addEventListener('mouseleave', onLeave, { signal });
     this.canvas.addEventListener('mousedown', onDown, { signal });
     this.canvas.addEventListener('keydown', onKey, { signal });
+    this.canvas.addEventListener('mouseup', onUp, { signal });
+    window.addEventListener('mouseup', onUp, { signal });
+    this.canvas.addEventListener('dblclick', onDblClick, { signal });
     this.canvas.setAttribute('tabindex', '0');
     this.canvas.setAttribute('role', 'slider');
     this.canvas.setAttribute('aria-label', 'Pivote del tilt espectral (Hz)');
+    this.canvas.title = 'Pivote: arrastrar · doble clic o Ctrl+clic restablece (1000 Hz) · Shift+arrastrar: fino';
   }
 
   private _updateAria(): void {
@@ -222,6 +223,27 @@ export class SpectralTiltWidget {
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     const r = this._plotRect();
+    // FIX P4: durante el arrastre el pivote sigue al mouse (antes
+    // _draggingPivot se escribía pero nunca se leía → drag muerto).
+    if (this._draggingPivot) {
+      const clampedX = clamp(x, r.left, r.right);
+      const range = Math.log10(FMAX / FMIN);
+      const pxPerLog = r.width / range;
+      const dx = clampedX - this._dragLastX;
+      this._dragLastX = clampedX;
+      const fine = e.shiftKey ? 0.1 : 1; // Shift = fino (10×)
+      const nextLog = clamp(
+        Math.log10(this.data.pivot_hz) + (dx / pxPerLog) * fine,
+        Math.log10(FMIN),
+        Math.log10(FMAX),
+      );
+      this.data.pivot_hz = Math.pow(10, nextLog);
+      this.options.onPivotChange?.(this.data.pivot_hz);
+      this._updateAria();
+      this._render();
+      this._hover = { x, y, freq: freqFromPx(clampedX, r.left, r.width) };
+      return;
+    }
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) {
       this._hover = null;
       return;
@@ -231,6 +253,15 @@ export class SpectralTiltWidget {
 
   private _onClick(e: MouseEvent): void {
     if (!this.canvas) return;
+    // FIX P4: Ctrl/Cmd+clic = restablecer pivote al default (1000 Hz).
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      this.data.pivot_hz = 1000;
+      this.options.onPivotChange?.(this.data.pivot_hz);
+      this._updateAria();
+      this._render();
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -238,13 +269,25 @@ export class SpectralTiltWidget {
     const px = xFreq(this.data.pivot_hz, r.left, r.width);
     const py = yDb(0, r.top, r.height);
     if (Math.hypot(x - px, y - py) < 18) {
+      // FIX P4: iniciar arrastre real (antes se reseteaba a false en la misma llamada).
       this._draggingPivot = true;
+      this._dragLastX = x;
     } else if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
       const newPivot = freqFromPx(x, r.left, r.width);
       this.data.pivot_hz = clamp(newPivot, FMIN, FMAX);
       this.options.onPivotChange?.(this.data.pivot_hz);
+      // FIX P4: repintar + aria al instante (antes quedaba stale hasta el próximo frame).
+      this._updateAria();
+      this._render();
     }
-    this._draggingPivot = false;
+  }
+
+  private _onDblClick(_e: MouseEvent): void {
+    // FIX P4: doble clic = restablecer pivote (gramática C4.1).
+    this.data.pivot_hz = 1000;
+    this.options.onPivotChange?.(this.data.pivot_hz);
+    this._updateAria();
+    this._render();
   }
 
   update(data: Partial<SpectralTiltData> = {}): void {
@@ -269,7 +312,6 @@ export class SpectralTiltWidget {
     if (this._rafId) { cancelAnimationFrame(this._rafId); this._rafId = 0; }
     try { this._ac?.abort(); } catch (_) { /* noop */ }
     this._ac = null;
-    this._ro = null;
     this._beforeUnload = null;
     this._hover = null;
     this.canvas = null;
@@ -438,31 +480,13 @@ export class SpectralTiltWidget {
 }
 
 // ── LGMDM namespace registration ───────────────────────────────
-interface ProInsertRack {
-  create?: (spec: { id: string; title: string; endpoint?: string; widget: unknown }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface ProFeaturesNs {
-  widgets?: Record<string, unknown>;
-  spectralTiltWidget?: typeof SpectralTiltWidget;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNs;
-  proInsertRack?: ProInsertRack;
-}
 
-function ensureLgmdm(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {} as LgmdmGlobal;
-  return w.LGMDM;
-}
 
 function registerInRack(): void {
   try {
-    const rack = ensureLgmdm().proInsertRack;
+    const rack = lgmdm().proInsertRack;
     if (!rack || typeof rack.create !== 'function' || !rack.CATALOG || !rack.CATALOG['spectral-tilt']) return;
     const inst = rack.create({
       id: 'spectral-tilt',
@@ -483,8 +507,8 @@ function bootstrap(): void {
   if (_registered) return;
   _registered = true;
   try {
-    const ns = ensureLgmdm();
-    ns.proFeatures = ns.proFeatures || ({} as ProFeaturesNs);
+    const ns = lgmdm();
+    ns.proFeatures = ns.proFeatures || {};
     ns.proFeatures.widgets = ns.proFeatures.widgets || {};
     ns.proFeatures.widgets['spectral-tilt'] = SpectralTiltWidget;
     // Legacy camelCase key — 34-premium-suite reads `proFeatures.spectralTiltWidget`.

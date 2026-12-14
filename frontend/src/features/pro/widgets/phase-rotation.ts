@@ -1,7 +1,9 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // phase-rotation.ts — pro widget
 
-import { apiUrl } from '../../../core/api';
-import { logFreq, getPrefersReducedMotion } from '../../../core/utils';
+import { apiUrl, buildFormAuthHeaders as buildAuthHeaders } from '../../../core/api';
+import { logFreq, getPrefersReducedMotion, fitCanvas, setupCanvasResize } from '../../../core/utils';
 
 // ── Theme palette (themeColors() global with CSS-var fallback) ──
 interface ThemePalette {
@@ -15,8 +17,7 @@ interface ThemePalette {
 }
 
 function readPalette(): ThemePalette | null {
-  const tc = (window as Window & { LGMDM?: { themeColors?: () => ThemePalette | null } })
-    .LGMDM?.themeColors?.();
+  const tc = lgmdm().themeColors?.();
   if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
@@ -115,42 +116,7 @@ export interface PhaseRotationProcessResult extends PhaseRotationBand {
 }
 
 // ── Rack + LGMDM typing (minimal slice) ───────────────────────
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
-interface ProFeaturesNS {
-  phaseRotationWidget?: unknown;
-  widgets?: Record<string, unknown>;
-}
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNS;
-  proInsertRack?: ProInsertRack;
-  api?: {
-    authHeaders?: (extra?: HeadersInit, method?: string) => Record<string, string>;
-  };
-}
 
-function lg(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
-
-function buildAuthHeaders(method: 'POST'): Record<string, string> {
-  const api = lg().api;
-  const headers: Record<string, string> =
-    api && api.authHeaders ? api.authHeaders({}, method) : {};
-  delete headers['Content-Type'];
-  delete headers['content-type'];
-  return headers;
-}
 
 // ── Widget ────────────────────────────────────────────────────
 export class PhaseRotationWidget {
@@ -178,6 +144,10 @@ export class PhaseRotationWidget {
   private dpr = 1;
   private rafId: number | null = null;
   private dragIdx = -1;
+  // FIX P4: arrastre de la barra Q por banda (antes solo click-to-set).
+  private dragQIdx = -1;
+  private _dragQStartX = 0;
+  private _dragQStartQ = 0;
   private heatmap: HTMLCanvasElement | null = null;
   private ac: AbortController | null = null;
   private options: PhaseRotationInitOptions = {};
@@ -236,6 +206,7 @@ export class PhaseRotationWidget {
     this.canvas = null;
     this.ctx = null;
     this.dragIdx = -1;
+    this.dragQIdx = -1;
   }
 
   /** Alias kept for legacy callers (premium-suite.teardownProFeatures). */
@@ -262,7 +233,7 @@ export class PhaseRotationWidget {
       fd.append('angle_deg', String(b.angle_deg));
       fd.append('q', String(b.q));
       try {
-        const res = await fetch(apiUrl('/phase-rotation'), {
+        const res = await fetch(apiUrl('/dsp/phase-rotation'), {
           method: 'POST',
           body: fd,
           headers: buildAuthHeaders('POST'),
@@ -305,9 +276,7 @@ export class PhaseRotationWidget {
     this.cssWidth = Math.max(rect.width, 320);
     this.cssHeight = Math.max(rect.height, 200);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.cssWidth * this.dpr);
-    this.canvas.height = Math.floor(this.cssHeight * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    fitCanvas(this.canvas, this.cssWidth, this.cssHeight, this.dpr, 'css');
   }
 
   private _buildHeatmap(): void {
@@ -332,8 +301,7 @@ export class PhaseRotationWidget {
       }
     }
     const off = document.createElement('canvas');
-    off.width = W;
-    off.height = H;
+    fitCanvas(off, W, H, 1, 'none');
     const offCtx = off.getContext('2d');
     if (offCtx) {
       offCtx.putImageData(img, 0, 0);
@@ -370,7 +338,9 @@ export class PhaseRotationWidget {
     this.canvas.addEventListener(
       'mouseleave',
       () => {
-        this.dragIdx = -1;
+        // FIX P4: no cancelar el arrastre al salir (termina en window mouseup);
+        // solo limpiar el tooltip de hover.
+        if (this.canvas) this.canvas.title = '';
       },
       { signal },
     );
@@ -379,9 +349,42 @@ export class PhaseRotationWidget {
       'mouseup',
       () => {
         this.dragIdx = -1;
+        this.dragQIdx = -1;
       },
       { signal },
     );
+    // FIX P4: rueda/dblclick/contexto (gramática C4.1 en canvas).
+    this.canvas.addEventListener(
+      'wheel',
+      (e: WheelEvent) => {
+        try { this._onWheel(e); } catch { /* defensive */ }
+      },
+      { signal, passive: false },
+    );
+    this.canvas.addEventListener(
+      'dblclick',
+      (e: MouseEvent) => {
+        try { this._onDblClick(e); } catch { /* defensive */ }
+      },
+      { signal },
+    );
+    this.canvas.addEventListener(
+      'contextmenu',
+      (e: MouseEvent) => {
+        e.preventDefault();
+        try { this._onDblClick(e); } catch { /* defensive */ }
+      },
+      { signal },
+    );
+    this.canvas.setAttribute('tabindex', '0');
+    this._updateAria();
+    this._bindResize(signal);
+  }
+
+  private _bindResize(signal: AbortSignal): void {
+    if (!this.canvas) return;
+    const cleanup = setupCanvasResize(this.canvas, () => { this._size(); this._render(); }, { setStyle: false });
+    signal.addEventListener('abort', () => cleanup(), { once: true });
   }
 
   private _plotRect(): { left: number; right: number; top: number; bottom: number; width: number; height: number } {
@@ -413,24 +416,80 @@ export class PhaseRotationWidget {
       const k = this._knobRect(i);
       const cx = k.x + k.w / 2;
       const cy = k.y + k.h / 2;
+      // FIX P4: Ctrl/Cmd+clic sobre el knob = restablecer la banda (C4.1).
+      if ((e.ctrlKey || e.metaKey) && Math.hypot(x - cx, y - cy) < 28) {
+        this._resetBand(i);
+        return;
+      }
       if (Math.hypot(x - cx, y - cy) < 22) {
         this.dragIdx = i;
         return;
       }
-      if (x >= k.x && x <= k.x + k.w && y >= k.y + k.h - 8 && y <= k.y + k.h + 12) {
-        const ratio = (x - k.x) / k.w;
-        bands[i].q = Math.max(0.3, Math.min(3, 0.3 + ratio * 2.7));
-        if (this.options.onBandChange) this.options.onBandChange(i, bands[i]);
-        this._render();
+      // FIX P4: barra Q arrastrable (zona ≥24px de alto; antes solo click).
+      if (x >= k.x && x <= k.x + k.w && y >= k.y + k.h - 14 && y <= k.y + k.h + 14) {
+        this.dragQIdx = i;
+        this._dragQStartX = x;
+        this._dragQStartQ = bands[i].q || 1;
+        this._applyQFromX(i, x, e.shiftKey);
       }
     }
   }
 
+  private _applyQFromX(i: number, x: number, fine: boolean): void {
+    const bands = this.state.bands || [];
+    const band = bands[i];
+    if (!band) return;
+    const k = this._knobRect(i);
+    if (fine && this.dragQIdx === i) {
+      const dq = ((x - this._dragQStartX) / k.w) * 2.7 * 0.1;
+      band.q = Math.max(0.3, Math.min(3, this._dragQStartQ + dq));
+    } else {
+      const ratio = (x - k.x) / k.w;
+      band.q = Math.max(0.3, Math.min(3, 0.3 + ratio * 2.7));
+    }
+    if (this.options.onBandChange) this.options.onBandChange(i, band);
+    this._updateAria();
+    this._render();
+  }
+
+  private _resetBand(i: number): void {
+    const bands = this.state.bands || [];
+    const band = bands[i];
+    const def = BANDS_DEFAULT[i];
+    if (!band || !def) return;
+    band.angle_deg = def.angle_deg;
+    band.q = def.q;
+    if (this.options.onBandChange) this.options.onBandChange(i, band);
+    this._updateAria();
+    this._render();
+  }
+
+  private _updateAria(): void {
+    if (!this.canvas) return;
+    const bands = this.state.bands || [];
+    const summary = bands
+      .map((b) => `${b.name}: ${Math.round(b.angle_deg)}°, Q ${b.q.toFixed(1)}`)
+      .join('; ');
+    this.canvas.setAttribute(
+      'aria-label',
+      `Phase rotation por banda — ${summary}. Doble clic o Ctrl+clic restablece una banda. Shift+arrastrar: fino.`,
+    );
+  }
+
   private _onMove(e: MouseEvent): void {
-    if (this.dragIdx < 0 || !this.canvas) return;
+    if (!this.canvas) return;
     const rect = this.canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    // FIX P4: arrastre de Q en curso (Shift = fino desde el punto de agarre).
+    if (this.dragQIdx >= 0) {
+      this._applyQFromX(this.dragQIdx, x, e.shiftKey);
+      return;
+    }
+    if (this.dragIdx < 0) {
+      this._updateHoverTitle(x, y);
+      return;
+    }
     const k = this._knobRect(this.dragIdx);
     const cx = k.x + k.w / 2;
     const cy = k.y + k.h / 2;
@@ -438,25 +497,107 @@ export class PhaseRotationWidget {
     const norm = (ang % 360 + 360) % 360;
     const half = norm > 180 ? norm - 360 : norm;
     const bands = this.state.bands;
-    if (bands[this.dragIdx]) {
-      bands[this.dragIdx].angle_deg = half;
+    const band = bands[this.dragIdx];
+    if (band) {
+      // FIX P4: Shift+arrastre = fino (10% del delta angular, con wrap ±180).
+      let d = half - band.angle_deg;
+      if (d > 180) d -= 360;
+      if (d < -180) d += 360;
+      const next = band.angle_deg + d * (e.shiftKey ? 0.1 : 1);
+      band.angle_deg = Math.max(-180, Math.min(180, next));
       if (this.options.onBandChange)
-        this.options.onBandChange(this.dragIdx, bands[this.dragIdx]);
+        this.options.onBandChange(this.dragIdx, band);
+      this._updateAria();
     }
     this._render();
   }
 
+  private _updateHoverTitle(x: number, y: number): void {
+    if (!this.canvas) return;
+    const bands = this.state.bands || [];
+    for (let i = 0; i < bands.length; i++) {
+      const k = this._knobRect(i);
+      const cx = k.x + k.w / 2;
+      const cy = k.y + k.h / 2;
+      const b = bands[i];
+      if (Math.hypot(x - cx, y - cy) < 28) {
+        this.canvas.title = `${b.name} · ángulo ${Math.round(b.angle_deg)}° — Shift+arrastrar fino · doble clic/Ctrl+clic restablece`;
+        return;
+      }
+      if (x >= k.x && x <= k.x + k.w && y >= k.y + k.h - 14 && y <= k.y + k.h + 14) {
+        this.canvas.title = `${b.name} · Q ${b.q.toFixed(2)} — arrastrar ajusta · Shift+arrastrar fino · doble clic/Ctrl+clic restablece`;
+        return;
+      }
+    }
+    this.canvas.title = '';
+  }
+
+  private _onWheel(e: WheelEvent): void {
+    if (!this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const bands = this.state.bands || [];
+    const dir = e.deltaY < 0 ? 1 : -1;
+    for (let i = 0; i < bands.length; i++) {
+      const k = this._knobRect(i);
+      const cx = k.x + k.w / 2;
+      const cy = k.y + k.h / 2;
+      if (Math.hypot(x - cx, y - cy) < 28) {
+        e.preventDefault();
+        const step = (e.shiftKey ? 0.5 : 5) * dir;
+        bands[i].angle_deg = Math.max(-180, Math.min(180, bands[i].angle_deg + step));
+        if (this.options.onBandChange) this.options.onBandChange(i, bands[i]);
+        this._updateAria();
+        this._render();
+        return;
+      }
+      if (x >= k.x && x <= k.x + k.w && y >= k.y + k.h - 14 && y <= k.y + k.h + 14) {
+        e.preventDefault();
+        const step = (e.shiftKey ? 0.01 : 0.1) * dir;
+        bands[i].q = Math.max(0.3, Math.min(3, bands[i].q + step));
+        if (this.options.onBandChange) this.options.onBandChange(i, bands[i]);
+        this._updateAria();
+        this._render();
+        return;
+      }
+    }
+  }
+
+  private _onDblClick(e: MouseEvent): void {
+    if (!this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const bands = this.state.bands || [];
+    for (let i = 0; i < bands.length; i++) {
+      const k = this._knobRect(i);
+      const cx = k.x + k.w / 2;
+      const cy = k.y + k.h / 2;
+      if (Math.hypot(x - cx, y - cy) < 28) {
+        this._resetBand(i);
+        return;
+      }
+      if (x >= k.x && x <= k.x + k.w && y >= k.y + k.h - 14 && y <= k.y + k.h + 14) {
+        const band = bands[i];
+        const def = BANDS_DEFAULT[i];
+        if (band && def) {
+          band.q = def.q;
+          if (this.options.onBandChange) this.options.onBandChange(i, band);
+          this._updateAria();
+          this._render();
+        }
+        return;
+      }
+    }
+  }
+
   private _startRaf(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
-    if (getPrefersReducedMotion()) {
-      this._render();
-      return;
-    }
-    const loop = (): void => {
-      this.rafId = requestAnimationFrame(loop);
-      this._render();
-    };
-    this.rafId = requestAnimationFrame(loop);
+    this.rafId = null;
+    // Sin animación temporal: _render depende de state, y update()/resize()/
+    // interacción ya repintan. El loop infinito a 60fps solo gastaba CPU.
+    this._render();
   }
 
   private _render(): void {
@@ -500,7 +641,7 @@ export class PhaseRotationWidget {
       ctx.textAlign = 'center';
       ctx.fillText(b.name, x, y - 12);
       ctx.fillStyle = COLOR_MUTED;
-      ctx.font = '9px system-ui, -apple-system, sans-serif';
+      ctx.font = '10px system-ui, -apple-system, sans-serif';
       ctx.fillText(
         `${b.freq_hz >= 1000 ? (b.freq_hz / 1000).toFixed(1) + 'k' : b.freq_hz.toFixed(0)}Hz · ${b.angle_deg >= 0 ? '+' : ''}${b.angle_deg.toFixed(0)}°`,
         x,
@@ -593,13 +734,13 @@ export class PhaseRotationWidget {
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = COLOR_TEXT;
       ctx.beginPath();
       ctx.arc(cx, cy, 3, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = COLOR_MUTED;
-      ctx.font = '9px system-ui, -apple-system, sans-serif';
+      ctx.font = '10px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const qY = k.y + k.h - 6;
@@ -637,8 +778,7 @@ export class PhaseRotationWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.phaseRotationWidget = PhaseRotationWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

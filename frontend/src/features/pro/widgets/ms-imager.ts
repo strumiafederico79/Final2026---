@@ -1,6 +1,8 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // ms-imager.ts — pro widget
 
-import { getPrefersReducedMotion } from '../../../core/utils';
+import { getPrefersReducedMotion, fitCanvas } from '../../../core/utils';
 
 interface MsImagerData {
   width: number;
@@ -26,32 +28,10 @@ interface ThemeColors {
   bg?: string;
 }
 
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: {
-    msImagerWidget?: typeof MsImagerWidget;
-    widgets?: Record<string, unknown>;
-  };
-  proInsertRack?: ProInsertRack;
-  themeColors?: () => ThemeColors | null;
-}
 
 function readThemeColors(): ThemeColors | null {
-  const lg = (window as Window & { LGMDM?: LgmdmGlobal }).LGMDM;
-  if (lg && typeof lg.themeColors === 'function') {
-    const tc = lg.themeColors();
-    if (tc) return tc;
-  }
+  const tc = lgmdm().themeColors?.();  if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
   return {
@@ -98,6 +78,10 @@ export class MsImagerWidget {
   private _ro: ResizeObserver | null = null;
   private _abort: AbortController | null = null;
   private _destroyed = false;
+  // FIX P4: estado del arrastre del slider Width (antes solo se dibujaba).
+  private _draggingWidth = false;
+  private _dragStartX = 0;
+  private _dragStartW = 1;
 
   constructor() {
     /* noop — fields initialised above. */
@@ -114,18 +98,20 @@ export class MsImagerWidget {
     const side = Math.max(Math.min(rect.width, rect.height), 240);
     this.cssSize = side;
     this._dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.floor(side * this._dpr);
-    canvas.height = Math.floor(side * this._dpr);
+    fitCanvas(canvas, side, side, this._dpr, 'css');
     canvas.style.width = `${side}px`;
     canvas.style.height = `${side}px`;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
       this.ctx = ctx;
     }
     canvas.setAttribute('tabindex', '0');
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', 'Mid/Side correlation meter (−1 anti-phase to +1 mono)');
+    // FIX P4: el canvas es operable (slider Width) además de medidor.
+    canvas.setAttribute('role', 'slider');
+    canvas.setAttribute('aria-label', 'Mid/Side width (0–200%) · correlation meter (−1 anti-phase to +1 mono)');
+    canvas.title = 'Width: arrastrar · doble clic o Ctrl+clic restablece (100%) · Shift+arrastrar o Shift+rueda: fino';
+    this._bindWidth(canvas);
+    this._updateWidthAria();
 
     this._render();
 
@@ -165,11 +151,9 @@ export class MsImagerWidget {
     const rect = this.canvas.getBoundingClientRect();
     const side = Math.max(Math.min(rect.width, rect.height), 240);
     this.cssSize = side;
-    this.canvas.width = Math.floor(side * this._dpr);
-    this.canvas.height = Math.floor(side * this._dpr);
+    fitCanvas(this.canvas, side, side, this._dpr, 'css');
     this.canvas.style.width = `${side}px`;
     this.canvas.style.height = `${side}px`;
-    if (this.ctx) this.ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
     this._render();
   }
 
@@ -183,9 +167,112 @@ export class MsImagerWidget {
       width: typeof d.width === 'number' ? d.width : 1.0,
       correlation: typeof d.correlation === 'number' ? d.correlation : 0.5,
     };
-    // Bajo prefers-reduced-motion no hay rAF loop: renderizamos una vez
-    // sincrónicamente para reflejar el nuevo dato.
-    if (getPrefersReducedMotion()) this._render();
+    this._updateWidthAria();
+    // Sin loop rAF: cada update() repinta sincrónicamente (antes el loop
+    // infinito a 60fps era el único camino fuera de reduced-motion).
+    this._render();
+  }
+
+  // ── Width slider interactivo (FIX P4) ─────────────────────────
+  // Geometría ÚNICA compartida por draw e hit-test (zona ±12px ≥ 24px, L2.1).
+  private _widthSliderGeom(): { x: number; y: number; w: number } {
+    const sz = this.cssSize;
+    return { x: 20, y: sz - 18, w: sz - 40 };
+  }
+
+  private _bindWidth(canvas: HTMLCanvasElement): void {
+    const signal = this._abort?.signal;
+    if (!signal) return;
+    canvas.addEventListener('mousedown', (e) => this._onWidthDown(e), { signal });
+    canvas.addEventListener('mousemove', (e) => this._onWidthMove(e), { signal });
+    window.addEventListener('mouseup', () => { this._draggingWidth = false; }, { signal });
+    canvas.addEventListener('dblclick', (e) => this._onWidthReset(e), { signal });
+    canvas.addEventListener('wheel', (e) => this._onWidthWheel(e), { passive: false, signal });
+    canvas.addEventListener('keydown', (e) => this._onWidthKey(e), { signal });
+  }
+
+  private _widthFromX(x: number): number {
+    const g = this._widthSliderGeom();
+    return Math.max(0, Math.min(2, ((x - g.x) / g.w) * 2));
+  }
+
+  private _setWidth(w: number): void {
+    if (this._destroyed) return;
+    this.data.width = Math.max(0, Math.min(2, w));
+    const cb = (this.options as { onWidthChange?: unknown }).onWidthChange;
+    if (typeof cb === 'function') (cb as (v: number) => void)(this.data.width);
+    this._updateWidthAria();
+    this._render();
+  }
+
+  private _updateWidthAria(): void {
+    if (!this.canvas) return;
+    this.canvas.setAttribute('aria-valuemin', '0');
+    this.canvas.setAttribute('aria-valuemax', '2');
+    this.canvas.setAttribute('aria-valuenow', this.data.width.toFixed(2));
+    this.canvas.setAttribute('aria-valuetext', `${Math.round(this.data.width * 100)}%`);
+  }
+
+  private _onWidthDown(e: MouseEvent): void {
+    if (!this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const g = this._widthSliderGeom();
+    // Ctrl/Cmd+clic = restablecer al 100% (gramática C4.1).
+    if (e.ctrlKey || e.metaKey) {
+      if (Math.abs(y - g.y) <= 12) { e.preventDefault(); this._setWidth(1); }
+      return;
+    }
+    if (x >= g.x && x <= g.x + g.w && Math.abs(y - g.y) <= 12) {
+      this._draggingWidth = true;
+      this._dragStartX = x;
+      this._dragStartW = this.data.width;
+      if (!e.shiftKey) this._setWidth(this._widthFromX(x));
+    }
+  }
+
+  private _onWidthMove(e: MouseEvent): void {
+    if (!this._draggingWidth || !this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const g = this._widthSliderGeom();
+    if (e.shiftKey) {
+      const dw = ((x - this._dragStartX) / g.w) * 2 * 0.1;
+      this._setWidth(this._dragStartW + dw);
+    } else {
+      this._setWidth(this._widthFromX(x));
+    }
+  }
+
+  private _onWidthReset(e: MouseEvent): void {
+    if (!this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const y = e.clientY - rect.top;
+    const g = this._widthSliderGeom();
+    if (Math.abs(y - g.y) <= 12) this._setWidth(1);
+  }
+
+  private _onWidthWheel(e: WheelEvent): void {
+    if (!this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const y = e.clientY - rect.top;
+    const g = this._widthSliderGeom();
+    if (Math.abs(y - g.y) > 12) return;
+    e.preventDefault();
+    const step = (e.shiftKey ? 0.005 : 0.05) * (e.deltaY < 0 ? 1 : -1);
+    this._setWidth(this.data.width + step);
+  }
+
+  private _onWidthKey(e: KeyboardEvent): void {
+    let delta = 0;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = e.shiftKey ? 0.005 : 0.05;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = e.shiftKey ? -0.005 : -0.05;
+    else if (e.key === 'Home') { e.preventDefault(); this._setWidth(0); return; }
+    else if (e.key === 'End') { e.preventDefault(); this._setWidth(2); return; }
+    else return;
+    e.preventDefault();
+    this._setWidth(this.data.width + delta);
   }
 
   resize(): void {
@@ -209,19 +296,9 @@ export class MsImagerWidget {
   }
 
   private _startTick(): void {
-    const tick = (): void => {
-      if (this._destroyed) return;
-      this._raf = 0;
-      try {
-        this.onTick();
-      } catch (err) {
-        console.error(`[ms-imager] onTick error:`, err);
-      }
-      if (!this._destroyed) {
-        this._raf = requestAnimationFrame(tick);
-      }
-    };
-    this._raf = requestAnimationFrame(tick);
+    // Render estático único: onTick solo dibuja desde this.data, que cambia
+    // vía update() (que ya repinta). Nada de loop infinito a 60fps.
+    this.onTick();
   }
 
   private _render(): void {
@@ -297,7 +374,7 @@ export class MsImagerWidget {
     ctx.fill();
 
     ctx.fillStyle = COLOR_TEXT;
-    ctx.font = '700 26px system-ui, -apple-system, sans-serif';
+    ctx.font = '700 20px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(corr.toFixed(2), cx, sz * 0.42);
@@ -326,14 +403,12 @@ export class MsImagerWidget {
       ctx.stroke();
       if (i % 5 === 0) {
         ctx.fillStyle = COLOR_MUTED;
-        ctx.font = '9px system-ui, -apple-system, sans-serif';
+        ctx.font = '10px system-ui, -apple-system, sans-serif';
         ctx.fillText((i / 5).toFixed(1), tx, tickY + 16);
       }
     }
 
-    const sliderY = sz - 18;
-    const sliderW = sz - 40;
-    const sliderX = 20;
+    const { x: sliderX, y: sliderY, w: sliderW } = this._widthSliderGeom();
     const wVal = Math.max(0, Math.min(2, this.data.width || 1));
     const wT = wVal / 2;
 
@@ -346,7 +421,7 @@ export class MsImagerWidget {
     ctx.fillStyle = fillGrd;
     ctx.fillRect(sliderX, sliderY - 2, fillW, 4);
 
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = COLOR_TEXT;
     ctx.beginPath();
     ctx.arc(sliderX + fillW, sliderY, 6, 0, Math.PI * 2);
     ctx.fill();
@@ -362,8 +437,7 @@ export class MsImagerWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.msImagerWidget = MsImagerWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

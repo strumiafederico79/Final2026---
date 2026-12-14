@@ -323,12 +323,6 @@ HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 # ─── Helpers ───────────────────────────────────────────────────────────────────
 
-def _to_stereo(audio: np.ndarray) -> np.ndarray:
-    if audio.ndim == 1:
-        return np.stack([audio, audio])
-    if audio.shape[0] == 1:
-        return np.concatenate([audio, audio], axis=0)
-    return audio
 
 def _crop_preview(audio: np.ndarray, sr: int, preview_seconds: float, start_sec: float = 15.0) -> np.ndarray:
     """Recorta `preview_seconds` segundos a partir de `start_sec`.
@@ -3507,162 +3501,6 @@ def mix_advice(analysis: dict) -> dict:
     return {"score": score, "grade": grade, "issues": issues, "tips": tips}
 
 
-def diagnostic_advice(analysis: dict) -> dict:
-    """Convierte métricas de análisis en una hipótesis técnica operativa.
-
-    No intenta adivinar "qué perilla tocar". Primero clasifica el síntoma,
-    propone una hipótesis principal y ordena comprobaciones de menor riesgo
-    a mayor intervención. El resultado está pensado como base para un
-    futuro árbol interactivo de troubleshooting de audio en vivo.
-    """
-    checks = []
-    hypotheses = []
-
-    def add(priority, area, finding, action, severity, evidence=None):
-        checks.append({
-            "priority": priority,
-            "area": area,
-            "finding": finding,
-            "next_check": action,
-            "severity": severity,
-            "evidence": evidence or [],
-        })
-
-    def hypothesis(name, confidence, reason, first_check):
-        hypotheses.append({
-            "name": name,
-            "confidence": round(float(confidence), 2),
-            "reason": reason,
-            "first_check": first_check,
-        })
-
-    rms = float(analysis.get("rms_db", -99))
-    peak = float(analysis.get("peak_db", -99))
-    true_peak = float(analysis.get("true_peak_db", -99))
-    clipping = float(analysis.get("clipping_ratio", 0.0))
-    silence = float(analysis.get("silence_ratio", 0.0))
-    dc = abs(float(analysis.get("dc_offset", 0.0) or 0.0))
-    mono_compat = float(analysis.get("mono_compatibility_db", 0.0))
-    corr = float(analysis.get("stereo_correlation", 1.0))
-    dyn = float(analysis.get("dynamic_range_db", 99))
-
-    # 1) Señal prácticamente ausente: antes de tocar EQ/comp, seguir la ruta.
-    no_signal = (rms < -60 and peak < -50) or silence >= 0.90
-    if no_signal:
-        hypothesis(
-            "Señal ausente o casi ausente", 0.96,
-            "El material analizado contiene muy poca energía útil.",
-            "Seguí la ruta de señal desde la fuente hasta la entrada y confirmá que el canal/bus esté recibiendo audio.",
-        )
-        add(1, "Ruta de señal", "La señal útil es prácticamente inexistente.",
-            "Comprobá fuente, cableado, patch, entrada, mute, gain y routing antes de insertar procesamiento.",
-            "critical", [f"rms_db={rms}", f"peak_db={peak}", f"silence_ratio={silence}"])
-
-    # 2) Saturación: es el primer problema si está ocurriendo realmente.
-    if clipping > 0.0005 or true_peak >= 0:
-        hypothesis(
-            "Saturación / gain staging", 0.98,
-            "Hay evidencia directa de clipping o true peak fuera de margen.",
-            "Verificá primero la ganancia antes del procesamiento y la etapa que ya está saturando.",
-        )
-        add(1, "Nivel / clipping", "Hay evidencia de saturación digital.",
-            "Verificá primero ganancia de entrada, estructura de gain y ceiling antes de procesar.",
-            "critical", [f"clipping_ratio={clipping}", f"true_peak_db={true_peak}"])
-
-    if dc > 0.01:
-        hypothesis("DC offset / higiene de señal", 0.90,
-                   "La señal tiene un desplazamiento de continua apreciable.",
-                   "Aislá la fuente o interfaz que lo introduce y verificá la entrada antes de seguir procesando.")
-        add(2, "Higiene de señal", "Se detecta DC offset.",
-            "Revisá la fuente, interfaces y etapas anteriores; luego aplicá DC-block/high-pass bajo.",
-            "high", [f"dc_offset={dc}"])
-
-    if mono_compat < -6:
-        hypothesis("Fase / suma mono", 0.94,
-                   "La suma mono pierde demasiado nivel para considerarla un simple problema tonal.",
-                   "Compará L/R, polaridad y alineación temporal antes de tocar EQ o compresión.")
-        add(2, "Fase / estéreo", "La suma mono pierde mucho nivel.",
-            "Comprobá polaridad, alineación temporal y procesamiento estéreo antes de EQ o compresión.",
-            "high", [f"mono_compatibility_db={mono_compat}"])
-
-    if true_peak > -0.5:
-        add(3, "Headroom", "El true peak está demasiado cerca de 0 dBFS.",
-            "Dejá margen digital antes de la siguiente etapa o conversión.",
-            "medium", [f"true_peak_db={true_peak}"])
-
-    if dyn < 4 and not no_signal:
-        add(3, "Dinámica", "La señal está muy comprimida.",
-            "Escuchá bypass y revisá gain staging, threshold, ratio y limiter antes de agregar más control dinámico.",
-            "medium", [f"dynamic_range_db={dyn}"])
-        hypothesis("Exceso de control dinámico", 0.80,
-                   "El contraste pico/RMS es muy reducido para material con dinámica natural.",
-                   "Escuchá bypass del compresor/limitador y comprobá dónde empieza a cerrarse la dinámica.")
-
-    if corr < 0.5 and mono_compat >= -6:
-        add(4, "Estéreo", "La correlación global es baja.",
-            "Aislá mono/stereo por etapas para encontrar qué fuente o procesamiento abre demasiado el campo.",
-            "medium", [f"stereo_correlation={corr}"])
-
-    if silence > 0.2 and not no_signal:
-        add(4, "Señal / contenido", "Hay una proporción importante de silencio.",
-            "Confirmá que no sea una toma incompleta, un gate excesivo o un problema de ruteo.",
-            "medium", [f"silence_ratio={silence}"])
-
-    try:
-        from .diagnostic_knowledge import match_knowledge, memory_summary
-    except ImportError:
-        from diagnostic_knowledge import match_knowledge, memory_summary
-
-    field_memory = memory_summary(analysis)
-    # La memoria de cancha puede agregar hipótesis operativas que el conjunto
-    # de métricas todavía no expresaba como regla explícita. No reemplaza los
-    # checks DSP: los complementa con ruta, primera comprobación y "qué no tocar".
-    legacy_names = {
-        "no_signal": "Señal ausente o casi ausente",
-        "clipping": "Saturación / gain staging",
-        "phase": "Fase / suma mono",
-        "dc_offset": "DC offset / higiene de señal",
-        "overcompression": "Exceso de control dinámico",
-    }
-    for match in match_knowledge(analysis):
-        case = match.case
-        hypothesis_name = legacy_names.get(case.case_id, case.title)
-        if not any(h["name"] == hypothesis_name for h in hypotheses):
-            hypothesis(hypothesis_name, case.confidence, case.why, case.first_check)
-
-    advice = mix_advice(analysis)
-    if not checks:
-        checks.append({
-            "priority": 1,
-            "area": "Ruta de señal",
-            "finding": "No aparecen anomalías críticas en las métricas analizadas.",
-            "next_check": "Escuchá la fuente, compará con referencia y recién después intervení sobre procesamiento.",
-            "severity": "ok",
-            "evidence": [],
-        })
-        hypothesis("Sin anomalía crítica", 0.70,
-                   "Las métricas no muestran una falla técnica dominante.",
-                   "Hacé escucha crítica y comparación A/B con una referencia antes de intervenir.")
-
-    checks.sort(key=lambda item: (item["priority"], {"critical": 0, "high": 1, "medium": 2, "ok": 3}.get(item["severity"], 4)))
-    hypotheses.sort(key=lambda item: item["confidence"], reverse=True)
-    primary = hypotheses[0] if hypotheses else None
-
-    return {
-        "diagnostic_version": "1.1",
-        "mode": "resolver_primero",
-        "score": advice["score"],
-        "grade": advice["grade"],
-        "primary_hypothesis": primary,
-        "hypotheses": hypotheses,
-        "first_action": checks[0]["next_check"],
-        "checks": checks,
-        "issues": advice["issues"],
-        "tips": advice["tips"],
-        "field_memory": field_memory,
-    }
-
-
 def generate_mastering_recommendations(analysis: dict) -> dict:
     """Genera recomendaciones accionables de mastering (parámetros sugeridos)
     a partir del análisis técnico del track. Devuelve un dict con `advice`
@@ -5408,7 +5246,8 @@ def compute_dynamic_range_eq_curves(src_profile: dict, ref_profile: dict,
                                      centers: list,
                                      max_boost_db: float = 4.0,
                                      max_cut_db: float = -6.0,
-                                     blend: float = 0.65) -> dict:
+                                     blend: float = 0.65,
+                                     smooth_window: int = 3) -> dict:  # FIX B1
     """Calcula curvas de EQ de matching POR BIN DINÁMICO.
 
     En lugar de una única curva promedio, devuelve una curva distinta para
@@ -5433,6 +5272,7 @@ def compute_dynamic_range_eq_curves(src_profile: dict, ref_profile: dict,
             max_boost_db=max_boost_db,
             max_cut_db=max_cut_db,
             blend=blend,
+            smooth_window=smooth_window,
         )
         curves[bin_label] = curve
 
@@ -5696,7 +5536,8 @@ def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires
                                     max_boost_db: float = 6.0, max_cut_db: float = -9.0,
                                     smoothness_weight: float = 0.15,
                                     l2_weight: float = 0.02,
-                                    iters: int = 300, lr: float = 0.08) -> list:
+                                    iters: int = 300, lr: float = 0.08,
+                                    smooth_window: int = 3) -> list:  # FIX B1
     """Alternativa DDSP a compute_reference_eq_curve(): en vez de estimar la
     curva de ganancias con una fórmula cerrada (resta + suavizado gaussiano +
     soft-clip, todo en un solo paso), la resuelve por DESCENSO DE GRADIENTE
@@ -5731,8 +5572,12 @@ def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires
         return compute_reference_eq_curve(
             src_bands_multires.get(4096, next(iter(src_bands_multires.values()))),
             ref_bands_multires.get(4096, next(iter(ref_bands_multires.values()))),
-            freqs_hz, max_boost_db=max_boost_db, max_cut_db=max_cut_db)
+            freqs_hz, max_boost_db=max_boost_db, max_cut_db=max_cut_db,
+            smooth_window=smooth_window)
 
+    # FIX B1: en la rama torch la suavidad vive en la pérdida; se escala el
+    # peso linealmente con la ventana pedida (3 = default histórico).
+    smoothness_weight = smoothness_weight * (max(int(smooth_window), 1) / 3.0)
     import torch  # import perezoso: recién acá se carga (ver nota en HAS_TORCH más arriba)
 
     device = torch.device("cpu")
@@ -5793,22 +5638,6 @@ def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires
     gains = final_gain.cpu().numpy().tolist()
     return [(float(f), float(g)) for f, g in zip(freqs_hz, gains)]
 
-
-def apply_reference_eq_curve(audio: np.ndarray, sr: int, curve: list,
-                             q: float = 1.1, min_gain_db: float = 0.3) -> np.ndarray:
-    """(Legacy) Aplica la curva de matching como una cascada de filtros
-    paramétricos (peaking), uno por banda. Se mantiene por si se necesita un
-    EQ 'de consola' clásico, pero para el matching automático se usa
-    build_matching_fir/apply_matching_fir (ver abajo), que evita el problema
-    de bandas log-espaciadas vecinas que se solapan y se refuerzan entre sí
-    al aplicarse en cascada, produciendo overshoot en vez de la curva pedida.
-    """
-    out = audio
-    for freq, gain in curve:
-        if abs(gain) < min_gain_db:
-            continue
-        out = eq_parametric_band(out, sr, freq=freq, gain_db=gain, q=q)
-    return out
 
 def build_matching_fir(curve: list, sr: int, precision: float = 1.1) -> np.ndarray:
     """Diseña un filtro FIR de fase lineal que realiza la curva de matching
@@ -5879,7 +5708,8 @@ def compute_ms_eq_curves(audio: np.ndarray, sr: int,
                          blend: float = 0.75,
                          eq_fit_method: str = "heuristic",
                          src_bands_multires: dict = None,
-                         ref_bands_multires: dict = None) -> tuple:
+                         ref_bands_multires: dict = None,
+                         smooth_window: int = 3) -> tuple:  # FIX B1
     """Calcula curvas de EQ de matching INDEPENDIENTES para Mid y Side.
 
     Por qué M/S en vez de L/R:
@@ -5906,9 +5736,11 @@ def compute_ms_eq_curves(audio: np.ndarray, sr: int,
         src_side_mr = spectral_energy_at_bands_multires(_to2d(src_side), sr, band_edges)
         ref_side_mr = spectral_energy_at_bands_multires(_to2d(ref_side), sr, band_edges)
         curve_mid  = compute_reference_eq_curve_ddsp(src_mid_mr,  ref_mid_mr,  centers,
-                                                      max_boost_db=max_boost_db, max_cut_db=max_cut_db)
+                                                      max_boost_db=max_boost_db, max_cut_db=max_cut_db,
+                                                      smooth_window=smooth_window)
         curve_side = compute_reference_eq_curve_ddsp(src_side_mr, ref_side_mr, centers,
-                                                      max_boost_db=max_boost_db, max_cut_db=max_cut_db)
+                                                      max_boost_db=max_boost_db, max_cut_db=max_cut_db,
+                                                      smooth_window=smooth_window)
     else:
         src_mid_b  = spectral_energy_at_bands(_to2d(src_mid),  sr, band_edges)
         ref_mid_b  = spectral_energy_at_bands(_to2d(ref_mid),  sr, band_edges)
@@ -5916,10 +5748,10 @@ def compute_ms_eq_curves(audio: np.ndarray, sr: int,
         ref_side_b = spectral_energy_at_bands(_to2d(ref_side), sr, band_edges)
         curve_mid  = compute_reference_eq_curve(src_mid_b,  ref_mid_b,  centers,
                                                  max_boost_db=max_boost_db, max_cut_db=max_cut_db,
-                                                 blend=blend)
+                                                 blend=blend, smooth_window=smooth_window)
         curve_side = compute_reference_eq_curve(src_side_b, ref_side_b, centers,
                                                  max_boost_db=max_boost_db, max_cut_db=max_cut_db,
-                                                 blend=blend)
+                                                 blend=blend, smooth_window=smooth_window)
     return curve_mid, curve_side
 
 
@@ -5949,7 +5781,8 @@ def iterative_eq_matching(audio: np.ndarray, sr: int,
                            max_cut_db: float = -8.0,
                            eq_fit_method: str = "heuristic",
                            eq_q: float = 1.3,
-                           ms_mode: bool = True) -> np.ndarray:
+                           ms_mode: bool = True,
+                           smooth_window: int = 3) -> np.ndarray:  # FIX B1
     """EQ matching iterativo en N pasadas con blend decreciente.
 
     En lugar de calcular un único FIR con blend=0.75 y aplicarlo de golpe,
@@ -5989,12 +5822,13 @@ def iterative_eq_matching(audio: np.ndarray, sr: int,
             ref_mr = spectral_energy_at_bands_multires(ref_audio, ref_sr, band_edges)
             curve = compute_reference_eq_curve_ddsp(src_mr, ref_mr, centers,
                                                      max_boost_db=max_boost_db,
-                                                     max_cut_db=max_cut_db)
+                                                     max_cut_db=max_cut_db,
+                                                     smooth_window=smooth_window)
         else:
             curve = compute_reference_eq_curve(src_bands, ref_bands, centers,
                                                max_boost_db=max_boost_db,
                                                max_cut_db=max_cut_db,
-                                               blend=blend)
+                                               blend=blend, smooth_window=smooth_window)
 
         # Aplicar pasada
         if ms_mode and result.ndim == 2 and result.shape[0] == 2:
@@ -6008,6 +5842,7 @@ def iterative_eq_matching(audio: np.ndarray, sr: int,
                 max_boost_db=max_boost_db, max_cut_db=max_cut_db,
                 blend=blend, eq_fit_method=eq_fit_method,
                 src_bands_multires=src_mr_ms, ref_bands_multires=ref_mr_ms,
+                smooth_window=smooth_window,
             )
             result = apply_ms_matching_fir(result, sr, curve_mid, curve_side, eq_q=eq_q)
         else:
@@ -7039,6 +6874,7 @@ def process_audio_with_reference(
     eq_max_cut_db: float = -6.0,  # era -9.0 — más conservador
     eq_q: float = 1.3,
     eq_match_blend: float = 0.55,  # era 0.75 — deja más carácter original
+    eq_smooth_window: int = 3,  # FIX B1: suavizado de la curva EQ de matching (1=sin suavizar, 9=máximo)
     eq_fit_method: str = "heuristic",
     oversample_mode: str = "quality",
     match_loudness: bool = True,
@@ -7190,12 +7026,13 @@ def process_audio_with_reference(
     if str(eq_fit_method).lower() == "ddsp":
         curve = compute_reference_eq_curve_ddsp(src_bands_multires, ref_bands_multires, centers,
                                                  max_boost_db=eq_max_boost_db,
-                                                 max_cut_db=eq_max_cut_db)
+                                                 max_cut_db=eq_max_cut_db,
+                                                 smooth_window=eq_smooth_window)
     else:
         curve = compute_reference_eq_curve(src_bands_db, ref_bands_db, centers,
                                            max_boost_db=eq_max_boost_db,
                                            max_cut_db=eq_max_cut_db,
-                                           blend=eq_match_blend)
+                                           blend=eq_match_blend, smooth_window=eq_smooth_window)
 
     # ── 2. EQ de matching iterativo (FIR de fase lineal, N pasadas) ──────
     # Modo M/S (default): curvas INDEPENDIENTES para Mid y Side por pasada.
@@ -7217,6 +7054,7 @@ def process_audio_with_reference(
             max_boost_db=eq_max_boost_db, max_cut_db=eq_max_cut_db,
             eq_fit_method=eq_fit_method, eq_q=eq_q,
             ms_mode=(ms_eq_matching and audio.ndim == 2 and audio.shape[0] == 2),
+            smooth_window=eq_smooth_window,
         )
         # Calcular curvas finales solo para el reporte (última pasada)
         src_bands_final = spectral_energy_at_bands(audio, sr, band_edges)
@@ -7227,13 +7065,15 @@ def process_audio_with_reference(
                 band_edges=band_edges, centers=centers,
                 max_boost_db=eq_max_boost_db, max_cut_db=eq_max_cut_db,
                 blend=0.20, eq_fit_method=eq_fit_method,
+                smooth_window=eq_smooth_window,
             )
             _eq_curve_for_report = curve_mid
         else:
             curve_mid = curve_side = None
             _eq_curve_for_report = compute_reference_eq_curve(
                 src_bands_final, ref_bands_final, centers,
-                max_boost_db=eq_max_boost_db, max_cut_db=eq_max_cut_db, blend=0.20)
+                max_boost_db=eq_max_boost_db, max_cut_db=eq_max_cut_db, blend=0.20,
+                smooth_window=eq_smooth_window)
     elif ms_eq_matching and audio.ndim == 2 and audio.shape[0] == 2:
         # Pasada única M/S (comportamiento anterior)
         curve_mid, curve_side = compute_ms_eq_curves(
@@ -7243,6 +7083,7 @@ def process_audio_with_reference(
             blend=eq_match_blend, eq_fit_method=eq_fit_method,
             src_bands_multires=src_bands_multires,
             ref_bands_multires=ref_bands_multires,
+            smooth_window=eq_smooth_window,
         )
         audio = apply_ms_matching_fir(audio, sr, curve_mid, curve_side, eq_q=eq_q)
         _eq_curve_for_report = curve_mid
@@ -7277,6 +7118,7 @@ def process_audio_with_reference(
                 max_boost_db=min(eq_max_boost_db, 4.0),
                 max_cut_db=max(eq_max_cut_db, -6.0),
                 blend=float(np.clip(spectral_dynamics_amount, 0.0, 1.0)),
+                smooth_window=eq_smooth_window,
             )
             if dynamic_curves:
                 _report(progress_cb, 35, "Aplicando EQ dependiente de nivel dinámico")
@@ -7302,6 +7144,10 @@ def process_audio_with_reference(
         n = len(_bga)
         auto_q = float(np.clip(0.5 + (n / 28.0) * 1.5, 0.7, 2.0))
         for entry in _bga:
+            # Entradas que no son dict (números sueltos de clientes viejos):
+            # se saltean en vez de tumbar TODO el job con AttributeError.
+            if not isinstance(entry, dict):
+                continue
             freq_hz = float(entry.get("freq_hz", 0))
             gain    = float(entry.get("gain_db", 0.0))
             if freq_hz < 10 or freq_hz > 22000:

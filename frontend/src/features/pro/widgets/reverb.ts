@@ -1,6 +1,8 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // reverb.ts — pro widget
 
-import { clamp } from '../../../core/utils';
+import { clamp, fitCanvas } from '../../../core/utils';
 
 interface ReverbType { id: string; label: string; note: string; }
 
@@ -53,9 +55,6 @@ interface DragState {
   pointerId: number;
 }
 
-interface LgmdmUi {
-  ui?: { showToast?: (msg: string, kind: string, ms: number) => void };
-}
 
 // ── Widget ─────────────────────────────────────────────────────
 export class ReverbWidget {
@@ -76,6 +75,8 @@ export class ReverbWidget {
   };
 
   private _values: ReverbState = { ...this.state };
+  // FIX P4: snapshot de defaults efectivos (init + options) para reset C4.1.
+  private _defaults: ReverbState | null = null;
   private _drag: DragState | null = null;
   private _ro: ResizeObserver | null = null;
   private _ac: AbortController | null = null;
@@ -95,6 +96,7 @@ export class ReverbWidget {
     const signal = this._ac.signal;
 
     this._applyOptions(options);
+    this._defaults = { ...this._values };
 
     const card = document.createElement('div');
     card.className = 'pro-meter-card reverb-widget';
@@ -215,44 +217,15 @@ export class ReverbWidget {
     this.root = null;
   }
 
-  getControls(): string {
-    return `
-      <div style="display:flex;flex-direction:column;gap:.75rem;">
-        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem;">
-          ${KNOBS.map((k) => this._knobHtml(k)).join('')}
-        </div>
-        <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
-          ${REVERB_TYPES.map((t) => `
-            <button type="button" data-type="${t.id}"
-                    style="flex:1;min-width:80px;padding:.45rem .55rem;border-radius:9px;
-                           border:1px solid rgba(255,255,255,.08);
-                           background:rgba(255,255,255,.03);color:var(--ui-muted,#9ba6c4);
-                           cursor:pointer;font-size:.72rem;">
-              <div style="font-weight:750;">${t.label}</div>
-            </button>
-          `).join('')}
-        </div>
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap;justify-content:flex-end;">
-          <button data-role="generate-ir"
-                  style="border-radius:10px;padding:.6rem 1.1rem;cursor:pointer;
-                         border:1px solid rgba(255,255,255,.12);
-                         background:rgba(255,255,255,.04);color:var(--ui-text,#eef3ff);
-                         font-weight:750;">
-            🌫 Generate IR
-          </button>
-          <button data-role="apply"
-                  style="border-radius:10px;padding:.6rem 1.1rem;cursor:pointer;
-                         border:1px solid rgba(92,232,255,.35);
-                         background:linear-gradient(135deg,#42d9ff,#9b59ff);
-                         color:#071018;font-weight:750;">
-            ⚡ Apply Reverb
-          </button>
-        </div>
-      </div>
-    `;
-  }
+  // FIX P4: getControls() eliminado — 0 callers (verificado por grep en
+  // premium-suite/insert-rack); duplicaba _knobHtml + botones sin cablear.
 
   // ── internals ───────────────────────────────────────────────────
+  /** Redondea a la grilla `step` limpiando polvo flotante (0.30000000004). */
+  private _snap(v: number, step: number): number {
+    return Number((Math.round(v / step) * step).toFixed(6));
+  }
+
   private _applyOptions(options: Partial<ReverbState>): void {
     if (Number.isFinite(Number(options.room_size))) this._values.room_size = clamp(Number(options.room_size), 0, 1);
     if (Number.isFinite(Number(options.pre_delay_ms))) this._values.pre_delay_ms = clamp(Number(options.pre_delay_ms), 0, 200);
@@ -281,6 +254,9 @@ export class ReverbWidget {
                   user-select:none;">
         <div class="rv-knob" data-knob="${k.id}"
              role="slider" aria-label="${k.label}" tabindex="0"
+             aria-valuemin="${k.min}" aria-valuemax="${k.max}"
+             aria-valuenow="${v}" aria-valuetext="${k.fmt(v)}"
+             title="${k.label}: doble clic o Ctrl+clic restablece · Shift+arrastrar o Shift+rueda: fino · Clic derecho: restablecer"
              style="position:relative;width:54px;height:54px;border-radius:50%;
                     background:radial-gradient(circle at 30% 30%, #1c2438 0%, #0a0f1e 70%);
                     border:1.5px solid rgba(125,232,255,.25);
@@ -311,12 +287,7 @@ export class ReverbWidget {
     const cssW = c.clientWidth || c.width;
     const cssH = c.clientHeight || c.height;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (c.width !== Math.floor(cssW * dpr) || c.height !== Math.floor(cssH * dpr)) {
-      c.width = Math.max(1, Math.floor(cssW * dpr));
-      c.height = Math.max(1, Math.floor(cssH * dpr));
-      this.specCtx.setTransform(1, 0, 0, 1, 0, 0);
-      this.specCtx.scale(dpr, dpr);
-    }
+    fitCanvas(c, cssW, cssH, dpr, 'css');
   }
 
   private _renderStatic(): void {
@@ -335,6 +306,12 @@ export class ReverbWidget {
       if (ind) ind.style.transform = `translate(-50%, 0) rotate(${angle}deg)`;
       const out = this.cardEl?.querySelector<HTMLElement>(`.rv-knob-val[data-knob="${k.id}"]`) ?? null;
       if (out) out.textContent = k.fmt(v);
+      // FIX P4: aria-valuenow/valuetext en vivo (role=slider completo).
+      const knob = this.cardEl?.querySelector<HTMLElement>(`.rv-knob[data-knob="${k.id}"]`) ?? null;
+      if (knob) {
+        knob.setAttribute('aria-valuenow', String(v));
+        knob.setAttribute('aria-valuetext', k.fmt(v));
+      }
     });
     // Update active type button
     this.cardEl.querySelectorAll<HTMLButtonElement>('.rv-type-btn').forEach((btn) => {
@@ -347,6 +324,13 @@ export class ReverbWidget {
         : 'rgba(255,255,255,.08)';
       btn.style.color = active ? '#dcfbff' : 'var(--ui-muted,#9ba6c4)';
     });
+    // FIX P4: el state público espeja _values tras cada interacción
+    // (antes solo se sincronizaba en update() → readers externos stale).
+    this.state.room_size = this._values.room_size;
+    this.state.pre_delay_ms = this._values.pre_delay_ms;
+    this.state.decay_sec = this._values.decay_sec;
+    this.state.wet = this._values.wet;
+    this.state.reverb_type = this._values.reverb_type;
   }
 
   private _wireEvents(signal: AbortSignal): void {
@@ -358,7 +342,18 @@ export class ReverbWidget {
       const knob = card.querySelector<HTMLDivElement>(`.rv-knob[data-knob="${k.id}"]`);
       if (!knob) return;
 
+      const resetToDefault = (): void => {
+        this._values[k.id] = this._defaults?.[k.id] ?? k.min;
+        this._syncControls();
+      };
+
       const onPointerDown = (e: PointerEvent): void => {
+        // FIX P4: Ctrl/Cmd+clic = restablecer al default (gramática C4.1).
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          resetToDefault();
+          return;
+        }
         e.preventDefault();
         const rect = knob.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
@@ -383,11 +378,12 @@ export class ReverbWidget {
         if (!this._drag || this._drag.knobId !== k.id) return;
         const cy = e.clientY;
         const dy = this._drag.startY - cy;
-        // 200 px de desplazamiento vertical = rango completo
-        const delta = (dy / 200) * this._drag.range;
+        // 200 px de desplazamiento vertical = rango completo.
+        // FIX P4: Shift+arrastre = fino (10× más lento, grilla paso/10).
+        const fine = e.shiftKey ? 0.1 : 1;
+        const delta = (dy / 200) * this._drag.range * fine;
         let next = this._drag.startVal + delta;
-        next = Math.round(next / k.step) * k.step;
-        next = clamp(next, k.min, k.max);
+        next = clamp(this._snap(next, k.step * fine), k.min, k.max);
         this._values[k.id] = next;
         this._syncControls();
       };
@@ -401,9 +397,12 @@ export class ReverbWidget {
 
       const onWheel = (e: WheelEvent): void => {
         e.preventDefault();
-        const step = (e.shiftKey ? k.step * 0.2 : k.step) * (e.deltaY < 0 ? 1 : -1);
-        const next = clamp(this._values[k.id] + step * 10, k.min, k.max);
-        this._values[k.id] = Math.round(next / k.step) * k.step;
+        // FIX P4: rueda = ±paso nominal; Shift+rueda = fino (paso/10).
+        // (Antes multiplicaba por 10: un notch saltaba 10 pasos.)
+        const effStep = e.shiftKey ? k.step / 10 : k.step;
+        const step = effStep * (e.deltaY < 0 ? 1 : -1);
+        const next = clamp(this._values[k.id] + step, k.min, k.max);
+        this._values[k.id] = this._snap(next, effStep);
         this._syncControls();
       };
 
@@ -423,9 +422,13 @@ export class ReverbWidget {
       };
 
       const onDblClick = (): void => {
-        // Doble click → reset al mínimo
-        this._values[k.id] = k.min;
-        this._syncControls();
+        // FIX P4: doble clic = restablecer al DEFAULT efectivo (antes: al mínimo).
+        resetToDefault();
+      };
+
+      const onContextMenu = (e: MouseEvent): void => {
+        e.preventDefault();
+        resetToDefault();
       };
 
       knob.addEventListener('pointerdown', onPointerDown, { signal });
@@ -435,6 +438,7 @@ export class ReverbWidget {
       knob.addEventListener('wheel', onWheel, { passive: false, signal });
       knob.addEventListener('keydown', onKey, { signal });
       knob.addEventListener('dblclick', onDblClick, { signal });
+      knob.addEventListener('contextmenu', onContextMenu, { signal });
     });
 
     // Type buttons
@@ -469,7 +473,7 @@ export class ReverbWidget {
       reverb_type: this._values.reverb_type,
     };
     window.dispatchEvent(new CustomEvent('reverb-generate-ir', { detail: payload }));
-    const toast = (window as Window & { LGMDM?: LgmdmUi }).LGMDM?.ui?.showToast;
+    const toast = lgmdm().ui?.showToast;
     if (typeof toast === 'function') {
       toast(
         `Generando IR ${this._values.reverb_type} (room=${payload.room_size.toFixed(2)}, decay=${payload.decay_sec.toFixed(2)}s)…`,
@@ -488,7 +492,7 @@ export class ReverbWidget {
       reverb_type: this._values.reverb_type,
     };
     window.dispatchEvent(new CustomEvent('reverb-apply', { detail: payload }));
-    const toast = (window as Window & { LGMDM?: LgmdmUi }).LGMDM?.ui?.showToast;
+    const toast = lgmdm().ui?.showToast;
     if (typeof toast === 'function') {
       toast('Reverb aplicado.', 'success', 2500);
     }
@@ -585,31 +589,13 @@ export class ReverbWidget {
 }
 
 // ── LGMDM namespace registration ───────────────────────────────
-interface ProInsertRack {
-  create?: (spec: { id: string; title: string; widget: unknown }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface ProFeaturesNs {
-  widgets?: Record<string, unknown>;
-  reverbWidget?: typeof ReverbWidget;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNs;
-  proInsertRack?: ProInsertRack;
-}
 
-function ensureLgmdm(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {} as LgmdmGlobal;
-  return w.LGMDM;
-}
 
 function registerInRack(): void {
   try {
-    const rack = ensureLgmdm().proInsertRack;
+    const rack = lgmdm().proInsertRack;
     if (!rack || typeof rack.create !== 'function' || !rack.CATALOG || !rack.CATALOG['reverb']) return;
     const inst = rack.create({
       id: 'reverb',
@@ -629,8 +615,8 @@ function bootstrap(): void {
   if (_registered) return;
   _registered = true;
   try {
-    const ns = ensureLgmdm();
-    ns.proFeatures = ns.proFeatures || ({} as ProFeaturesNs);
+    const ns = lgmdm();
+    ns.proFeatures = ns.proFeatures || {};
     ns.proFeatures.widgets = ns.proFeatures.widgets || {};
     ns.proFeatures.widgets['reverb'] = ReverbWidget;
     // Legacy camelCase key — 34-premium-suite reads `proFeatures.reverbWidget`.

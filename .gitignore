@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Dependencias JS (no versionar)
+node_modules/
+
+# DB local de usuarios (contiene password_hash; no versionar)
+backend/users_db.json

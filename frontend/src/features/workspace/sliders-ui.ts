@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // features/workspace/sliders-ui.ts — Sliders, tabs multiband, workflow rail.
 //
 // Carga tras `core/state.ts` (necesita el state) y antes de `mastering-actions.ts`
@@ -9,11 +10,11 @@ import { SLIDERS_META, type SliderMetaEntry } from '../../data/sliders-meta';
 // ── Formatters canónicos (single source of truth) ──────────────────────
 // F5.7 — Usado por sliders-ui via lookup contra sliders-meta JSON.
 
-type Fmt = (v: unknown) => string;
+export type Fmt = (v: unknown) => string;
 
 const F: Record<string, Fmt> = {
   signedDb: (v) => (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(1) + ' dB',
-  signedDb2: (v) => (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(2),
+  signedDb2: (v) => (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(2) + ' dB',
   db: (v) => {
     const n = Number(v);
     if (!Number.isFinite(n)) return '—';
@@ -71,44 +72,362 @@ const controller = new AbortController();
 const { signal } = controller;
 
 // HMR-safe: si ya estaba bindado, no re-bind
-const lg = (window.LGMDM = window.LGMDM || {}) as Record<string, unknown> & { slidersBound?: boolean };
+const lg = lgmdm();
 
 // ── Sliders desde sliders-meta ─────────────────────────────────────────
 
 const sliders: Array<[string, string, Fmt]> = (SLIDERS_META as readonly SliderMetaEntry[]).map(({ id, vid, fmt }) => [id, vid, F[fmt] || String]);
 
+// ── Gramática de interacción (C4.1) + valor con unidad (C4.2) ─────────
+// C4.1: Shift+arrastre = fino (≥5× más lento) · doble clic Y Ctrl/Cmd+clic =
+// restablecer · rueda = ±paso, Shift+rueda = fino · tooltip valor+unidad.
+// P1.6/R7.12: modificadores descubribles vía tooltip/title, nunca silenciosos.
+// P1.2: respuesta en el evento `input` (sin esperar al hilo de audio).
+
+const TIP_ID = 'lgmdm-slider-tip';
+let tipEl = document.getElementById(TIP_ID) as HTMLElement | null;
+if (!tipEl) {
+  tipEl = document.createElement('div');
+  tipEl.id = TIP_ID;
+  tipEl.setAttribute('role', 'tooltip');
+  tipEl.style.cssText =
+    'position:fixed;z-index:9999;pointer-events:none;display:none;white-space:pre-line;' +
+    'background:#1A1A1E;color:#F4F1EA;border:1px solid rgba(244,241,234,.22);border-radius:6px;' +
+    'padding:6px 10px;font:12px/1.45 system-ui,sans-serif;text-align:center;' +
+    'box-shadow:0 6px 18px rgba(0,0,0,.45);';
+  document.body.appendChild(tipEl);
+}
+const sliderTip: HTMLElement = tipEl;
+let tipTimer = 0;
+let tipFor: HTMLInputElement | null = null;
+let tipVisible = false;
+
+const tipText = (f: string): string =>
+  f + '\nDoble clic/Ctrl+clic: restablecer · Shift+arrastrar: fino · Rueda: ±paso · Clic derecho: menú';
+const titleText = (f: string): string =>
+  f + ' · Doble clic o Ctrl+clic: restablecer · Shift+arrastrar: fino · Clic derecho: menú';
+
+function showTip(s: HTMLInputElement, formatted: string): void {
+  const r = s.getBoundingClientRect();
+  const cx = Math.min(Math.max(r.left + r.width / 2, 110), window.innerWidth - 110);
+  sliderTip.textContent = tipText(formatted);
+  sliderTip.style.left = cx + 'px';
+  sliderTip.style.top = Math.max(8, r.top - 10) + 'px';
+  sliderTip.style.transform = 'translate(-50%,-100%)';
+  sliderTip.style.display = 'block';
+  tipFor = s;
+  tipVisible = true;
+}
+
+function hideTip(): void {
+  sliderTip.style.display = 'none';
+  tipVisible = false;
+  tipFor = null;
+}
+
+// ── Menú contextual (C4.1): restablecer / escribir valor / copiar-pegar ──
+// MIDI Learn no aplica a sliders web sin capa MIDI (C4.1: "where supported").
+interface SliderActions { applyVal: (v: number) => void; reset: () => void; fmt: Fmt }
+const sliderActions = new Map<HTMLInputElement, SliderActions>();
+const MENU_ID = 'lgmdm-slider-menu';
+if (!document.getElementById(MENU_ID + '-style')) {
+  const st = document.createElement('style');
+  st.id = MENU_ID + '-style';
+  st.textContent =
+    '#lgmdm-slider-menu{position:fixed;z-index:10000;background:#1A1A1E;color:#F4F1EA;' +
+    'border:1px solid rgba(244,241,234,.22);border-radius:8px;padding:6px;min-width:220px;' +
+    'box-shadow:0 10px 28px rgba(0,0,0,.5);font:13px/1.4 system-ui,sans-serif}' +
+    '#lgmdm-slider-menu button{display:block;width:100%;text-align:left;background:none;border:0;' +
+    'color:inherit;font:inherit;padding:7px 10px;border-radius:5px;cursor:pointer}' +
+    '#lgmdm-slider-menu button:hover,#lgmdm-slider-menu button:focus-visible{' +
+    'background:rgba(244,241,234,.12);outline:none}' +
+    '#lgmdm-slider-menu input{width:100%;box-sizing:border-box;background:#121216;color:#F4F1EA;' +
+    'border:1px solid rgba(244,241,234,.3);border-radius:5px;padding:7px 9px;font:inherit}' +
+    '#lgmdm-slider-menu .lgmdm-menu-hint{font-size:11px;opacity:.75;padding:6px 10px 2px}';
+  document.head.appendChild(st);
+}
+let menuEl = document.getElementById(MENU_ID) as HTMLElement | null;
+if (!menuEl) {
+  menuEl = document.createElement('div');
+  menuEl.id = MENU_ID;
+  menuEl.setAttribute('role', 'menu');
+  menuEl.style.display = 'none';
+  menuEl.innerHTML =
+    '<div data-view="list">' +
+    '<button type="button" data-act="reset">Restablecer al valor por defecto</button>' +
+    '<button type="button" data-act="type">Escribir valor…</button>' +
+    '<button type="button" data-act="copy">Copiar valor</button>' +
+    '<button type="button" data-act="paste">Pegar valor</button>' +
+    '</div>' +
+    '<div data-view="edit" style="display:none">' +
+    '<input type="text" inputmode="decimal" aria-label="Valor numérico">' +
+    '<div class="lgmdm-menu-hint">Enter: confirmar · Esc: cancelar</div>' +
+    '</div>';
+  document.body.appendChild(menuEl);
+}
+const sliderMenu: HTMLElement = menuEl;
+let menuTarget: HTMLInputElement | null = null;
+
+function closeMenu(): void {
+  sliderMenu.style.display = 'none';
+  menuTarget = null;
+}
+
+function menuView(name: string): HTMLElement | null {
+  return sliderMenu.querySelector<HTMLElement>(`[data-view="${name}"]`);
+}
+
+function openMenu(s: HTMLInputElement, x: number, y: number): void {
+  menuTarget = s;
+  const list = menuView('list');
+  const edit = menuView('edit');
+  if (list) list.style.display = 'block';
+  if (edit) edit.style.display = 'none';
+  sliderMenu.style.display = 'block';
+  const w = sliderMenu.offsetWidth;
+  const h = sliderMenu.offsetHeight;
+  sliderMenu.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  sliderMenu.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+  list?.querySelector<HTMLButtonElement>('button')?.focus();
+}
+
+function parseTypedValue(raw: string): number {
+  return parseFloat(raw.trim().replace(',', '.'));
+}
+
+function commitTypedValue(): void {
+  const s = menuTarget;
+  const actions = s ? sliderActions.get(s) : undefined;
+  const input = sliderMenu.querySelector<HTMLInputElement>('[data-view="edit"] input');
+  if (!s || !actions || !input) { closeMenu(); return; }
+  const v = parseTypedValue(input.value);
+  if (Number.isFinite(v)) actions.applyVal(v);
+  closeMenu();
+  s.focus();
+}
+
+// Delegación única (menú singleton): acciones + entrada numérica (C4.1/C4.9).
+sliderMenu.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+  if (!btn) return;
+  const s = menuTarget;
+  const actions = s ? sliderActions.get(s) : undefined;
+  if (!s || !actions) { closeMenu(); return; }
+  const act = btn.dataset.act;
+  if (act === 'reset') {
+    actions.reset();
+    closeMenu();
+    s.focus();
+  } else if (act === 'type') {
+    const list = menuView('list');
+    const edit = menuView('edit');
+    const input = sliderMenu.querySelector<HTMLInputElement>('[data-view="edit"] input');
+    if (list) list.style.display = 'none';
+    if (edit) edit.style.display = 'block';
+    if (input) {
+      input.value = String(parseFloat(s.value));
+      const w = sliderMenu.offsetWidth;
+      sliderMenu.style.left = Math.max(8, Math.min(parseFloat(sliderMenu.style.left || '0'), window.innerWidth - w - 8)) + 'px';
+      input.focus();
+      input.select();
+    }
+  } else if (act === 'copy') {
+    const text = actions.fmt(parseFloat(s.value));
+    try { void navigator.clipboard?.writeText(text); } catch (_) { /* portapapeles no disponible */ }
+    closeMenu();
+    s.focus();
+  } else if (act === 'paste') {
+    void (async () => {
+      try {
+        const text = await navigator.clipboard?.readText();
+        const v = text ? parseTypedValue(text) : NaN;
+        if (Number.isFinite(v)) actions.applyVal(v);
+      } catch (_) { /* permiso denegado */ }
+      closeMenu();
+      s.focus();
+    })();
+  }
+});
+
+sliderMenu.addEventListener('keydown', (e) => {
+  const ke = e as KeyboardEvent;
+  if (ke.key === 'Escape') { ke.preventDefault(); closeMenu(); menuTarget?.focus(); }
+  else if (ke.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
+    ke.preventDefault();
+    commitTypedValue();
+  }
+});
+sliderMenu.addEventListener('focusout', (e) => {
+  if (!sliderMenu.contains(e.relatedTarget as Node)) closeMenu();
+});
+
+// Cierre global: clic fuera, Esc, scroll o resize (menú modal ligero).
+document.addEventListener('pointerdown', (e) => {
+  if (sliderMenu.style.display !== 'none' && !sliderMenu.contains(e.target as Node)) closeMenu();
+}, { signal });
+document.addEventListener('keydown', (e) => {
+  const ke = e as KeyboardEvent;
+  if (ke.key === 'Escape' && sliderMenu.style.display !== 'none') closeMenu();
+}, { signal });
+window.addEventListener('resize', closeMenu, { signal });
+window.addEventListener('scroll', closeMenu, { signal, capture: true });
+
+function snapToStep(s: HTMLInputElement, val: number): number {
+  const min = parseFloat(s.min);
+  const max = parseFloat(s.max);
+  let v = Number.isFinite(val) ? val : 0;
+  if (Number.isFinite(min)) v = Math.max(min, v);
+  if (Number.isFinite(max)) v = Math.min(max, v);
+  const step = parseFloat(s.step);
+  if (Number.isFinite(step) && step > 0 && Number.isFinite(min)) {
+    v = min + Math.round((v - min) / step) * step;
+    if (Number.isFinite(max)) v = Math.min(max, v);
+    v = Number(v.toFixed(10));
+  }
+  return v;
+}
+
+// FIX P2 — Exportada para que premium-suite (features/pro) bindee la misma
+// gramática C4.1 en sus sliders dinámicos (creados tras el init del módulo).
+// Idempotente vía dataset.grammarBound en el caller + poda de entradas
+// detached (los tabs Pro re-renderizan con innerHTML: nodos nuevos cada vez).
+export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fmt: Fmt): void {
+  sliderActions.forEach((_actions, el) => { if (!el.isConnected) sliderActions.delete(el); });
+  const applyVal = (val: number): void => {
+    s.value = String(snapToStep(s, val));
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const resetToDefault = (): void => {
+    const def = parseFloat(s.defaultValue);
+    if (Number.isFinite(def)) applyVal(def);
+  };
+  sliderActions.set(s, { applyVal, reset: resetToDefault, fmt });
+
+  // C4.1: clic derecho abre el menú contextual del parámetro.
+  s.addEventListener('contextmenu', (e) => {
+    const ce = e as MouseEvent;
+    ce.preventDefault();
+    openMenu(s, ce.clientX, ce.clientY);
+  }, { signal });
+
+  // --pct alimenta el fill del rango en CSS (forms.css); sin setter quedaba al 30% fijo.
+  const syncPct = (val: number): void => {
+    const min = parseFloat(s.min);
+    const max = parseFloat(s.max);
+    if (Number.isFinite(min) && Number.isFinite(max) && max > min) {
+      s.style.setProperty('--pct', `${(((val - min) / (max - min)) * 100).toFixed(2)}%`);
+    }
+  };
+
+  s.addEventListener('input', () => {
+    syncPct(parseFloat(s.value));
+    const formatted = fmt(parseFloat(s.value));
+    if (v) v.textContent = formatted;
+    s.title = titleText(formatted);
+    if (tipVisible && tipFor === s) sliderTip.textContent = tipText(formatted);
+  }, { signal });
+
+  // C4.1: ambos caminos de reset, siempre.
+  s.addEventListener('dblclick', () => { resetToDefault(); }, { signal });
+  s.addEventListener('click', (e) => {
+    const ce = e as MouseEvent;
+    if (ce.ctrlKey || ce.metaKey) { ce.preventDefault(); resetToDefault(); }
+  }, { signal });
+
+  // C4.1: rueda = ±paso; Shift+rueda = fino (paso/10).
+  s.addEventListener('wheel', (e) => {
+    const we = e as WheelEvent;
+    we.preventDefault();
+    const min = parseFloat(s.min);
+    const max = parseFloat(s.max);
+    const range = Number.isFinite(min) && Number.isFinite(max) ? max - min : 100;
+    let step = parseFloat(s.step);
+    if (!Number.isFinite(step) || step <= 0) step = range / 100 || 1;
+    applyVal(parseFloat(s.value) + (we.shiftKey ? step / 10 : step) * (we.deltaY < 0 ? 1 : -1));
+  }, { signal, passive: false });
+
+  // C4.1: Shift+arrastre = ajuste fino (10× más lento que el nominal).
+  let dragId = -1;
+  let dragStartX = 0;
+  let dragStartVal = 0;
+  s.addEventListener('pointerdown', (e) => {
+    const pe = e as PointerEvent;
+    if (!pe.shiftKey || pe.button !== 0) return;
+    pe.preventDefault();
+    try { s.setPointerCapture(pe.pointerId); } catch (_) { /* pointer liberado */ }
+    s.focus();
+    dragId = pe.pointerId;
+    dragStartX = pe.clientX;
+    dragStartVal = parseFloat(s.value);
+    s.style.cursor = 'ew-resize';
+    showTip(s, fmt(dragStartVal));
+  }, { signal });
+  s.addEventListener('pointermove', (e) => {
+    const pe = e as PointerEvent;
+    if (pe.pointerId !== dragId) return;
+    const min = parseFloat(s.min);
+    const max = parseFloat(s.max);
+    const range = Number.isFinite(min) && Number.isFinite(max) ? max - min : 100;
+    applyVal(dragStartVal + ((pe.clientX - dragStartX) / 200) * range * 0.1);
+  }, { signal });
+  const endDrag = (e: PointerEvent): void => {
+    if (e.pointerId !== dragId) return;
+    dragId = -1;
+    s.style.cursor = '';
+    window.setTimeout(() => { if (tipFor === s && dragId === -1) hideTip(); }, 600);
+  };
+  s.addEventListener('pointerup', endDrag, { signal });
+  s.addEventListener('pointercancel', endDrag, { signal });
+
+  // C4.1: tooltip con valor+unidad tras ~250 ms de hover.
+  let hovered = false;
+  s.addEventListener('pointerenter', () => {
+    hovered = true;
+    window.clearTimeout(tipTimer);
+    tipTimer = window.setTimeout(() => { if (hovered) showTip(s, fmt(parseFloat(s.value))); }, 250);
+  }, { signal });
+  s.addEventListener('pointerleave', () => {
+    hovered = false;
+    window.clearTimeout(tipTimer);
+    if (tipFor === s && dragId === -1) hideTip();
+  }, { signal });
+
+  // Pintado inicial (comportamiento previo) + title descubrible (R7.12).
+  syncPct(parseFloat(s.value));
+  const initial = fmt(parseFloat(s.value));
+  if (v) v.textContent = initial;
+  s.title = titleText(initial);
+}
+
 sliders.forEach(([sid, vid, fmt]) => {
   const s = document.getElementById(sid) as HTMLInputElement | null;
   const v = document.getElementById(vid);
   if (!s || !v) return;
-  v.textContent = fmt(parseFloat(s.value));
-  s.addEventListener('input', () => {
-    v.textContent = fmt(parseFloat(s.value));
-  }, { signal });
+  bindSliderGrammar(s, v, fmt);
 });
 
 // ── Sliders inline (referencia) ────────────────────────────────────────
 
 const inlineSliders: Array<[string, string, Fmt]> = [
-  ['s-normalize-lufs', 'v-normalize-lufs', (v) => parseFloat(String(v)).toFixed(1)],
+  ['s-normalize-lufs', 'v-normalize-lufs', (v) => parseFloat(String(v)).toFixed(1) + ' LUFS'],
   ['s-uselufs-sensitivity', 'v-uselufs-sensitivity', (v) => Math.round(Number(v)) + '%'],
   ['s-band-count', 'v-band-count', (v) => Math.round(Number(v)).toString()],
   ['s-ref-loudness-sensitivity', 'v-ref-loudness-sensitivity', (v) => Math.round(Number(v)) + '%'],
-  ['s-ref-fixed-lufs-value', 'v-ref-fixed-lufs', (v) => parseFloat(String(v)).toFixed(1)],
-  ['s-ref-max-lufs', 'v-ref-max-lufs', (v) => parseFloat(String(v)).toFixed(1)],
+  ['s-ref-fixed-lufs-value', 'v-ref-fixed-lufs', (v) => parseFloat(String(v)).toFixed(1) + ' LUFS'],
+  ['s-ref-max-lufs', 'v-ref-max-lufs', (v) => parseFloat(String(v)).toFixed(1) + ' LUFS'],
   ['s-ref-eq-passes', 'v-ref-eq-passes', (v) => Math.round(Number(v)).toString()],
   ['s-ref-crest-amount', 'v-ref-crest-amount', (v) => Math.round(Number(v)).toString()],
   ['s-ref-spectral-dyn-amount', 'v-ref-spectral-dyn-amount', (v) => Math.round(Number(v)).toString()],
   ['s-ref-spectral-dyn-bins', 'v-ref-spectral-dyn-bins', (v) => Math.round(Number(v)).toString()],
   ['s-ref-parallel-mix', 'v-ref-parallel-mix', (v) => Math.round(Number(v)).toString()],
-  ['s-ref-parallel-thr', 'v-ref-parallel-thr', (v) => parseFloat(String(v)).toFixed(0)],
-  ['s-ref-parallel-ratio', 'v-ref-parallel-ratio', (v) => parseFloat(String(v)).toFixed(1)],
+  ['s-ref-parallel-thr', 'v-ref-parallel-thr', (v) => parseFloat(String(v)).toFixed(0) + ' dB'],
+  ['s-ref-parallel-ratio', 'v-ref-parallel-ratio', (v) => parseFloat(String(v)).toFixed(1) + ':1'],
   ['s-ref-parallel-makeup', 'v-ref-parallel-makeup', (v) => Math.round(Number(v)).toString()],
   ['s-ref-mb-sat-mix', 'v-ref-mb-sat-mix', (v) => Math.round(Number(v)).toString()],
   ['s-ref-mb-sat-low', 'v-ref-mb-sat-low', (v) => Math.round(Number(v)).toString()],
   ['s-ref-mb-sat-mid', 'v-ref-mb-sat-mid', (v) => Math.round(Number(v)).toString()],
   ['s-ref-mb-sat-high', 'v-ref-mb-sat-high', (v) => Math.round(Number(v)).toString()],
-  ['s-ref-gentle-ceil', 'v-ref-gentle-ceil', (v) => parseFloat(String(v)).toFixed(1)],
+  ['s-ref-gentle-ceil', 'v-ref-gentle-ceil', (v) => parseFloat(String(v)).toFixed(1) + ' dB'],
   ['s-ref-gentle-rel', 'v-ref-gentle-rel', (v) => Math.round(Number(v)).toString()],
 ];
 
@@ -116,10 +435,7 @@ inlineSliders.forEach(([sid, vid, fmt]) => {
   const s = document.getElementById(sid) as HTMLInputElement | null;
   const v = document.getElementById(vid);
   if (!s || !v) return;
-  v.textContent = fmt(parseFloat(s.value));
-  s.addEventListener('input', () => {
-    v.textContent = fmt(parseFloat(s.value));
-  }, { signal });
+  bindSliderGrammar(s, v, fmt);
 });
 
 // ── Multiband tabs (ARIA tablist + roving tabindex + arrow keys) ──────

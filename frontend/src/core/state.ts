@@ -5,7 +5,9 @@
 // Para consumir estado: `window.LGMDM.state.selectedFile` (getter/setter via
 // Object.defineProperty), `window.LGMDM.state.getSelectedFile()`.
 
-import { config } from './config';
+import './config';
+import type { LgmdmNamespace } from './lgmdm';
+import { formatDbValue, formatLinearThresholdToDb, genUUID } from './utils';
 
 // ── Tipos públicos ────────────────────────────────────────────────────
 
@@ -84,31 +86,9 @@ export interface ThemePalette {
 
 declare global {
   interface Window {
-    LGMDM?: {
-      config?: { maxFileBytes?: number; maxFileMb?: number };
-      api?: { apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>; apiBase: () => string; client: { get: (e: string, o?: RequestInit) => Promise<Response>; post: (e: string, o?: RequestInit) => Promise<Response>; put: (e: string, o?: RequestInit) => Promise<Response>; patch: (e: string, o?: RequestInit) => Promise<Response>; delete: (e: string, o?: RequestInit) => Promise<Response> } };
-      errors?: { handleClientError?: (e: unknown, msg: string, ctx: Record<string, unknown>) => void };
-      dom?: { byId: (id: string) => HTMLElement | null };
-      state?: PublicState;
-      themeColors?: () => ThemePalette;
-      formatters?: Readonly<{
-        formatDbValue: (v: unknown, digits?: number) => string;
-        formatLinearThresholdToDb: (v: unknown, digits?: number) => string;
-        genUUID: () => string;
-        getTrackBaseName: () => string;
-        currentTrackNameParam: () => string;
-        prefillTrackNameFromFile: () => void;
-      }>;
-      aiAssistant?: unknown;
-      proFeatures?: unknown;
-      metrics?: {
-        subscribe?: (cb: (data: { metrics: Record<string, unknown> }) => void) => () => void;
-        publish?: (data: Record<string, unknown>, opts: { source: string }) => void;
-      };
-      audio?: { resume?: () => Promise<void> };
-      mixerEngine?: { previewEngine?: { playing?: boolean } };
-      ab?: { isPlaying?: () => boolean };
-    };
+    // Tipo único en core/lgmdm.ts — no redefinir acá (esa divergencia
+    // entre slices locales fue la causa del TS2345 de 1.1).
+    LGMDM?: LgmdmNamespace;
     formatDbValue?: (v: unknown, digits?: number) => string;
     formatLinearThresholdToDb?: (v: unknown, digits?: number) => string;
     genUUID?: () => string;
@@ -121,16 +101,19 @@ declare global {
 }
 
 // ── State privado (closure) ────────────────────────────────────────────
-
-const MAX_FILE_BYTES = window.LGMDM?.config?.maxFileBytes ?? config.maxFileBytes;
-const MAX_FILE_MB = window.LGMDM?.config?.maxFileMb ?? config.maxFileMb;
+//
+// Solo quedan acá las vars que este módulo efectivamente lee/escribe como
+// autoritativo (selectedFile vía getter/setter público, _stems, lastAnalysisData,
+// _themeColorsCache, previewWS). Las demás closure vars históricas
+// (cachedFileBuffer, _previewSessionId/_previewLibraryId, downloadUrl,
+// previewDebounceTimer/previewAbortController/previewAudioUrl, aiChatHistory/
+// aiAvailable, MAX_FILE_*) nunca se leían en este módulo: sus equivalentes
+// autoritativos son las props públicas de _publicState inicializadas abajo o
+// el estado interno del módulo dueño. Duplicarlas acá era el bug "estado dual"
+// (FIX A2): código nuevo que leyera la closure var vería siempre el init.
 
 let selectedFile: File | null = null;
-let cachedFileBuffer: ArrayBuffer | null = null;
-let _previewSessionId: string | null = null;
-let _previewLibraryId: string | null = null;
 let currentJobId: JobId | null = null;
-let downloadUrl: string | null = null;
 let _stems: StemsPayload | null = null;
 
 let _themeColorsCache: ThemePalette | null = null;
@@ -141,49 +124,14 @@ let _themeColorsCache: ThemePalette | null = null;
 // from a removed live-meters implementation (replaced by timeline-meters.ts).
 // They were never assigned — only `|| null` inits + `= null` in teardown — so
 // the teardown branches were no-ops. Removed 2026-09-27.
-let previewDebounceTimer: number | null = null;
-let previewAbortController: AbortController | null = null;
-let previewAudioUrl: string | null = null;
 let previewWS: WebSocket | null = null;
 
-// AI assistant state (lo usa 11-ai-assistant-ux)
 let lastAnalysisData: Record<string, unknown> | null = null;
-let aiChatHistory: Array<{ role: 'user' | 'assistant'; content: string }> = [];
-let aiAvailable: boolean | null = null;
-
-// FIX A2: los 17 `void x;` de abajo eran perks (regla 7 de AGENTS.md) —
-// no silenciaban nada porque tsconfig tiene `noUnusedLocals: false`. Si una
-// de estas closure vars se llega a usar, es via `_publicState.X` (la prop
-// pública), no via la closure var (que está muerta — bug "estado dual"
-// documentado pero no arreglado acá porque requiere análisis del flujo de
-// sync).
 
 // ── Utilidades ─────────────────────────────────────────────────────────
-
-// crypto.randomUUID() sólo existe en contextos seguros (HTTPS o localhost).
-// Servir por HTTP+IP rompe esa función, así que acá usamos randomUUID si está
-// disponible y si no generamos un UUID v4 a mano.
-function genUUID(): string {
-  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-    return window.crypto.randomUUID();
-  }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
-
-function formatDbValue(value: unknown, digits = 1): string {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return '—';
-  return `${n >= 0 ? '+' : ''}${n.toFixed(digits)} dB`;
-}
-
-function formatLinearThresholdToDb(value: unknown, digits = 1): string {
-  const db = 20 * Math.log10(Math.max(Number(value), 1e-9));
-  return `${db >= 0 ? '+' : ''}${db.toFixed(digits)} dB`;
-}
+// genUUID / formatDbValue / formatLinearThresholdToDb viven en core/utils
+// (única implementación); acá se importan para exponerlos en los bridges
+// `window.LGMDM.formatters` y globales de abajo.
 
 // ── Cache de colores del tema ──────────────────────────────────────────
 // Se cachean para evitar getComputedStyle() en cada frame de animación/canvas.
@@ -265,7 +213,7 @@ function getTrackBaseName(): string {
 async function downloadReport(jobId: string): Promise<void> {
   try {
     const api = window.LGMDM?.api;
-    if (!api) throw new Error('API bridge no inicializada');
+    if (!api?.client || !api.apiBase) throw new Error('API bridge no inicializada');
     const res = await api.client.get(`${api.apiBase()}/report/${jobId}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const blob = await res.blob();

@@ -196,12 +196,12 @@
       }
       .empty-state-icon,
       .empty-state .big {
-        font-size: 2.4rem;
+        font-size: var(--text-xl);
         opacity: 0.65;
       }
       .empty-state h3 {
         margin: 0;
-        font-size: var(--space-4);
+        font-size: var(--text-lg);
         color: var(--ui-text);
       }
       .empty-state p {
@@ -212,9 +212,9 @@
       }
       .empty-state .btn { margin-top: var(--space-2); }
       .empty-state__hint {
-        font-size: 0.75rem;
+        font-size: var(--text-sm);
         color: var(--ui-faint);
-        font-family: var(--ui-font-mono, monospace);
+        font-family: var(--mono);
       }
       .empty-state.drop-zone-active {
         border-color: var(--ui-accent);
@@ -477,7 +477,7 @@
 
       .canvas-block {
         width: 100%;
-        height: 50px;
+        height: var(--canvas-xs);
         background: var(--ui-surface-2, #0d0d1a);
         border-radius: 5px;
         display: block;

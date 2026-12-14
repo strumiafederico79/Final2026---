@@ -1,3 +1,5 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // cross-demask.ts — pro widget
 
 import { escapeHtml, showToast } from '../../../core/ui';
@@ -25,13 +27,6 @@ interface StemsState {
   stems?: Record<string, unknown>;
 }
 
-interface LgmdmGlobal {
-  proFeatures?: {
-    crossDemaskWidget?: typeof CrossDemaskWidget;
-    widgets?: Record<string, unknown>;
-  };
-  state?: { stems?: StemsState };
-}
 
 // FIX MX-12 — fallback si state.stems aún no existe (estado pre-evento).
 // Mantener la lista hardcoded evita romper visualmente cuando los stems
@@ -44,8 +39,7 @@ function isFiniteNumber(v: unknown): v is number {
 }
 
 function getAvailableStems(): string[] {
-  const lg = (window as Window & { LGMDM?: LgmdmGlobal }).LGMDM;
-  const s = lg && lg.state && lg.state.stems;
+  const s = lgmdm().state?.stems;
   if (!s) return [];
   if (Array.isArray(s.available) && s.available.length >= 2) return s.available.slice();
   if (s.stems && typeof s.stems === 'object') {
@@ -106,11 +100,11 @@ export class CrossDemaskWidget {
     const card = document.createElement('div');
     card.className = 'pro-meter-card cross-demask-widget';
     card.dataset.insertId = 'cross-demask';
-    card.dataset.endpoint = '/cross-demask';
+    card.dataset.endpoint = '/dsp/cross-demask';
     card.innerHTML = `
       <div class="pro-flex-between-center">
         <strong>🎭 Cross Demask</strong>
-        <label class="cd-bypass"><input type="checkbox" data-role="bypass" ${this.state.bypass ? '' : 'checked'}/> Bypass</label>
+        <label class="cd-bypass"><input type="checkbox" data-role="bypass" ${this.state.bypass ? 'checked' : ''}/> Bypass</label>
       </div>
       <div class="cd-stem-hint" data-role="stemHint" hidden></div>
       <div class="cd-stems">
@@ -142,7 +136,7 @@ export class CrossDemaskWidget {
         </div>
       </div>
       <div class="cd-sidechain">
-        <span data-role="sidechain" class="cd-sidechain-status">Sidechain: ${this.state.masking_stem ? this.state.masking_stem : '—'} → ${this.state.target_stem ? this.state.target_stem : '—'}</span>
+        <span data-role="sidechain" class="cd-sidechain-status">Sidechain: ${this.state.masking_stem ? escapeHtml(this.state.masking_stem) : '—'} → ${this.state.target_stem ? escapeHtml(this.state.target_stem) : '—'}</span>
       </div>
       <div class="cd-footer">
         <button type="button" class="cd-apply" data-role="apply" disabled title="Load stems first" aria-label="Apply cross-demasking">⚡ Apply</button>
@@ -284,7 +278,7 @@ export class CrossDemaskWidget {
       });
       bind('[data-role="bypass"]', 'change', (e) => {
         const input = e.target as HTMLInputElement;
-        this.state.bypass = !input.checked;
+        this.state.bypass = input.checked;
       });
       bind('[data-role="apply"]', 'click', () => {
         if (!this._ready()) return;
@@ -347,8 +341,7 @@ export class CrossDemaskWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.crossDemaskWidget = CrossDemaskWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

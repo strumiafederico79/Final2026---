@@ -1,35 +1,40 @@
 import type { JobId } from '../../core/state';
 import { audioEngine } from '../../core/audio-engine';
+import { escapeHtml as escapeHtmlCore } from '../../core/ui';
+import { genUUID } from '../../core/utils';
+import { byId } from '../../core/dom';
+import { lg, lgmdm, type LgmdmApiSlice, type LgmdmUiSlice } from '../../core/lgmdm';
+import type { ApiClient } from '../../core/api';
+import type { PublicState } from '../../core/state';
+
+// Helpers de slice no-opcional: el bridge LGMDM siempre está montado por
+// core/state+api+ui al cargar la app; si falta, antes el acceso lanzaba
+// TypeError de todos modos. Lanzar acá preserva ese contrato con mensaje claro.
+function lgState(): NonNullable<ReturnType<typeof lg>['state']> {
+  const st = lg().state;
+  if (!st) throw new Error('[reference-mastering] state bridge no inicializada');
+  return st;
+}
+function lgUi(): LgmdmUiSlice {
+  const ui = lg().ui;
+  if (!ui) throw new Error('[reference-mastering] ui bridge no disponible');
+  return ui;
+}
+function lgApi(): LgmdmApiSlice & { client: ApiClient; apiBase: () => string } {
+  const api = lg().api;
+  if (!api?.client || !api.apiBase) throw new Error('[reference-mastering] api bridge no disponible');
+  return api as LgmdmApiSlice & { client: ApiClient; apiBase: () => string };
+}
 
 // features/mastering/reference-mastering.ts — Master con referencia, EQ dinámica, preview en vivo, análisis.
 // (PRODUCTION reference, NO del aporte experimental).
 //
 // FIX: NO declaramos `LGMDM` ni `setupABPlayer` aquí — core/state.ts y otros
-// módulos ya los declaran. Si redeclaramos con tipos diferentes, TS se queja.
-// Usamos `lg()` helper con Record<string, unknown> y accedemos via casting.
+// módulos ya los declaran. `lg()` viene del accesor único core/lgmdm
+// (antes: copia local `Record<string, any>`).
 
-// FIX: NO declaramos tipos de LGMDM ni bridges — esto choca con declaraciones
-// globales en otros archivos. Usamos `lg()` con Record<string, any> y optional
-// chaining en runtime.
-
-// Typed slice of window.LGMDM that allows deep indexing like `any` did, but with
-// a non-`any` return signature at the function boundary.
-type LGMDMNamespace = Record<string, any>;
-
-const lg = (): LGMDMNamespace => (window.LGMDM = window.LGMDM || {}) as LGMDMNamespace;
-
-// Slice local para los 6 accesos directos a `window.LGMDM.reference` (los que
-// NO van por `lg()`). Reusa `ReferenceApiObj` (línea 21). Cast por `unknown`
-// porque la declaración global de `Window.LGMDM` (core/state.ts) es mínima y no
-// incluye `reference`. En los WRITE sites se afirma no-undefined con
-// `as LgmdmReferenceSlice` (LGMDM lo inicializa core/state.ts al cargar): no es
-// `as any` ni `!`, y preserva el contrato runtime original (mismo TypeError si
-// LGMDM no estuviera — situación que no ocurre por orden de carga).
-interface LgmdmReferenceSlice {
-  reference?: ReferenceApiObj;
-  [key: string]: unknown;
-}
-const lgmdmRef = () => (window as Window & { LGMDM?: LgmdmReferenceSlice }).LGMDM;
+// Los accesos directos a `window.LGMDM.reference` van por el accesor central
+// `lgmdm()`; el slice legacy es `ReferenceApiObj` (abajo).
 
 interface ReferenceStateObj {
   file: File | null;
@@ -45,21 +50,6 @@ interface ReferenceApiObj {
   stopRefPreview?: () => void;
 }
 
-interface StateShape {
-  selectedFile?: File | null;
-  _previewLibraryId?: string | null;
-  reference?: ReferenceStateObj;
-  jobs?: {
-    mastering?: { jobId?: string | null; downloadUrl?: string | null };
-    reference?: { jobId?: string | null; downloadUrl?: string | null };
-  };
-  referencePollInterval?: number | null;
-  currentJobId?: JobId | null;
-  downloadUrl?: string | null;
-  downloadFilename?: string;
-  activeJobType?: 'mastering' | 'reference';
-  audio?: { reference?: { active: boolean; playTime: number } };
-}
 
 declare global {
   interface Window {
@@ -68,21 +58,11 @@ declare global {
   }
 }
 
-function genUUID(): string {
-  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-    return window.crypto.randomUUID();
-  }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
-
 function reqInput(id: string, owner: string): HTMLInputElement {
   const dom = lg().dom;
-  if (!dom) throw new Error(`[LGMDM DOM CONTRACT] ${owner}: dom bridge no disponible`);
-  return dom.requireById(id, owner) as HTMLInputElement;
+  const requireById = dom?.requireById;
+  if (!dom || !requireById) throw new Error(`[LGMDM DOM CONTRACT] ${owner}: dom bridge no disponible`);
+  return requireById(id, owner) as HTMLInputElement;
 }
 
 // U-3: como `reqInput` pero para `HTMLElement` genérico. `requireById` (dom.ts:88)
@@ -90,22 +70,31 @@ function reqInput(id: string, owner: string): HTMLInputElement {
 // en closures (`render()`, callbacks) que no ven el narrow del guard del IIFE.
 function reqEl(id: string, owner: string): HTMLElement {
   const dom = lg().dom;
-  if (!dom) throw new Error(`[LGMDM DOM CONTRACT] ${owner}: dom bridge no disponible`);
-  return dom.requireById(id, owner) as HTMLElement;
+  const requireById = dom?.requireById;
+  if (!dom || !requireById) throw new Error(`[LGMDM DOM CONTRACT] ${owner}: dom bridge no disponible`);
+  return requireById(id, owner) as HTMLElement;
 }
 
-function byId(id: string): HTMLElement | null {
-  return lg().dom?.byId(id) ?? document.getElementById(id);
+// Como `reqInput` pero para botones: evita el cast HTMLInputElement→HTMLButtonElement (TS2352).
+function reqButton(id: string, owner: string): HTMLButtonElement {
+  const dom = lg().dom;
+  const requireById = dom?.requireById;
+  if (!dom || !requireById) throw new Error(`[LGMDM DOM CONTRACT] ${owner}: dom bridge no disponible`);
+  return requireById<HTMLButtonElement>(id, owner);
 }
 
 function referenceState(): ReferenceStateObj {
-  const st = lg().state;
-  if (!st) throw new Error('State bridge no inicializada');
+  const st = lgState();
   if (!st.reference) {
     st.reference = { file: null, libraryId: null };
   }
   return st.reference;
 }
+
+// Generación del polling de referencia: se incrementa al (re)iniciar el poll
+// y en stopRefPreview para invalidar un tick en vuelo (que tras su await ya
+// no debe publicar estado ni re-agendarse).
+let referencePollSeq = 0;
 
 function formatParamValue(value: unknown, key: string): string {
   if (typeof value === 'number') {
@@ -122,6 +111,7 @@ function formatParamValue(value: unknown, key: string): string {
 const REF_PARAM_LABELS: Record<string, string> = {
   eq_max_boost_db: 'EQ Boost máx',
   eq_max_cut_db: 'EQ Cut máx',
+  eq_match_blend: 'EQ blend',
   eq_fit_method: 'Método de fit',
   match_loudness: 'Match loudness',
   match_dynamics: 'Match dynamics',
@@ -167,6 +157,10 @@ function collectReferenceParamsObj(): Record<string, unknown> {
       : '0',
     eq_max_cut_db: reqInput('s-ref-eq', '08-reference-mastering').checked ? reqInput('s-ref-cut', '08-reference-mastering').value : '0',
     eq_fit_method: reqInput('s-ref-eqmethod', '08-reference-mastering').value,
+    // FIX P2-9: sin input en UI — se explicita el default del render final
+    // (0.55 en process_audio_with_reference). Antes no viajaba: el final
+    // usaba 0.55 y el preview WS hardcodeaba 0.75 → preview ≠ final.
+    eq_match_blend: 0.55,
     match_loudness: reqInput('s-ref-loudness', '08-reference-mastering').checked,
     match_dynamics: reqInput('s-ref-dynamics', '08-reference-mastering').checked,
     match_stereo_width: reqInput('s-ref-stereo', '08-reference-mastering').checked,
@@ -179,7 +173,7 @@ function collectReferenceParamsObj(): Record<string, unknown> {
     dither_mode: reqInput('s-dither-mode', '08-reference-mastering').value,
     dynamics_margin_db: reqInput('s-ref-dynmargin', '08-reference-mastering').value,
     stereo_blend: (parseFloat(reqInput('s-ref-stereoblend', '08-reference-mastering').value) / 100).toFixed(2),
-    band_gains_array: lgmdmRef()?.reference?.bandEQ?.getGainsArray() ?? [],
+    band_gains_array: lgmdm()?.reference?.bandEQ?.getGainsArray() ?? [],
     ms_eq_matching: reqInput('s-ref-ms-eq', '08-reference-mastering')?.checked ?? true, adaptive_loudness_weighting: reqInput('s-ref-adaptive-loudness', '08-reference-mastering')?.checked ?? true,
     loudness_sensitivity_amount: ((parseFloat(reqInput('s-ref-loudness-sensitivity', '08-reference-mastering')?.value || '65') / 100)).toFixed(2),
     premium_match_profile: reqInput('s-ref-premium-profile', '08-reference-mastering')?.value || 'balanced',
@@ -214,13 +208,13 @@ function collectReferenceParamsObj(): Record<string, unknown> {
 }
 
 async function submitReferenceMasterJob(): Promise<void> {
-  const ui = lg().ui;
+  const ui = lgUi();
   ui.clearResults?.();
   ui.showStatus?.(null, 'Enviando archivos…', 'queued');
-  (reqInput('btnMasterRef', '08-reference-mastering') as HTMLButtonElement).disabled = true;
+  reqButton('btnMasterRef', '08-reference-mastering').disabled = true;
 
   const fd = new FormData();
-  const st = lg().state;
+  const st = lgState();
   if (st._previewLibraryId) {
     fd.append('library_id', st._previewLibraryId);
   } else if (st.selectedFile) {
@@ -247,7 +241,7 @@ async function submitReferenceMasterJob(): Promise<void> {
   const params = new URLSearchParams(paramsObj as Record<string, string>);
 
   try {
-    const api = lg().api;
+    const api = lgApi();
     const url = `${api.apiBase()}/master/reference?${params.toString()}`;
     const res = await api.client.post(url, { body: fd });
     if (!res.ok) {
@@ -261,7 +255,7 @@ async function submitReferenceMasterJob(): Promise<void> {
   } catch (e) {
     console.debug('❌ Error al enviar (referencia):', e);
     ui.showStatus?.(null, 'Error: ' + (e as Error).message, 'error');
-    (reqInput('btnMasterRef', '08-reference-mastering') as HTMLButtonElement).disabled = false;
+    reqButton('btnMasterRef', '08-reference-mastering').disabled = false;
   }
 }
 
@@ -273,7 +267,7 @@ async function submitReferenceMasterJob(): Promise<void> {
   const countVal = reqEl('v-band-count', '08-reference-mastering');
   const resetBtn = byId('btn-band-reset');
   if (!countSlider || !resetBtn) {
-    const _lg = lgmdmRef(); if (_lg) _lg.reference = _lg.reference || {};
+    const _lg = lgmdm(); if (_lg) _lg.reference = _lg.reference || {};
     return;
   }
   const MIN_HZ = 20;
@@ -365,7 +359,7 @@ async function submitReferenceMasterJob(): Promise<void> {
     container.dispatchEvent(new CustomEvent('bandchange', { bubbles: true }));
   });
 
-  const refApi = lgmdmRef()?.reference;
+  const refApi = lgmdm()?.reference;
   if (refApi) {
     refApi.bandEQ = {
       getGainsArray() {
@@ -383,23 +377,26 @@ async function submitReferenceMasterJob(): Promise<void> {
 (function setupRefPreview(): void {
   let refWs: WebSocket | null = null;
   const refState = referenceState();
-  const refAudioState = (lg().state.audio?.reference) || (lg().state.audio = { reference: { active: false, playTime: 0 } }).reference!;
+  const refAudioState = (lgState().audio?.reference) || (lgState().audio = { reference: { active: false, playTime: 0 } }).reference!;
   let refSessionId: string | null = null;
   let refRefSessionId: string | null = null;
   let debounceTimer: number | null = null;
   let reconnectAttempts = 0;
   let reconnectTimer: number | null = null;
+  let refHeartbeatId: ReturnType<typeof setInterval> | null = null;
+  let refLastActivityAt = 0;
+  let refStreamingStarted = false;
   const MAX_RECONNECT = 5;
   const RECONNECT_BASE_MS = 1000;
   const RECONNECT_MAX_MS = 30000;
 
   function updateRefPreviewBtn(): void {
-    const st = lg().state;
+    const st = lgState();
     const ok = !!(st.selectedFile && refState.file);
-    const btn = byId('btnRefPreview') as HTMLButtonElement | null;
+    const btn = byId<HTMLButtonElement>('btnRefPreview');
     if (btn) btn.disabled = !ok;
   }
-  const _lg = lgmdmRef() as LgmdmReferenceSlice;
+  const _lg = lgmdm();
   const refApi = (_lg.reference = _lg.reference || {});
   const baseUpdate = refApi.updateButtonState;
   refApi.updateButtonState = function updateRefButtonState(): void {
@@ -548,16 +545,21 @@ async function submitReferenceMasterJob(): Promise<void> {
       debounceTimer = null;
     }
     reconnectAttempts = 0;
+    if (refHeartbeatId) { clearInterval(refHeartbeatId); refHeartbeatId = null; }
+    refStreamingStarted = false;
     if (refWs) {
       try { refWs.close(); } catch (_) { /* ignore */ }
       refWs = null;
     }
-    // FIX A9: limpiar el interval de polling de referencia. Antes no se
-    // limpiaba en stopRefPreview ni en beforeunload → si el job quedaba en
+    // FIX A9: limpiar el polling de referencia (ahora single-flight con
+    // setTimeout recursivo). clearTimeout cancela el tick pendiente y el
+    // bump de generación invalida uno en vuelo. Antes no se limpiaba en
+    // stopRefPreview ni en beforeunload → si el job quedaba en
     // 'processing' indefinido, el interval seguía polleando para siempre.
-    const st = lg().state;
+    referencePollSeq++;
+    const st = lgState();
     if (st?.referencePollInterval) {
-      clearInterval(st.referencePollInterval);
+      clearTimeout(st.referencePollInterval);
       st.referencePollInterval = null;
     }
     refAudioState.playTime = 0;
@@ -570,7 +572,7 @@ async function submitReferenceMasterJob(): Promise<void> {
     stopRefPreview();
     const panel = byId('refPreviewPanel');
     if (panel) panel.style.display = 'block';
-    const st = lg().state;
+    const st = lgState();
     if (!st.selectedFile || !refState.file) return;
     // W3: resume explícito del AudioContext dentro del gesture (click que
     // disparó launchRefPreview). Sin esto, scheduleChunk puede agendar un
@@ -582,7 +584,7 @@ async function submitReferenceMasterJob(): Promise<void> {
     const status = byId('rp-status');
     if (status) status.textContent = 'Conectando…';
 
-    const api = lg().api;
+    const api = lgApi();
     // FIX K9: el helper real es `wsAuthUrl` (api.ts, devuelve
     // Promise<WsAuthTarget> = { url, protocols }). Antes se llamaba
     // `wsAuthHandle` que NO EXISTE en ningún .ts → el guard era siempre
@@ -601,6 +603,21 @@ async function submitReferenceMasterJob(): Promise<void> {
       // "lgmdm-ws-ticket" y Chrome cierra con 1006 si no lo ofrecimos.
       refWs = new WebSocket(wsTarget, protocols);
       refWs.binaryType = 'arraybuffer';
+      // WS8 heartbeat activity-based (mismo criterio que mixer-engine): sin
+      // handler pong en el backend, la vida se mide por tráfico entrante.
+      // Recién exige actividad tras el primer chunk — en upload el server
+      // está silencioso y un watchdog ciego cerraría sockets sanos.
+      refLastActivityAt = Date.now();
+      refStreamingStarted = false;
+      if (refHeartbeatId) clearInterval(refHeartbeatId);
+      refHeartbeatId = setInterval(() => {
+        const ws = refWs;
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        try { ws.send(JSON.stringify({ event: 'ping' })); } catch { /* ignore */ }
+        if (refStreamingStarted && previewActive && Date.now() - refLastActivityAt > 30_000) {
+          try { ws.close(); } catch { /* ignore */ }
+        }
+      }, 15_000);
     } catch (e) {
       console.warn('[reference] WS auth failed:', e);
       // WS6: antes el catch logueaba y retornaba sin actualizar el status →
@@ -612,8 +629,8 @@ async function submitReferenceMasterJob(): Promise<void> {
     refWs.onopen = () => {
       reconnectAttempts = 0;
       const params = collectReferenceParamsObj();
-      const bandGains = lgmdmRef()?.reference?.bandEQ?.getGainsArray() ?? [];
-      const refLibId = lg().state.reference?.libraryId;
+      const bandGains = lgmdm()?.reference?.bandEQ?.getGainsArray() ?? [];
+      const refLibId = lgState().reference?.libraryId;
       const ws = refWs;
       if (!ws) return;
       ws.send(JSON.stringify({
@@ -621,20 +638,45 @@ async function submitReferenceMasterJob(): Promise<void> {
         ref_session_id: refRefSessionId,
         chunk_seconds: 1.0,
         eq_bands: parseInt(params.eq_bands as string || '28', 10),
-        eq_max_boost_db: parseFloat(params.eq_max_boost_db as string || '6'),
-        eq_max_cut_db: parseFloat(params.eq_max_cut_db as string || '-9'),
+        // FIX P2-9: fallbacks = defaults del render final (4.0/-6.0/0.55),
+        // antes 6/-9/0.75 (preview más agresivo que el final).
+        eq_max_boost_db: parseFloat(params.eq_max_boost_db as string || '4'),
+        eq_max_cut_db: parseFloat(params.eq_max_cut_db as string || '-6'),
         eq_q: parseFloat(params.eq_q as string || '1.3'),
-        eq_match_blend: parseFloat(params.eq_match_blend as string || '0.75'),
+        eq_match_blend: parseFloat(params.eq_match_blend as string || '0.55'),
         eq_fit_method: params.eq_fit_method || 'heuristic',
         ms_eq_matching: params.ms_eq_matching !== false,
+        // FIX P2-9: hp_cutoff nunca se enviaba (BE siempre usaba 30.0).
+        hp_cutoff: parseFloat(params.hp_cutoff as string || '30'),
         iterative_eq_passes: parseInt(params.iterative_eq_passes as string || '3', 10),
         band_gains_array: bandGains,
+        // FIX P2-9: familia match_* — el BE la lee: match_dynamics gatea la
+        // derivación MB, match_crest/crest_amount aplican crest matching en
+        // el preview; el resto se reporta en matching_ready como
+        // not_applied_in_preview (solo existen en el render final) en vez
+        // de descartarse en silencio como hasta ahora.
+        match_loudness: params.match_loudness !== false,
+        match_dynamics: params.match_dynamics !== false,
+        match_stereo_width: params.match_stereo_width !== false,
+        match_transient: params.match_transient !== false,
+        match_sub_bass: params.match_sub_bass !== false,
+        match_desser: params.match_desser !== false,
+        match_saturation: params.match_saturation === true,
+        dynamics_margin_db: parseFloat(params.dynamics_margin_db as string || '2'),
+        stereo_blend: parseFloat(params.stereo_blend as string || '0.65'),
+        match_crest: params.match_crest !== false,
+        crest_amount: parseFloat(params.crest_amount as string || '0.35'),
+        match_spectral_dynamics: params.match_spectral_dynamics === true,
+        spectral_dynamics_amount: parseFloat(params.spectral_dynamics_amount as string || '0.45'),
+        spectral_dynamics_bins: parseInt(params.spectral_dynamics_bins as string || '4', 10),
         ...(refLibId ? { ref_library_id: refLibId } : {}),
       }));
     };
 
     refWs.onmessage = async (evt) => {
+      refLastActivityAt = Date.now();
       if (evt.data instanceof ArrayBuffer) {
+        refStreamingStarted = true;
         scheduleChunk(evt.data, wsSr, wsChannels);
         if (pendingMetrics) { updateMetrics(pendingMetrics); pendingMetrics = null; }
         return;
@@ -646,7 +688,7 @@ async function submitReferenceMasterJob(): Promise<void> {
       if (msg.event === 'need_upload') {
         previewActive = true;
         if (status) status.textContent = 'Subiendo track…';
-        const buf = await lg().state.selectedFile?.arrayBuffer();
+        const buf = await lgState().selectedFile?.arrayBuffer();
         if (!refWs || refWs.readyState !== WebSocket.OPEN) return;
         if (buf) {
           refWs.send(buf);
@@ -675,15 +717,29 @@ async function submitReferenceMasterJob(): Promise<void> {
       } else if (msg.event === 'analyzing') {
         if (status) status.textContent = (msg.message as string) || 'Analizando…';
       } else if (msg.event === 'matching_ready') {
-        if (status) status.textContent = '▶ Reproduciendo preview…';
+        // FIX P2-9: el BE lista toggles activos sin etapa en preview (solo
+        // render final) — se avisa en vez de fingir paridad total.
+        const notApplied = msg.not_applied_in_preview as string[] | undefined;
+        if (status) {
+          status.textContent = Array.isArray(notApplied) && notApplied.length > 0
+            ? `▶ Reproduciendo preview… (solo en render final: ${notApplied.join(', ')})`
+            : '▶ Reproduciendo preview…';
+        }
         drawEqCurve(msg.eq_curve as Array<{ freq_hz: number; gain_db: number }>);
       } else if (msg.event === 'chunk') {
         wsChannels = (msg.channels as number) || 2;
         wsSr = (msg.sample_rate as number) || 44100;
         pendingMetrics = msg.metrics as Record<string, unknown>;
       } else if (msg.event === 'done') {
+        // FIX P2-11: done es terminal — el BE cierra el socket al terminar
+        // el handler. Sin esto, onclose reconectaba (previewActive=true),
+        // onopen reseteaba reconnectAttempts=0 y el ciclo re-procesaba el
+        // matching infinitamente hasta que el usuario pulsaba Stop.
+        previewActive = false;
         if (status) status.textContent = '✓ Preview completado';
       } else if (msg.event === 'error') {
+        // FIX P2-11: error también es terminal (mismo ciclo que done).
+        previewActive = false;
         if (status) status.textContent = 'Error: ' + (msg.message as string);
       }
     };
@@ -693,13 +749,13 @@ async function submitReferenceMasterJob(): Promise<void> {
       console.warn('[ref-stream] WS error', e);
       if (status) status.textContent = 'Error de conexión WebSocket.';
     };
-    // WS8 TODO: heartbeat (setInterval ping cada 15s, close si no pong en 30s)
-    // — skip: backend /ws/ref-stream no tiene handler de ping/pong (verificado:
-    // grep "ping|pong" en routers/streaming.py → 0 matches). Sin eco backend,
-    // un heartbeat client-side-only cerraría el socket cada 30s sin razón.
+    // WS8: heartbeat activity-based implementado en launchRefPreview
+    // (ping 15s + close tras 30s sin tráfico con streaming activo).
     refWs.onclose = (ev: CloseEvent) => {
       refWs = null;
-      if (status && status.textContent === '▶ Reproduciendo preview…') status.textContent = '';
+      if (refHeartbeatId) { clearInterval(refHeartbeatId); refHeartbeatId = null; }
+      refStreamingStarted = false;
+      if (status && status.textContent?.startsWith('▶ Reproduciendo preview…')) status.textContent = '';
       // WS1: inspeccionar el code — 4001 = auth fail, no reconectar.
       if (ev.code === 4001) {
         if (status) status.textContent = 'Sesión expirada';
@@ -732,13 +788,13 @@ async function submitReferenceMasterJob(): Promise<void> {
 
   (byId('ref-band-controls'))?.addEventListener('bandchange', debouncedPreview);
 
-  (byId('btnRefPreview') as HTMLButtonElement | null)?.addEventListener('click', () => {
+  (byId<HTMLButtonElement>('btnRefPreview'))?.addEventListener('click', () => {
     refSessionId = genUUID();
     refRefSessionId = genUUID();
     void launchRefPreview();
   });
 
-  (byId('btnRefPreviewStop') as HTMLButtonElement | null)?.addEventListener('click', () => {
+  (byId<HTMLButtonElement>('btnRefPreviewStop'))?.addEventListener('click', () => {
     stopRefPreview();
     const panel = byId('refPreviewPanel');
     if (panel) panel.style.display = 'none';
@@ -766,13 +822,13 @@ async function submitReferenceMasterJob(): Promise<void> {
 
 // ── Botón master con referencia ─────────────────────────────────────
 
-(byId('btnMasterRef') as HTMLButtonElement | null)?.addEventListener('click', () => {
-  const st = lg().state;
+(byId<HTMLButtonElement>('btnMasterRef'))?.addEventListener('click', () => {
+  const st = lgState();
   if (!st.selectedFile || !referenceState().file) {
-    lg().ui.showStatus?.(null, 'Seleccioná tu track y un track de referencia', 'error');
+    lgUi().showStatus?.(null, 'Seleccioná tu track y un track de referencia', 'error');
     return;
   }
-  lg().ui.clearResults?.();
+  lgUi().clearResults?.();
   const paramsObj = collectReferenceParamsObj();
   const panel = document.createElement('div');
   panel.className = 'params-preview';
@@ -785,7 +841,7 @@ async function submitReferenceMasterJob(): Promise<void> {
     <button class="btn btn-primary" id="ppRefConfirmBtn">✅ Confirmar y masterizar</button>
   </div>`;
   panel.innerHTML = html;
-  lg().ui.getContent?.()?.prepend(panel);
+  lgUi().getContent?.()?.prepend(panel);
   panel.querySelector('#ppRefConfirmBtn')?.addEventListener('click', () => {
     panel.remove();
     void submitReferenceMasterJob();
@@ -793,16 +849,54 @@ async function submitReferenceMasterJob(): Promise<void> {
   panel.querySelector('#ppRefCancelBtn')?.addEventListener('click', () => panel.remove());
 });
 
-// ── Polling del job de referencia ───────────────────────────────────
+// ── Polling del job de referencia (single-flight) ─────────────────────
+// setTimeout recursivo DESPUÉS de cada await: nunca hay dos requests en
+// vuelo (antes setInterval(async) solapaba polls lentos/reintentados).
+// Backoff exponencial ante fallos consecutivos (reset al primer éxito) y
+// deadline global: vencido el plazo se trata como error por la vía existente.
+const REF_JOB_POLL_BASE_MS = 1500;
+const REF_JOB_POLL_MAX_MS = 15000;
+const REF_JOB_POLL_REQUEST_TIMEOUT_MS = 5000;
+const REF_JOB_POLL_DEADLINE_MS = 10 * 60 * 1000;
+const REF_JOB_POLL_MAX_FAILURES = 5;
 
 function startReferencePolling(jobId: string): void {
-  const st = lg().state;
-  if (st.referencePollInterval) clearInterval(st.referencePollInterval);
+  const st = lgState();
+  const seq = ++referencePollSeq;
+  if (st.referencePollInterval) clearTimeout(st.referencePollInterval);
   let pollFailures = 0;
-  const interval = window.setInterval(async () => {
+  let timer: number | null = null;
+  const startedAt = Date.now();
+
+  function stopPoll(): void {
+    const isCurrent = seq === referencePollSeq;
+    if (isCurrent) referencePollSeq++;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (isCurrent) st.referencePollInterval = null;
+  }
+
+  function schedule(): void {
+    if (seq !== referencePollSeq) return;
+    const delay = pollFailures === 0
+      ? REF_JOB_POLL_BASE_MS
+      : Math.min(REF_JOB_POLL_BASE_MS * (2 ** pollFailures), REF_JOB_POLL_MAX_MS);
+    timer = window.setTimeout(() => { void tick(); }, delay);
+    st.referencePollInterval = timer;
+  }
+
+  async function tick(): Promise<void> {
+    if (seq !== referencePollSeq) return;
+    if (Date.now() - startedAt >= REF_JOB_POLL_DEADLINE_MS) {
+      stopPoll();
+      lgUi().showStatus?.(null, 'Error: se agotó el tiempo de espera del job de referencia (10 min).', 'error');
+      reqButton('btnMasterRef', '08-reference-mastering').disabled = false;
+      return;
+    }
     try {
-      const api = lg().api;
-      const res = await api.client.get(`${api.apiBase()}/job/${jobId}`);
+      const api = lgApi();
+      const res = await api.client.get(`${api.apiBase()}/job/${jobId}`, { timeoutMs: REF_JOB_POLL_REQUEST_TIMEOUT_MS, maxRetries: 0 });
+      if (seq !== referencePollSeq) return;
       pollFailures = 0;
       const data = await res.json() as {
         status: string;
@@ -811,41 +905,45 @@ function startReferencePolling(jobId: string): void {
         reference_match?: Record<string, unknown>;
         analysis_reference?: Record<string, unknown>;
         analysis_before?: { lufs?: number };
-        analysis_after?: { lufs?: number; fft_spectrum?: number[] };
+        // P3-7: el backend devuelve un OBJETO {frequencies_hz, magnitudes_db,
+        // n_fft} (spectrum_analysis_fft), no un array — tipado antes como number[].
+        analysis_after?: { lufs?: number; fft_spectrum?: { frequencies_hz?: number[]; magnitudes_db?: number[]; n_fft?: number } };
         mix_advice_after?: Record<string, unknown>;
         error?: string;
       };
       if (data.status === 'queued') {
-        lg().ui.showStatus?.(null, 'En cola…', 'queued', data.progress, data.stage);
+        lgUi().showStatus?.(null, 'En cola…', 'queued', data.progress, data.stage);
+        schedule();
       } else if (data.status === 'processing') {
-        lg().ui.showStatus?.(null, 'Masterizando por referencia…', 'processing', data.progress, data.stage);
+        lgUi().showStatus?.(null, 'Masterizando por referencia…', 'processing', data.progress, data.stage);
+        schedule();
       } else if (data.status === 'done') {
-        clearInterval(interval);
-        lg().ui.showStatus?.(null, 'Masterizado por referencia ✓', 'done');
-        (reqInput('btnMasterRef', '08-reference-mastering') as HTMLButtonElement).disabled = false;
+        stopPoll();
+        lgUi().showStatus?.(null, 'Masterizado por referencia ✓', 'done');
+        reqButton('btnMasterRef', '08-reference-mastering').disabled = false;
         const refUrl = `${api.apiBase()}/download/${jobId}`;
-        if (!st.jobs) (st as { jobs: NonNullable<StateShape['jobs']> }).jobs = { mastering: {}, reference: {} };
+        if (!st.jobs) (st as { jobs: { mastering: Record<string, unknown>; reference: Record<string, unknown> } }).jobs = { mastering: {}, reference: {} };
         const jobs = st.jobs;
         if (!jobs) return;
-        if (!jobs.reference) jobs.reference = {};
+        if (!jobs.reference) jobs.reference = { jobId: null, downloadUrl: null };
         jobs.reference.downloadUrl = refUrl;
         st.downloadUrl = refUrl;
-        const btn = reqInput('btnDownload', '08-reference-mastering') as HTMLButtonElement;
+        const btn = reqButton('btnDownload', '08-reference-mastering');
         btn.style.display = 'block';
-        const nameInput = reqInput('trackNameInput', '08-reference-mastering') as HTMLInputElement;
+        const nameInput = reqInput('trackNameInput', '08-reference-mastering');
         nameInput.style.display = 'block';
         window.prefillTrackNameFromFile?.();
         st.downloadFilename = 'reference-master.wav';
         st.activeJobType = 'reference';
         if (btn) {
-          lg().ui.bindOnce?.(btn, 'click', async () => {
+          lgUi().bindOnce?.(btn, 'click', async () => {
             try {
               btn.disabled = true;
               const dlUrl = st.downloadUrl || '';
               const filename = st.downloadFilename || (st.activeJobType === 'reference' ? 'reference-master.wav' : 'mastered.wav');
               await api.downloadAuthenticated?.(dlUrl + (window.currentTrackNameParam?.() || ''), { filename });
             } catch (e) {
-              lg().errors.handleClientError?.(e, 'No se pudo descargar el master de referencia.', { context: 'reference-download' });
+              lg().errors?.handleClientError?.(e, 'No se pudo descargar el master de referencia.', { context: 'reference-download' });
             } finally {
               btn.disabled = false;
             }
@@ -884,12 +982,12 @@ function startReferencePolling(jobId: string): void {
               btnEl.textContent = '⚠ Reintentar A/B';
               btnEl.disabled = false;
               console.debug('A/B error:', e);
-              lg().ui.showToast?.((e as Error).message || 'Error al cargar master', 'error');
+              lgUi().showToast?.((e as Error).message || 'Error al cargar master', 'error');
             }
           });
         }
 
-        const rBtn = reqInput('btnReport', '08-reference-mastering') as HTMLButtonElement;
+        const rBtn = reqButton('btnReport', '08-reference-mastering');
         rBtn.style.display = 'block';
         rBtn.addEventListener('click', () => { void window.downloadReport?.(jobId); });
         if (data.analysis_before?.lufs != null) {
@@ -912,22 +1010,27 @@ function startReferencePolling(jobId: string): void {
         if (data.analysis_after) {
           lg().ai.setContext?.({ ...data.analysis_after, mix_advice: data.mix_advice_after });
         }
-      } else if (data.status === 'error') {
-        clearInterval(interval);
-        lg().ui.showStatus?.(null, 'Error: ' + data.error, 'error');
-        (reqInput('btnMasterRef', '08-reference-mastering') as HTMLButtonElement).disabled = false;
+      } else if (data.status === 'error' || data.status === 'failed') {
+        stopPoll();
+        lgUi().showStatus?.(null, 'Error: ' + data.error, 'error');
+        reqButton('btnMasterRef', '08-reference-mastering').disabled = false;
+      } else {
+        schedule();
       }
     } catch (e) {
+      if (seq !== referencePollSeq) return;
       console.debug('Poll error (referencia):', e);
       pollFailures++;
-      if (pollFailures >= 5) {
-        clearInterval(interval);
-        st.referencePollInterval = null;
+      if (pollFailures >= REF_JOB_POLL_MAX_FAILURES) {
+        stopPoll();
         console.debug('Polling de referencia abortado tras 5 fallos');
+      } else {
+        schedule();
       }
     }
-  }, 1500);
-  st.referencePollInterval = interval;
+  }
+
+  schedule();
 }
 
 // ── Render del match con referencia ──────────────────────────────────
@@ -971,7 +1074,7 @@ function renderReferenceAnalysisPanel(refAnalysis: Record<string, unknown> | und
   const minRef = Math.min(...refVals, -80);
   const range = maxRef - minRef || 1;
 
-  const esc = lg().ui.escapeHtml || ((s: unknown) => String(s));
+  const esc = lg().ui?.escapeHtml || escapeHtmlCore;
 
   const specBarsHtml = SPEC_BANDS.map((b) => {
     const rv = spec[b.key] ?? null;
@@ -1112,14 +1215,19 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
     { label: 'Tras EQ', v: (rm.after_eq as { match_percent?: number } | undefined)?.match_percent },
     { label: 'Final', v: pct },
   ];
-  const stageBars = stages.map((s) => `
+  const stageBars = stages.map((s) => {
+    const v = Number(s.v);
+    const heightPct = Number.isFinite(v) ? Math.max(2, v) : 2;
+    const pctText = Number.isFinite(v) ? String(v) : '--';
+    return `
     <div class="match-stage-col">
-      <div class="match-stage-bar-track"><div class="match-stage-bar-fill" style="height:${Math.max(2, s.v ?? 0)}%"></div></div>
-      <div class="match-stage-pct">${s.v ?? '--'}%</div>
+      <div class="match-stage-bar-track"><div class="match-stage-bar-fill" style="height:${heightPct}%"></div></div>
+      <div class="match-stage-pct">${pctText}%</div>
       <div class="match-stage-label">${s.label}</div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 
-  const esc = lg().ui.escapeHtml || ((s: unknown) => String(s));
+  const esc = lg().ui?.escapeHtml || escapeHtmlCore;
 
   const dynRows = ['low', 'mid', 'high'].map((name) => {
     const b = dynBands[name];
@@ -1129,7 +1237,7 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
       const text = b.applied
         ? `comprimida (gap ${b.gap_db} dB, ratio ${b.ratio}:1)`
         : `sin cambios (gap ${b.gap_db} dB)`;
-      return `<div class="ref-match-step">${label}: <b>${text}</b></div>`;
+      return `<div class="ref-match-step">${label}: <b>${esc(text)}</b></div>`;
     }
     return _matchBarRow(`${label} (crest factor)`, b.own_crest_db, b.ref_crest_db, ' dB', 1.5, (v: number) => v.toFixed(1));
   }).join('');
@@ -1158,7 +1266,7 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
   const loudnessBar = _matchBarRow('Loudness (LUFS)', ownAnalysis?.lufs as number, refAnalysis?.lufs as number, ' LUFS', 0.5, (v: number) => v.toFixed(1));
   const loudnessMatch = (rm.loudness_match as { adaptive?: boolean; source?: { perceived_lufs?: number; presence_correction_db?: number }; reference?: { perceived_lufs?: number; presence_correction_db?: number } }) || {};
   const adaptiveLoudnessHtml = loudnessMatch.adaptive
-    ? `<div class="lgjs-s-3717df59">👂 LUFS perceptual: propio <b>${loudnessMatch.source?.perceived_lufs ?? '--'}</b> · ref <b>${loudnessMatch.reference?.perceived_lufs ?? '--'}</b> · corrección 3–6 kHz <b>${loudnessMatch.source?.presence_correction_db ?? '--'} / ${loudnessMatch.reference?.presence_correction_db ?? '--'} dB</b></div>`
+    ? `<div class="lgjs-s-3717df59">👂 LUFS perceptual: propio <b>${esc(loudnessMatch.source?.perceived_lufs ?? '--')}</b> · ref <b>${esc(loudnessMatch.reference?.perceived_lufs ?? '--')}</b> · corrección 3–6 kHz <b>${esc(loudnessMatch.source?.presence_correction_db ?? '--')} / ${esc(loudnessMatch.reference?.presence_correction_db ?? '--')} dB</b></div>`
     : '';
 
   const tipsHtml = (report.tips || []).map((t) => `<li>${esc(t)}</li>`).join('');
@@ -1168,7 +1276,7 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
   panel.innerHTML = `
     <h3>🎯 Match con referencia</h3>
     <div class="ref-match-score-row">
-      <div class="ref-match-score-circle"><span class="score-num">${pct}%</span><span class="score-label">MATCH TONAL</span></div>
+      <div class="ref-match-score-circle"><span class="score-num">${esc(pct)}%</span><span class="score-label">MATCH TONAL</span></div>
       <div class="match-stage-cols">${stageBars}</div>
       <div>
         ${report.overall_score !== undefined ? `<div class="lgjs-s-2db3fd7b">Puntaje inteligente general: <b>${esc(report.overall_score)}/100 (${esc(report.grade ?? '')})</b></div>` : ''}
@@ -1177,10 +1285,10 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
     <div class="lgjs-s-01219b21">Loudness</div>
     ${loudnessBar}
     <div class="ref-match-steps">
-      <div class="ref-match-step">Ganancia aplicada: <b>${(rm.loudness_gain_applied_db as number) >= 0 ? '+' : ''}${rm.loudness_gain_applied_db as number} dB</b></div>
+      <div class="ref-match-step">Ganancia aplicada: <b>${(rm.loudness_gain_applied_db as number) >= 0 ? '+' : ''}${esc(rm.loudness_gain_applied_db as number)} dB</b></div>
       ${adaptiveLoudnessHtml}
       <div class="ref-match-step">Techo limiter: <b>${(20 * Math.log10(limCeilDb)).toFixed(2)} dBFS</b></div>
-      <div class="lgjs-s-3717df59">${lraText}</div>
+      <div class="lgjs-s-3717df59">${esc(lraText)}</div>
     </div>
     <div class="lgjs-s-01219b21">Dinámica por banda (crest factor propio vs. referencia)</div>
     ${dynRows}
@@ -1225,20 +1333,20 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
     </details>`);
   }
 
-  lg().ui.getContent?.()?.appendChild(panel);
+  lgUi().getContent?.()?.appendChild(panel);
 }
 
 // ── A/B Panel ──────────────────────────────────────────────────────
 
-(byId('btnAB') as HTMLButtonElement | null)?.addEventListener('click', () => {
-  if (!lg().state.selectedFile) return;
+(byId<HTMLButtonElement>('btnAB'))?.addEventListener('click', () => {
+  if (!lgState().selectedFile) return;
   showABPanel();
 });
 
 function showABPanel(): void {
   let wrap = document.getElementById('abPanelWrap');
   if (wrap) return;
-  lg().ui.clearResults?.();
+  lgUi().clearResults?.();
   wrap = document.createElement('div');
   wrap.id = 'abPanelWrap';
   wrap.className = 'ab-wrap';
@@ -1262,7 +1370,7 @@ function showABPanel(): void {
 }
 
 async function captureAB(slot: 'A' | 'B'): Promise<void> {
-  const st = lg().state;
+  const st = lgState();
   if (!st.selectedFile) {
     reqInput('abStatus', '08-reference-mastering:captureAB').textContent = 'Selecciona un archivo primero.';
     return;
@@ -1270,7 +1378,7 @@ async function captureAB(slot: 'A' | 'B'): Promise<void> {
   const status = reqInput('abStatus', '08-reference-mastering:captureAB');
   status.textContent = `Capturando ${slot}…`;
   try {
-    const api = lg().api;
+    const api = lgApi();
     if (!api) throw new Error('API bridge no inicializada');
     // FIX K7: /preview pide JSON body con preview_source_id (preview.py:86),
     // no FormData con file. Antes mandaba FormData → 422. Flujo correcto:
@@ -1297,19 +1405,19 @@ async function captureAB(slot: 'A' | 'B'): Promise<void> {
     });
     const blob = await previewRes.blob();
     (st as Record<string, unknown>)[`abSnapshot${slot}`] = { blob, label: slot };
-    (reqInput(`abPlay${slot}`, '08-reference-mastering:captureAB') as HTMLButtonElement).disabled = false;
+    reqButton(`abPlay${slot}`, '08-reference-mastering:captureAB').disabled = false;
     reqInput(`abPlay${slot}`, '08-reference-mastering:captureAB').classList.add(`active-${slot.toLowerCase()}`);
     const both = (st as Record<string, unknown>).abSnapshotA && (st as Record<string, unknown>).abSnapshotB;
     status.textContent = `${slot} capturado ✓. ${both ? 'Ambos listos.' : ''}`;
   } catch (e) {
-    console.debug('Error capturando:', e);
+    console.debug('Error capturando:', e instanceof Error ? e.message : String(e));
     status.textContent = 'Error: ' + (e as Error).message;
   }
 }
 
 let abCurrentUrl: string | null = null;
 function playAB(slot: 'A' | 'B'): void {
-  const st = lg().state as Record<string, unknown>;
+  const st = lgState() as Record<string, unknown>;
   const snap = (st[`abSnapshot${slot}`] as { blob: Blob; label: string } | undefined);
   if (!snap) return;
   const wrap = reqInput('abAudioWrap', '08-reference-mastering:playAB');
@@ -1322,8 +1430,8 @@ function playAB(slot: 'A' | 'B'): void {
 // ── Multi-Reference (5 referencias con pesos) ───────────────────────
 
 document.getElementById('btnMultiRef')?.addEventListener('click', () => {
-  if (!lg().state.selectedFile) {
-    lg().ui.showStatus?.(null, 'Subí un archivo primero.', 'error');
+  if (!lgState().selectedFile) {
+    lgUi().showStatus?.(null, 'Subí un archivo primero.', 'error');
     return;
   }
   openMultiRefModal();
@@ -1342,7 +1450,7 @@ function openMultiRefModal(): void {
 
   box.innerHTML = `
     <h2 style="margin:0 0 16px;color:var(--ui-text,#e0e0e0);">🎯 Matching Timbral Multivariable</h2>
-    <p style="font-size:0.85em;color:var(--ui-text-dim,#aaa);margin-bottom:16px;">
+    <p style="font-size:var(--text-md);color:var(--ui-text-dim,#aaa);margin-bottom:16px;">
       Subí hasta 5 referencias comerciales y asigná un peso a cada una. El sistema promedia los perfiles espectrales y aplica matching sobre el promedio ponderado.
     </p>
     <div id="multiRefSlots"></div>
@@ -1357,7 +1465,7 @@ function openMultiRefModal(): void {
   document.body.appendChild(modal);
 
   const slots = box.querySelector('#multiRefSlots') as HTMLElement;
-  const addBtn = box.querySelector('#multiRefAddBtn') as HTMLButtonElement;
+  const addBtn = box.querySelector<HTMLButtonElement>('#multiRefAddBtn');
   interface RefDataEntry { file: File | null; weight: number }
   const refData: RefDataEntry[] = [];
 
@@ -1368,10 +1476,10 @@ function openMultiRefModal(): void {
     const slot = document.createElement('div');
     slot.style.cssText = 'display:flex;align-items:center;gap:8px;margin:6px 0;padding:8px;border-radius:6px;background:rgba(255,255,255,0.03);';
     slot.innerHTML = `
-      <input type="file" accept="audio/*" class="multi-ref-file" style="flex:1;font-size:0.8em;" />
-      <label style="font-size:0.8em;color:var(--ui-text-dim,#aaa);">Peso:</label>
+      <input type="file" accept="audio/*" class="multi-ref-file" style="flex:1;font-size:var(--text-2xs);" />
+      <label style="font-size:var(--text-2xs);color:var(--ui-text-dim,#aaa);">Peso:</label>
       <input type="range" min="0" max="100" step="5" value="50" class="multi-ref-weight" style="width:80px;" />
-      <span class="multi-ref-weight-val" style="font-size:0.8em;color:var(--ui-text,#e0e0e0);min-width:30px;">50%</span>
+      <span class="multi-ref-weight-val" style="font-size:var(--text-2xs);color:var(--ui-text,#e0e0e0);min-width:30px;">50%</span>
     `;
     const fileInput = slot.querySelector('.multi-ref-file') as HTMLInputElement;
     const weightInput = slot.querySelector('.multi-ref-weight') as HTMLInputElement;
@@ -1388,7 +1496,7 @@ function openMultiRefModal(): void {
     slots.appendChild(slot);
   }
 
-  addBtn.addEventListener('click', addSlot);
+  addBtn?.addEventListener('click', addSlot);
   addSlot();
   addSlot();
 
@@ -1396,35 +1504,34 @@ function openMultiRefModal(): void {
   box.querySelector('#multiRefSubmitBtn')?.addEventListener('click', async () => {
     const valid = refData.filter((r) => r.file);
     if (valid.length < 2) {
-      lg().ui.showStatus?.(null, 'Subí al menos 2 referencias.', 'error');
+      lgUi().showStatus?.(null, 'Subí al menos 2 referencias.', 'error');
       return;
     }
     modal.remove();
-    lg().ui.clearResults?.();
-    lg().ui.showStatus?.(null, 'Multi-reference mastering…', 'processing');
+    lgUi().clearResults?.();
+    lgUi().showStatus?.(null, 'Multi-reference mastering…', 'processing');
 
     const fd = new FormData();
-    if (lg().state.selectedFile) fd.append('file', lg().state.selectedFile);
+    const selectedFile = lgState().selectedFile;
+    if (selectedFile) fd.append('file', selectedFile);
     valid.forEach((r) => { if (r.file) fd.append('reference_files', r.file); });
     fd.append('reference_weights', valid.map((r) => r.weight).join(','));
 
     try {
-      const api = lg().api;
+      const api = lgApi();
       const res = await api.client.post(`${api.apiBase()}/master/multi-reference`, { body: fd });
-      const data = await res.json() as Record<string, unknown>;
-      lg().ui.showStatus?.(null, 'Multi-reference encolado ✓', 'done');
-    } catch (e) {
-      // FIX K8: el backend NO declara /master/multi-reference (verificado:
-      // grep -rn "multi-reference" backend/routers/mastering.py → 0 matches).
-      // Como el backend es READ-ONLY, no podemos agregar el endpoint desde
-      // acá. Mostramos un mensaje claro en vez del 404 críptico.
-      const status = (e as { status?: number }).status;
-      if (status === 404) {
-        lg().ui.showStatus?.(null, 'Multi-reference no disponible en este backend (el endpoint /master/multi-reference no está declarado).', 'error');
+      const data = await res.json() as { job_id?: string; status?: string; poll_url?: string };
+      if (data.job_id) {
+        const st = lgState();
+        st.currentJobId = data.job_id as JobId;
+        lgUi().showStatus?.(null, `Job ${data.job_id.slice(0, 8)}… en cola (multi-reference)`, 'queued');
+        startReferencePolling(data.job_id);
       } else {
-        console.debug('Error multi-ref:', e);
-        lg().ui.showStatus?.(null, 'Error: ' + (e as Error).message, 'error');
+        lgUi().showStatus?.(null, 'Multi-reference encolado ✓', 'done');
       }
+    } catch (e) {
+      console.debug('Error multi-ref:', e);
+      lgUi().showStatus?.(null, 'Error: ' + (e as Error).message, 'error');
     }
   });
 }
@@ -1432,7 +1539,7 @@ function openMultiRefModal(): void {
 // ── API pública + cleanup ───────────────────────────────────────────
 
 // Exponer renderAdvicePanel en window.LGMDM.reference (consumido por mastering-actions)
-const _lg = lgmdmRef() as LgmdmReferenceSlice;
+const _lg = lgmdm();
 const refApiFinal = (_lg.reference = _lg.reference || {});
 refApiFinal.renderAdvicePanel = (data: Record<string, unknown>, title: string, subtitle?: string) => {
   const panel = document.createElement('div');
@@ -1444,15 +1551,15 @@ refApiFinal.renderAdvicePanel = (data: Record<string, unknown>, title: string, s
     : grade === 'Buena' ? 'grade-good'
     : grade === 'Aceptable' ? 'grade-ok'
     : 'grade-bad';
-  const esc = lg().ui.escapeHtml || ((s: unknown) => String(s));
+  const esc = lg().ui?.escapeHtml || escapeHtmlCore;
   const issues = adviceData.issues ?? [];
   const tips = adviceData.tips ?? [];
   const issuesHtml = issues.length
     ? `<ul class="advice-issues">${issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`
     : '';
   const tipsHtml = tips.length ? `<ul class="advice-tips">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
-  panel.innerHTML = `<h3>${esc(title)}${subtitle ? ` <span class="lgjs-s-21bab4f3">${esc(subtitle)}</span>` : ''}</h3><div class="advice-score-row"><div class="advice-score-circle"><span class="score-num">${score}</span><span class="score-label">/ 100</span></div><div><div class="advice-grade ${gradeClass}">${grade}</div><div class="lgjs-s-14ef2f38">${issues.length} problema${issues.length !== 1 ? 's' : ''}</div></div></div>${issuesHtml}${tipsHtml}`;
-  lg().ui.getContent?.()?.appendChild(panel);
+  panel.innerHTML = `<h3>${esc(title)}${subtitle ? ` <span class="lgjs-s-21bab4f3">${esc(subtitle)}</span>` : ''}</h3><div class="advice-score-row"><div class="advice-score-circle"><span class="score-num">${esc(score)}</span><span class="score-label">/ 100</span></div><div><div class="advice-grade ${gradeClass}">${esc(grade)}</div><div class="lgjs-s-14ef2f38">${issues.length} problema${issues.length !== 1 ? 's' : ''}</div></div></div>${issuesHtml}${tipsHtml}`;
+  lgUi().getContent?.()?.appendChild(panel);
 };
 
 export {};

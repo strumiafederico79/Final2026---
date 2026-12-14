@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // chain-family-tabs.ts — chain family tabstrip
 
 import { storage } from '../../core/storage';
@@ -427,11 +428,6 @@ const api: ChainFamilyTabs = {
   isR2Active: isChainR2Active,
 };
 
-interface LgmdmChainFamilyTabs {
-  chainFamilyTabs?: ChainFamilyTabs;
-}
 
-const lg =
-  (window as Window & { LGMDM?: LgmdmChainFamilyTabs }).LGMDM || {};
-(window as Window & { LGMDM?: LgmdmChainFamilyTabs }).LGMDM = lg;
+const lg = lgmdm();
 lg.chainFamilyTabs = api;

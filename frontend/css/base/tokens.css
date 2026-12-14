@@ -47,18 +47,31 @@
   --lg-sidebar-w:      clamp(250px, 22vw, 520px);
   --lg-sidebar-min-w:  250px;
   --lg-sidebar-max-w:  min(620px, 65vw);
-  --lg-handle-w:       8px;
+  --lg-handle-w:       12px; /* L2.1: hit zone ≥12px en controles de borde */
   --lg-content-pad-x:  clamp(8px, 1.2vw, 20px);
   --lg-content-pad-y:  clamp(8px, 1.2vh, 18px);
   --lg-range-h:        4px;
 
-  /* ── Type-scale ── */
-  --text-xs:   0.78rem;
-  --text-sm:   0.875rem;
-  --text-base: 1rem;
-  --text-md:   1.125rem;
-  --text-lg:   1.25rem;
-  --text-xl:   1.5rem;
+  /* ── Type-scale: escala compacta de estudio (ÚNICA permitida) ──
+     10 / 11 / 12 / 13 / 14 / 16 / 20 px. Ningún font-size fuera de esta
+     escala: todo valor crudo (rem/px/em/clamp o var(--space-*)) se mapea
+     al token más cercano. dt: 2026-12-11 (normalización incremental). */
+  --text-2xs:  0.625rem;   /* 10px — microetiquetas, medidores, canvas */
+  --text-xs:   0.6875rem;  /* 11px — etiquetas de panel */
+  --text-sm:   0.75rem;    /* 12px — texto secundario */
+  --text-base: 0.8125rem;  /* 13px — cuerpo / base de la UI */
+  --text-md:   0.875rem;   /* 14px — énfasis, botones */
+  --text-lg:   1rem;       /* 16px — títulos de sección */
+  --text-xl:   1.25rem;    /* 20px — títulos principales */
+
+  /* ── Canvas: alturas estándar (ÚNICAS permitidas en CSS de canvas) ──
+     xs 72 · sm 120 · md 160 · lg 200 · xl 300 · square 220 (aspecto 1:1) */
+  --canvas-xs:     72px;   /* waveforms mini, curva de referencia */
+  --canvas-sm:     120px;  /* espectros chicos, curvas EQ */
+  --canvas-md:     160px;  /* FFT, visualizadores, stage de onda */
+  --canvas-lg:     200px;  /* espectro principal, waterfall */
+  --canvas-xl:     300px;  /* preview principal, waterfall PRO */
+  --canvas-square: 220px;  /* vectorscopio / goniómetro (1:1) */
 
   /* ── Z-index scale (semantic) ── */
   --z-base:        0;
@@ -67,7 +80,4 @@
   --z-insert-rack: 1000;  /* pro insert rack flotante */
   --z-toast:       1100;  /* toast notifications */
   --z-modal:       1200;  /* modals (auth, pro-overlay) */
-  --z-admin:       1300;  /* admin (must beat modal) */
-  --z-switcher:    1400;  /* theme switcher (must beat modal+admin) */
-  --z-compat:      2147483647; /* compat wall */
 }

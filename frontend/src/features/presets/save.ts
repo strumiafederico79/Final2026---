@@ -46,7 +46,8 @@ function readPresets(): Record<string, Preset> {
     const parsed = JSON.parse(raw) as Record<string, Preset>;
     if (!parsed || typeof parsed !== 'object') return {};
     return parsed;
-  } catch {
+  } catch (e) {
+    console.warn('[presets] No se pudieron leer los presets guardados:', e);
     return {};
   }
 }
@@ -87,22 +88,6 @@ export function saveCurrentPreset(name: string = DEFAULT_PRESET_NAME): Preset | 
   presets[name] = preset;
   writePresets(presets);
   return preset;
-}
-
-export function loadPreset(name: string): Preset | null {
-  return readPresets()[name] ?? null;
-}
-
-export function listPresets(): Preset[] {
-  return Object.values(readPresets()).sort((a, b) => b.createdAt - a.createdAt);
-}
-
-export function deletePreset(name: string): boolean {
-  const presets = readPresets();
-  if (!(name in presets)) return false;
-  delete presets[name];
-  writePresets(presets);
-  return true;
 }
 
 // Bind to the global scope so keyboard shortcuts can call `window.saveCurrentPreset()`.

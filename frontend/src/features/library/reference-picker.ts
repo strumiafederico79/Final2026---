@@ -1,6 +1,7 @@
+import { lgmdm } from '../../core/lgmdm';
 // reference-picker.ts — reference library picker
 
-import { apiFetch, client, TOKEN_KEY } from '../../core/api';
+import { apiFetch, client, hasSessionUser } from '../../core/api';
 import type { ApiError } from '../../core/api';
 import { escapeHtml } from '../../core/ui';
 import { openModal, closeModal } from '../../core/modal-helper';
@@ -33,52 +34,20 @@ export interface LibraryPickerApi {
   reload: (options?: LoadLibraryOptions) => Promise<void>;
 }
 
-/** Namespace `window.LGMDM.reference` que este módulo lee/escribe. */
-interface LgmdmReferenceNamespace {
-  /** Invalida la caché de sesión del WS de ref-preview (definido por
-   *  08-reference-mastering.js, aún no porteado). */
-  onRefFileSelected?: () => void;
-  /** Actualiza el botón de preview/submit (definido por 08-reference-mastering). */
-  updateRefPreviewBtn?: () => void;
-  libraryPicker?: LibraryPickerApi;
-  /** FIX G10: Para el preview de referencia (limpieza de state + evento).
-   *  master-console.ts:127 lo llama antes de iniciar otro preview. */
-  stopRefPreview?: () => void;
-}
-
 /** Slice de `window.LGMDM.state.reference` que este módulo escribe. */
 interface ReferenceStateObj {
   file: File | null;
   libraryId: string | null;
 }
 
-interface LgmdmStateSlice {
-  state?: {
-    reference?: ReferenceStateObj;
-  };
-}
 
-interface LgmdmGlobal extends LgmdmStateSlice {
-  reference?: LgmdmReferenceNamespace;
-  referencePickerBound?: boolean;
-}
 
-function lgmdm(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  return w.LGMDM ?? ({} as LgmdmGlobal);
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local; este
+// accesor devolvía {} suelto si faltaba LGMDM — el central lo adjunta).
 
 /** Type guard para `ApiError` (evita `any`). */
 function isApiError(e: unknown): e is ApiError {
   return e instanceof Error && typeof (e as ApiError).status === 'number';
-}
-
-function getAuthToken(): string | null {
-  try {
-    return sessionStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
 }
 
 // ── Module state ──────────────────────────────────────────────────
@@ -108,8 +77,7 @@ function setStatus(html: string): void {
 export async function loadReferenceLibrary(opts: LoadLibraryOptions = {}): Promise<void> {
   const { retryOnAuth = false } = opts;
   // Nunca disparamos una llamada protegida sin sesión disponible.
-  const token = getAuthToken();
-  if (!token) {
+  if (!hasSessionUser()) {
     if (_statusEl) _statusEl.textContent = 'Iniciá sesión para cargar la biblioteca.';
     return;
   }
@@ -258,7 +226,7 @@ function _selectEntry(entry: ReferenceEntry): void {
 
   // Actualizar la variable global que usa 08-reference-mastering.js.
   const g = lgmdm();
-  const state = g.state ?? {};
+  const state = g.state ?? ({} as NonNullable<ReturnType<typeof lgmdm>['state']>);
   const refState: ReferenceStateObj = state.reference ?? { file: null, libraryId: null };
   refState.libraryId = entry.id;
   refState.file = null; // anular el File subido a mano
@@ -266,10 +234,7 @@ function _selectEntry(entry: ReferenceEntry): void {
   g.state = state;
 
   // Mostrar el nombre seleccionado en el label del input de referencia.
-  const label =
-    document.getElementById('refFileLabel') ||
-    document.getElementById('ref-file-label') ||
-    document.getElementById('refFileName');
+  const label = document.getElementById('refFileName');
   if (label) label.textContent = '📌 ' + entry.filename;
 
   // Invalidar caché de sesión del WS de ref-preview (defensivo: la API la
@@ -306,7 +271,7 @@ function _buildModal(): void {
     <div class="ref-lib-dialog">
       <div class="ref-lib-header">
         <span>📚 Biblioteca de referencias</span>
-        <button class="ref-lib-close" id="refLibClose" title="Cerrar">✕</button>
+        <button class="ref-lib-close" id="refLibClose" title="Cerrar" aria-label="Cerrar biblioteca de referencias">✕</button>
       </div>
       <div class="ref-lib-toolbar">
         <input type="text" id="refLibSearch" placeholder="Buscar por nombre…" autocomplete="off" />
@@ -503,7 +468,7 @@ export function initReferencePicker(): void {
 
   const maybeLoad = (): void => {
     try {
-      if (getAuthToken()) {
+      if (hasSessionUser()) {
         void loadReferenceLibrary({ retryOnAuth: true }).catch((e) => {
           console.error('[reference-picker] maybeLoad', e);
         });

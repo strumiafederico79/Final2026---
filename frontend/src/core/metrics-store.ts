@@ -1,3 +1,4 @@
+import { lgmdm } from './lgmdm';
 // Single metrics store — one source of truth for live server metrics.
 // Consumers subscribe; producers publish. Defensive: subscriber errors are
 // isolated so one broken consumer doesn't break the others.
@@ -152,8 +153,6 @@ export const metricsStore: MetricsStore = Object.freeze({
 });
 
 if (typeof window !== 'undefined') {
-  const w = window as unknown as { LGMDM?: Record<string, unknown> };
-  w.LGMDM = w.LGMDM || {};
-  w.LGMDM.metrics = metricsStore;
+  lgmdm().metrics = metricsStore;
 }
 

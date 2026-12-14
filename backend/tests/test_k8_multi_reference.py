@@ -40,7 +40,9 @@ def test_multi_reference_basic(client, auth_headers):
     )
     assert resp.status_code == 200, f"Expected 200, got {resp.status_code}: {resp.text}"
     data = resp.json()
-    assert data["status"] == "processing"
+    # El endpoint devuelve "queued" al encolar (mismo contrato que
+    # /master/reference y /ai/auto-master; el runner pasa a "processing").
+    assert data["status"] in ("queued", "processing")
     assert data["mode"] == "multi-reference"
     assert data["reference_count"] == 2
     assert len(data["weights"]) == 2

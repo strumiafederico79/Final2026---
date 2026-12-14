@@ -154,7 +154,7 @@
         margin-bottom: 0.12rem;
       }
       .control-card-title {
-        font-size: var(--space-5);
+        font-size: var(--text-xl);
         font-weight: 700;
         margin: 0;
         color: var(--ui-text);
@@ -280,7 +280,7 @@
       }
       .eq-curve-wrap canvas {
         width: 100%;
-        height: 130px;
+        height: var(--canvas-sm);
         display: block;
         border-radius: 3px;
       }

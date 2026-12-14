@@ -1,8 +1,8 @@
 // api.ts — API client with retry/backoff/CSRF/ws/download
 
 import { buildUrl, API_BASE } from './api-config';
+import { lgmdm } from './lgmdm';
 
-const TOKEN_KEY = 'master_auth_token';
 const USER_KEY = 'master_auth_user';
 const CSRF_META_SELECTOR = 'meta[name="lgmdm-csrf-token"]';
 const CSRF_SESSION_KEY = 'lgmdm.csrf-token';
@@ -35,18 +35,29 @@ function makeError(status: number, detail: string, code?: string): ApiError {
 }
 
 // ── Token & headers ────────────────────────────────────────────
-function getAuthToken(): string | null {
-  // CRIT-X2: el token retornado se usa SOLO para inyectar el header
-  // `Authorization: Bearer` (ver `withAuthHeaders`). Nunca fluye a DOM
-  // desde este módulo. El watchdog defensivo vive en
-  // `features/auth/session.ts:clearSessionOnXss()`.
-  try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; }
+/**
+ * CRIT-X2 cerrado: el JWT vive solo en la cookie HttpOnly
+ * `lgmdm_access_token` que setea POST /auth/login (backend/routers/auth.py)
+ * — ningún JS del frontend lo lee, guarda ni reenvía. Acá queda solo el
+ * flag de sesión para gates de UI (listar librería, polling): si hay
+ * perfil cacheado (`USER_KEY`), asumimos cookie vigente. El backend
+ * valida en cada request (`credentials: 'include'` en `request`).
+ */
+export function hasSessionUser(): boolean {
+  try { return sessionStorage.getItem(USER_KEY) != null; } catch { return false; }
 }
 
 function getCsrfToken(): string {
   const meta = document.querySelector<HTMLMetaElement>(CSRF_META_SELECTOR);
   const metaValue = meta?.content?.trim();
   if (metaValue) return metaValue;
+  // P3-4: cookie double-submit emitida por CsrfMiddleware (backend/app.py)
+  // en la primera respuesta autenticada; el backend la valida contra
+  // X-CSRF-Token en métodos no-seguros cuando ambos están presentes.
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)lgmdm_csrf=([^;]+)/);
+    if (m?.[1]) return decodeURIComponent(m[1]);
+  } catch { /* cookie no legible: seguir al fallback */ }
   try { return sessionStorage.getItem(CSRF_SESSION_KEY) || ''; } catch { return ''; }
 }
 
@@ -55,11 +66,8 @@ function withAuthHeaders(headers: HeadersInit | undefined, method = 'GET'): Reco
     'Content-Type': 'application/json',
     ...((headers as Record<string, string>) || {}),
   };
-  const token = getAuthToken();
-  // CRIT-X2: el token se concatena en una cabecera HTTP, no en DOM.
-  // TODO: cuando auth.py emita cookie httpOnly, eliminar este header y
-  // confiar en `credentials: 'include'` (ya presente en `request`).
-  if (token) base['Authorization'] = `Bearer ${token}`;
+  // CRIT-X2: sin Authorization — la sesión viaja en la cookie HttpOnly
+  // (`credentials: 'include'` en `request`). Acá solo suma CSRF (abajo).
   const normalizedMethod = String(method || 'GET').toUpperCase();
   if (!SAFE_METHODS.has(normalizedMethod)) {
     const csrf = getCsrfToken();
@@ -68,6 +76,19 @@ function withAuthHeaders(headers: HeadersInit | undefined, method = 'GET'): Reco
     }
   }
   return base;
+}
+
+/**
+ * Auth headers para uploads FormData: token + CSRF vía `withAuthHeaders`,
+ * sin el `Content-Type: application/json` default para que el navegador
+ * setee el boundary multipart. Única implementación — los módulos que
+ * antes copiaban este helper (view, insert-base, widgets) lo importan acá.
+ */
+export function buildFormAuthHeaders(method: 'POST'): Record<string, string> {
+  const headers = withAuthHeaders({}, method);
+  delete headers['Content-Type'];
+  delete headers['content-type'];
+  return headers;
 }
 
 // ── URL helpers ────────────────────────────────────────────────
@@ -105,27 +126,25 @@ export interface WsAuthTarget {
 }
 
 export async function wsAuthUrl(path: string = ''): Promise<WsAuthTarget> {
-  if (!getAuthToken()) {
-    const err = makeError(401, 'Sesión requerida para autorizar WebSocket', 'AUTH_REQUIRED');
-    throw err;
+  // Auth por cookie HttpOnly (CRIT-X2): el ticket corto se pide con la
+  // cookie de sesión (`credentials: 'include'`) y viaja como segundo
+  // subprotocolo — nunca en la URL (logs/history). Si el ticket falla
+  // (sin sesión o AUTH_DISABLED), fallback al marker solo: el backend ecoa
+  // `lgmdm-ws-ticket` en accept() y Chrome rechaza el handshake (1006) si
+  // el eco no está entre los protocolos ofrecidos. Con auth activa y sin
+  // ticket, el server cierra 4001 → la UI muestra "Sesión expirada".
+  try {
+    const res = await apiFetchRaw<Response>('/auth/ws-ticket', { method: 'GET' });
+    if (res.ok) {
+      const data = await res.json() as { token?: string };
+      if (data.token && typeof data.token === 'string') {
+        return { url: wsUrl(path), protocols: [WS_SUBPROTOCOL, data.token] };
+      }
+    }
+  } catch {
+    /* fallback below */
   }
-  // FIX K2: el backend declara @router.get("/auth/ws-ticket") (auth.py:121).
-  // Antes se llamaba con POST → 405, lo que rompía la auth de TODOS los WS
-  // que usan token (wsAuthUrl es el previo de /ws/mix-stream etc.).
-  const res = await apiFetchRaw<Response>('/auth/ws-ticket', { method: 'GET' });
-  if (!res.ok) throw makeError(res.status, `No se pudo autorizar WebSocket (HTTP ${res.status})`);
-  const data = await res.json() as { token?: string };
-  if (!data.token || typeof data.token !== 'string') {
-    throw makeError(0, 'El servidor no devolvió un ticket WebSocket válido');
-  }
-  // FIX WS-2: el backend SIEMPRE hace eco de `lgmdm-ws-ticket` en
-  // accept(subprotocol=...) (streaming.py) y Chrome rechaza el handshake si
-  // ese eco no está entre los subprotocolos ofrecidos por el cliente
-  // (close 1006). El ticket viaja como segundo subprotocolo — formato
-  // canónico de extract_ws_token (app.py:298, ["lgmdm-ws-ticket", "<token>"]) —
-  // nunca en la URL, así no queda en logs de proxies ni en el history.
-  // Verificado en runtime: sin protocols → 1006; con este array → OPEN 101.
-  return { url: wsUrl(path), protocols: [WS_SUBPROTOCOL, data.token] };
+  return { url: wsUrl(path), protocols: [WS_SUBPROTOCOL] };
 }
 
 function resolveApiTarget(path: string): string {
@@ -291,14 +310,6 @@ export async function apiFetch<T>(endpoint: string, options?: RequestInit): Prom
   return request<T>(endpoint, options);
 }
 
-export async function apiFetchBlob(endpoint: string, options?: RequestInit): Promise<Blob> {
-  return request<Blob>(endpoint, { ...options, responseType: 'blob' });
-}
-
-export async function apiFetchText(endpoint: string, options?: RequestInit): Promise<string> {
-  return request<string>(endpoint, { ...options, responseType: 'text' });
-}
-
 async function apiFetchRaw<T = Response>(endpoint: string, options?: RequestOptions): Promise<T> {
   return request<T>(endpoint, { ...options, responseType: 'response' });
 }
@@ -378,36 +389,16 @@ export const client: ApiClient = Object.freeze({
   delete: makeClientMethod('DELETE'),
 });
 
-// ── Bridge to window.LGMDM (legacy compat) ─────────────────────
-interface LgmdmApi {
-  apiBase?: () => string;
-  apiUrl?: (path?: string) => string;
-  wsUrl?: (path?: string) => string;
-  wsAuthUrl?: (path?: string) => Promise<WsAuthTarget>;
-  authToken?: () => string;
-  csrfToken?: () => string;
-  authHeaders?: (extra?: HeadersInit, method?: string) => Record<string, string>;
-  apiFetch?: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-  downloadAuthenticated?: (endpoint: string, options?: { filename?: string } & RequestInit) => Promise<DownloadResult>;
-  resolveApiTarget?: (path: string) => string;
-  client?: ApiClient;
-}
-
-function lgmdm(): { api?: LgmdmApi } {
-  // FIX M1: reassign window.LGMDM if missing so the bridge isn't lost when this
-  // is the first LGMDM-touching module to load (e.g. on the login page).
-  const w = window as Window & { LGMDM?: { api?: LgmdmApi } };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
-
+// ── Bridge a window.LGMDM.api — accesor único en core/lgmdm.ts ────
 const g = lgmdm();
 g.api = g.api || {};
 g.api.apiBase = () => API_BASE;
 g.api.apiUrl = apiUrl;
 g.api.wsUrl = wsUrl;
 g.api.wsAuthUrl = wsAuthUrl;
-g.api.authToken = () => getAuthToken() || '';
+g.api.hasSession = () => hasSessionUser();
+// Compat legacy: ya NO devuelve un JWT (cookie-only); solo señal de sesión.
+g.api.authToken = () => (hasSessionUser() ? 'cookie-session' : '');
 g.api.csrfToken = getCsrfToken;
 g.api.authHeaders = withAuthHeaders;
 g.api.apiFetch = apiFetch;
@@ -415,5 +406,5 @@ g.api.downloadAuthenticated = downloadAuthenticated;
 g.api.resolveApiTarget = resolveApiTarget;
 g.api.client = client;
 
-export { TOKEN_KEY, USER_KEY };
+export { USER_KEY };
 export type { ApiClient };

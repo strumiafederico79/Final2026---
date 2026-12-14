@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // workspace-tabs.ts — workspace tabs (console/analysis/presets)
 
 import { bindOnce } from '../../core/ui';
@@ -27,8 +28,7 @@ function setWorkspace(name: string, persist = true): void {
   if (name === 'analysis') {
     analysisRedrawRaf = requestAnimationFrame(() => {
       analysisRedrawRaf = null;
-      const lg = (window as Window & { LGMDM?: { analysis?: { redraw?: () => void } } }).LGMDM;
-      try { lg?.analysis?.redraw?.(); } catch { /* ignore */ }
+      try { lgmdm().analysis?.redraw?.(); } catch { /* ignore */ }
     });
   }
   try {
@@ -55,10 +55,9 @@ let wsController: AbortController | null = null;
 
 function initWorkspaceTabs(): void {
   // FIX M1/M3: idempotency flag on window.LGMDM (survives HMR) + AbortController.
-  const w = window as Window & { LGMDM?: { workspaceTabsBound?: boolean } };
-  if (!w.LGMDM) w.LGMDM = {};
-  if (w.LGMDM.workspaceTabsBound) return;
-  w.LGMDM.workspaceTabsBound = true;
+  const lg = lgmdm();
+  if (lg.workspaceTabsBound) return;
+  lg.workspaceTabsBound = true;
   if (wsController) wsController.abort();
   wsController = new AbortController();
   const signal = wsController.signal;
@@ -130,18 +129,12 @@ function initWorkspaceTabs(): void {
 export function teardownWorkspaceTabs(): void {
   if (wsController) { wsController.abort(); wsController = null; }
   if (analysisRedrawRaf) { cancelAnimationFrame(analysisRedrawRaf); analysisRedrawRaf = null; }
-  const w = window as Window & { LGMDM?: { workspaceTabsBound?: boolean } };
-  if (w.LGMDM) w.LGMDM.workspaceTabsBound = false;
+  lgmdm().workspaceTabsBound = false;
 }
 window.addEventListener('beforeunload', teardownWorkspaceTabs, { once: true });
 
 // Bridge to window.LGMDM.workspace (legacy compat — preserved BUGFIX).
-interface LgmdmWorkspace {
-  workspace?: { setWorkspace: typeof setWorkspace; current: () => string | undefined };
-}
-function lgmdm(): LgmdmWorkspace {
-  return (window as Window & { LGMDM?: LgmdmWorkspace }).LGMDM || {};
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 const g = lgmdm();
 g.workspace = { setWorkspace, current };
 

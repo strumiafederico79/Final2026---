@@ -8,8 +8,8 @@
   .chain-family-tabs {
     display: flex;
     gap: 4px;
-    padding: 6px 8px;
-    margin-bottom: 10px;
+    padding: var(--space-1) 8px;
+    margin-bottom: var(--space-2);
     border-bottom: 1px solid var(--ui-border, rgba(125, 232, 255, 0.18));
     background: var(--ui-surface-ghost);
     border-radius: var(--radius-md);
@@ -20,7 +20,7 @@
   .chain-family-tab {
     flex: 1 1 0;
     min-width: 0;
-    padding: 6px 8px;
+    padding: var(--space-1) 8px;
     border: 1px solid var(--ui-border, rgba(125, 232, 255, 0.18));
     border-radius: var(--radius-sm);
     background: var(--ui-surface-2);
@@ -67,17 +67,17 @@
 
   #pasoCadena.chain-r2 .chain-family-tab {
     min-width: 80px;
-    padding: 6px 10px;
+    padding: var(--space-1) var(--space-2);
   }
 }
 
 /* Toggle button para activar/desactivar R2 (sticky en la sidebar) */
 .chain-r2-toggle {
-  margin: 6px 8px 10px;
+  margin: var(--space-1) 8px var(--space-2);
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--space-3);
+  gap: var(--space-1);
+  font-size: var(--text-sm);
   color: var(--ui-muted, #94a3b8);
   text-transform: uppercase;
   letter-spacing: 0.06em;

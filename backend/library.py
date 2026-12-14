@@ -19,7 +19,9 @@ Formato del índice ({LIBRARY_DIR}/_index.json):
   { file_id: {id, original_filename, stored_filename, size_bytes,
               duration_sec, sample_rate, channels, uploaded_at} }
 """
+import copy
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -33,30 +35,43 @@ except ImportError:  # pragma: no cover
     sf = None
 
 _lock = threading.Lock()
+_log = logging.getLogger("lgmdm.library")
 
 # MED-1 fix: in-memory cache to avoid re-parsing JSON from disk on every call.
 # Entries are cheap to hold in memory (metadata only, not audio data).
-_CACHE: dict = {"index": None, "loaded_at": 0.0}
+# FIX M3: la caché se indexa POR DIRECTORIO (abspath) — antes era un único
+# slot global y un segundo library_dir recibía el índice del primero
+# hasta el TTL.
+_CACHE: dict = {}
 _CACHE_TTL_SEC = 30.0
+
+
+def _cache_key(library_dir: str) -> str:
+    return os.path.abspath(library_dir)
 
 
 def _get_index(library_dir: str) -> dict:
     """Cachea el índice en memoria con TTL de 30s para evitar N lecturas
     de disco por segundo cuando hay muchas llamadas a get_path/list_files."""
     now = time.monotonic()
+    key = _cache_key(library_dir)
     with _lock:
-        if _CACHE["index"] is not None and (now - _CACHE["loaded_at"]) < _CACHE_TTL_SEC:
-            return _CACHE["index"]
+        entry = _CACHE.get(key)
+        if entry is not None and (now - entry["loaded_at"]) < _CACHE_TTL_SEC:
+            return entry["index"]
         index = _load_index(library_dir)
-        _CACHE["index"] = index
-        _CACHE["loaded_at"] = now
+        _CACHE[key] = {"index": index, "loaded_at": now}
         return index
 
 
-def _invalidate_cache() -> None:
-    """Invalida la caché después de writes (add_file, delete_file)."""
+def _invalidate_cache(library_dir: str = None) -> None:
+    """Invalida la caché después de writes (add_file, delete_file).
+    Sin argumento invalida todas las entradas (compat)."""
     with _lock:
-        _CACHE["index"] = None
+        if library_dir is None:
+            _CACHE.clear()
+        else:
+            _CACHE.pop(_cache_key(library_dir), None)
 
 
 def _index_path(library_dir: str) -> str:
@@ -70,13 +85,17 @@ def _load_index(library_dir: str) -> dict:
         return {}
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        # Índice corrupto (ej. proceso murió a mitad de escritura antes del
-        # os.replace atómico de abajo, o edición manual rota) -> arrancar de
-        # cero antes que tirar 500 en cada request. Los archivos en disco no
-        # se tocan, solo se pierde su entrada del índice.
-        return {}
+            data = json.load(f)
+    except Exception as exc:
+        # FIX M3: índice corrupto/ilegible => fallo RUIDOSO (antes {} en
+        # silencio: los archivos quedaban huérfanos invisibles y el próximo
+        # _save_index persistía el vacío). Nunca se toca el disco acá.
+        _log.error("Librería: índice corrupto en %s (%s) — abortando en vez de devolver {}", path, exc)
+        raise RuntimeError(f"Índice de librería corrupto en {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        _log.error("Librería: índice en %s no es un dict (es %s) — abortando", path, type(data).__name__)
+        raise RuntimeError(f"Índice de librería inválido en {path}: se esperaba un objeto JSON")
+    return data
 
 
 def _save_index(library_dir: str, index: dict) -> None:
@@ -99,8 +118,10 @@ def _save_index(library_dir: str, index: dict) -> None:
                 pass
             raise
     except Exception as e:
-        import logging
-        logging.warning(f"Error escribiendo índice de librería: {e}")
+        # FIX M3: el error de persistencia PROPAGA (antes se tragaba con un
+        # warning y add_file devolvía la metadata como si hubiera guardado).
+        _log.error("Librería: error escribiendo índice %s: %s", path, e)
+        raise
 
 
 def _probe_audio(path: str) -> dict:
@@ -141,9 +162,18 @@ def add_file(library_dir: str, original_filename: str, data: bytes) -> dict:
     with _lock:
         index = _load_index(library_dir)
         index[file_id] = meta
-        _save_index(library_dir, index)
-    _invalidate_cache()
-    return meta
+        try:
+            _save_index(library_dir, index)
+        except Exception:
+            # FIX M3: si el índice no persistió, no dejar el archivo huérfano
+            # en disco sin entrada: limpiarlo y propagar el error.
+            try:
+                os.unlink(stored_path)
+            except OSError:
+                pass
+            raise
+    _invalidate_cache(library_dir)
+    return copy.deepcopy(meta)
 
 
 def list_files(library_dir: str, offset: int = 0, limit: int = 100) -> tuple[list, int]:
@@ -151,12 +181,16 @@ def list_files(library_dir: str, offset: int = 0, limit: int = 100) -> tuple[lis
     index = _get_index(library_dir)
     all_files = sorted(index.values(), key=lambda m: m.get("uploaded_at", 0), reverse=True)
     total = len(all_files)
-    return all_files[offset:offset + limit], total
+    # FIX M3: copias defensivas — el caller no debe mutar la caché compartida.
+    return copy.deepcopy(all_files[offset:offset + limit]), total
 
 
 def get_meta(library_dir: str, file_id: str) -> Optional[dict]:
+    # FIX M3: copia defensiva (antes devolvía la referencia mutable a la
+    # caché compartida: cualquier mutación del caller la corrompía).
     index = _get_index(library_dir)
-    return index.get(file_id)
+    meta = index.get(file_id)
+    return copy.deepcopy(meta) if meta is not None else None
 
 
 def get_path(library_dir: str, file_id: str) -> Optional[str]:
@@ -175,12 +209,12 @@ def delete_file(library_dir: str, file_id: str) -> bool:
         meta = index.pop(file_id, None)
         if meta is None:
             return False
-        _save_index(library_dir, index)
+        _save_index(library_dir, index)  # si esto raises, el archivo NO se borra y el índice en disco queda intacto
     stored_path = os.path.join(library_dir, meta["stored_filename"])
     try:
         if os.path.exists(stored_path):
             os.remove(stored_path)
     except Exception:
         pass
-    _invalidate_cache()
+    _invalidate_cache(library_dir)
     return True

@@ -177,6 +177,69 @@ class JobStore(dict):
         result, was_clean = _try_strip(obj, path, stats)
         return result, stats[0]
 
+    def __del__(self) -> None:
+        try:
+            self._flush()
+        except Exception:
+            pass
+
+    # ── Overrides del dict ────────────────────────────────────────────────────
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        with self._state_lock:
+            if isinstance(value, dict) and not isinstance(value, PersistableJobState):
+                value = PersistableJobState(value, self._persist)
+            super().__setitem__(key, value)
+        # Creación de job nuevo → flush inmediato para no perder si cae el proceso
+        self._flush()
+
+
+    def __getitem__(self, key: str) -> Any:
+        with self._state_lock:
+            return super().__getitem__(key)
+
+    def __contains__(self, key: object) -> bool:
+        with self._state_lock:
+            return super().__contains__(key)
+
+    def items(self):
+        with self._state_lock:
+            return list(super().items())
+
+    def update(self, *args, **kwargs) -> None:
+        for mapping in args:
+            if hasattr(mapping, "items"):
+                for key, value in mapping.items():
+                    self[key] = value
+            else:
+                raise TypeError("update expected a mapping")
+        for key, value in kwargs.items():
+            self[key] = value
+
+    def setdefault(self, key: str, default: Any = None) -> Any:
+        with self._state_lock:
+            if key in self:
+                return self[key]
+        self[key] = default
+        with self._state_lock:
+            return self[key]
+
+    def pop(self, key: str, default: Any = None) -> Any:
+        with self._state_lock:
+            value = super().pop(key, default)
+        self._flush()   # baja frecuencia → flush inmediato
+        return value
+
+    def popitem(self):
+        with self._state_lock:
+            value = super().popitem()
+        self._flush()
+        return value
+
+    def clear(self) -> None:
+        with self._state_lock:
+            super().clear()
+        self._flush()
 
 def _try_strip(value: Any, path: str, stats: list, _seen: Optional[set] = None):
     """Igual que _strip_non_serializable pero registra sustituciones en stats.
@@ -247,67 +310,3 @@ def _try_strip(value: Any, path: str, stats: list, _seen: Optional[set] = None):
     stats[0] += 1
     text = f"<non-serializable type={type(value).__module__}.{type(value).__name__} at {path} repr={short}>"
     return text, False
-
-    def __del__(self) -> None:
-        try:
-            self._flush()
-        except Exception:
-            pass
-
-    # ── Overrides del dict ────────────────────────────────────────────────────
-
-    def __setitem__(self, key: str, value: Any) -> None:
-        with self._state_lock:
-            if isinstance(value, dict) and not isinstance(value, PersistableJobState):
-                value = PersistableJobState(value, self._persist)
-            super().__setitem__(key, value)
-        # Creación de job nuevo → flush inmediato para no perder si cae el proceso
-        self._flush()
-
-
-    def __getitem__(self, key: str) -> Any:
-        with self._state_lock:
-            return super().__getitem__(key)
-
-    def __contains__(self, key: object) -> bool:
-        with self._state_lock:
-            return super().__contains__(key)
-
-    def items(self):
-        with self._state_lock:
-            return list(super().items())
-
-    def update(self, *args, **kwargs) -> None:
-        for mapping in args:
-            if hasattr(mapping, "items"):
-                for key, value in mapping.items():
-                    self[key] = value
-            else:
-                raise TypeError("update expected a mapping")
-        for key, value in kwargs.items():
-            self[key] = value
-
-    def setdefault(self, key: str, default: Any = None) -> Any:
-        with self._state_lock:
-            if key in self:
-                return self[key]
-        self[key] = default
-        with self._state_lock:
-            return self[key]
-
-    def pop(self, key: str, default: Any = None) -> Any:
-        with self._state_lock:
-            value = super().pop(key, default)
-        self._flush()   # baja frecuencia → flush inmediato
-        return value
-
-    def popitem(self):
-        with self._state_lock:
-            value = super().popitem()
-        self._flush()
-        return value
-
-    def clear(self) -> None:
-        with self._state_lock:
-            super().clear()
-        self._flush()

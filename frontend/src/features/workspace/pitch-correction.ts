@@ -1,40 +1,36 @@
+import { lg } from '../../core/lgmdm';
 // features/workspace/pitch-correction.ts — Pitch Correction UI modal.
 //
-interface StateShape {
-  selectedFile?: File | null;
-  _previewLibraryId?: string | null;
-}
 
-interface ApiShape {
-  apiBase: () => string;
-  apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-  client: {
-    get: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    post: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    put: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    patch: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    delete: (endpoint: string, options?: RequestInit) => Promise<Response>;
-  };
-  authToken?: () => string;
-}
+import { escapeHtml as escapeHtmlCore } from '../../core/ui';
 
-interface UiShape {
-  openModal?: (opts: Record<string, unknown>) => void;
-  closeModal?: (el: HTMLElement) => void;
-  escapeHtml?: (s: unknown) => string;
-  showToast?: (msg: string, kind: string, ms?: number) => void;
-}
+
 
 const OVERLAY_ID = 'pitchCorrectionOverlay';
 const PC_PANEL_ID = 'pitchCorrectionPanel';
 const PC_MODES = ['OFF', 'LIGHT', 'MEDIUM', 'STRONG'] as const;
 type PcMode = typeof PC_MODES[number];
-
-const lg = () => (window.LGMDM = window.LGMDM || {}) as Record<string, unknown> & {
-  state?: StateShape;
-  api?: ApiShape;
-  ui?: UiShape;
+// FIX 6: el backend aplica `cents = corrections * 100` (corrections en
+// semitonos). Mapeo modo UI → corrections según las etiquetas del modal
+// (LIGHT=±20¢ · MEDIUM=±50¢ · STRONG=±100¢). Antes nunca se mandaba
+// `corrections` → cents=0 → corrección siempre no-op.
+const PC_MODE_CORRECTIONS: Record<PcMode, number | null> = {
+  OFF: null,
+  LIGHT: 0.2,
+  MEDIUM: 0.5,
+  STRONG: 1.0,
 };
+
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
+type LgApiRequired = NonNullable<ReturnType<typeof lg>['api']> & {
+  client: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['client']>;
+  apiBase: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['apiBase']>;
+};
+function lgApi(): LgApiRequired {
+  const a = lg().api;
+  if (!a?.client || !a.apiBase) throw new Error('[pitch-correction] api bridge no disponible');
+  return a as LgApiRequired;
+}
 
 function createOverlayHtml(): string {
   return `
@@ -50,8 +46,8 @@ function createOverlayHtml(): string {
 
         <div style="margin-bottom:1rem;">
           <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Audio Input</label>
-          <div id="pitchCorrectionCurrentFileNotice" style="font-size:0.8rem; color:var(--ui-accent, #52f2bd); margin-bottom:0.4rem;">Pista actual en consola</div>
-          <input type="file" id="pitchCorrectionFile" accept="audio/*" style="display:block; width:100%; box-sizing:border-box; font-size:0.8rem; padding:0.4rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9);">
+          <div id="pitchCorrectionCurrentFileNotice" style="font-size:var(--text-base); color:var(--ui-accent, #52f2bd); margin-bottom:0.4rem;">Pista actual en consola</div>
+          <input type="file" id="pitchCorrectionFile" accept="audio/*" style="display:block; width:100%; box-sizing:border-box; font-size:var(--text-base); padding:0.4rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9);">
           <div style="font-size:0.72rem; color:var(--ui-muted, #94a3b8); margin:0.4rem 0 0.25rem;">O seleccionar de biblioteca de stems:</div>
           <select id="pitchCorrectionLibrary" style="width:100%; box-sizing:border-box; padding:0.5rem; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9); font-size:0.82rem;">
             <option value="">— No seleccionada —</option>
@@ -91,7 +87,7 @@ function createOverlayHtml(): string {
         <div style="margin-bottom:1rem;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
             <label style="font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em;">Glide Time</label>
-            <span id="pitchCorrectionGlideVal" style="font-size:0.8rem; font-weight:700; color:var(--ui-accent, #42e8ff);">50ms</span>
+            <span id="pitchCorrectionGlideVal" style="font-size:var(--text-base); font-weight:700; color:var(--ui-accent, #42e8ff);">50ms</span>
           </div>
           <input type="range" id="pitchCorrectionGlide" min="0" max="200" value="50" style="width:100%;">
           <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:var(--ui-muted, #94a3b8); margin-top:0.2rem;">
@@ -187,7 +183,7 @@ function showPitchCorrectionPanel(): void {
 
   lg().ui?.openModal?.({
     modalEl: overlay,
-    openerEl: document.getElementById('btnPitchCorrection') || document.activeElement,
+    openerEl: (document.getElementById('btnPitchCorrection') || document.activeElement) as HTMLElement | null,
     closeOnBackdrop: true,
     trapFocus: true,
     closeOnEscape: true,
@@ -219,14 +215,14 @@ function hidePitchCorrectionPanel(): void {
 async function loadPitchCorrectionLibrary(): Promise<void> {
   const select = document.getElementById('pitchCorrectionLibrary') as HTMLSelectElement | null;
   if (!select) return;
-  const api = lg().api;
+  const api = lgApi();
   if (!api) return;
   try {
     const r = await api.client.get(`${api.apiBase()}/library`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json() as { files?: Array<{ id: string; original_filename?: string; filename?: string }> };
     if (Array.isArray(data.files)) {
-      const esc = lg().ui?.escapeHtml || ((s: unknown) => String(s));
+      const esc = lg().ui?.escapeHtml || escapeHtmlCore;
       select.innerHTML = '<option value="">— No seleccionada —</option>' +
         data.files.slice(0, 30).map((item) => {
           const id = esc(item.id);
@@ -266,14 +262,24 @@ async function applyPitchCorrection(): Promise<void> {
     return;
   }
 
+  // FIX 6: modo OFF = sin corrección (no se encola un job vacío de 0¢).
+  const corrections = PC_MODE_CORRECTIONS[mode];
+  if (corrections === null) {
+    if (statusEl) {
+      statusEl.textContent = 'ℹ️ Modo OFF: sin corrección de pitch. Elegí LIGHT, MEDIUM o STRONG.';
+      statusEl.style.color = 'var(--ui-accent, #42e8ff)';
+    }
+    return;
+  }
+
   // FIX K10: el backend declara `mode` y `scale` como Query (mastering.py:386-387),
   // no Form. Antes se mandaban como FormData → descartados (siempre mode="auto").
   // Además `glide_time_ms` y `output_format` no están declarados → también
   // descartados. Los movemos a query / los sacamos.
-  const token = lg().api?.authToken?.() || '';
-  const apiBase = lg().api?.apiBase() || (window.safeApiBase?.() ?? '');
+  const apiBase = lg().api?.apiBase?.() || (window.safeApiBase?.() ?? '');
   const qp = new URLSearchParams();
   if (mode) qp.set('mode', mode);
+  qp.set('corrections', String(corrections)); // FIX 6: sin esto el backend usaba 0¢
   if (scale) qp.set('scale', scale);
   const query = qp.toString();
   const pitchUrl = `${apiBase}/pitch-correct${query ? '?' + query : ''}`;
@@ -291,7 +297,7 @@ async function applyPitchCorrection(): Promise<void> {
     // the previous raw `fetch()` that bypassed the bridge AND read a
     // never-initialized `_csrfToken` global. Same pattern as
     // `submitMasterSync` in mastering-actions.ts:200.
-    const api = lg().api;
+    const api = lgApi();
     if (!api) throw new Error('API bridge no inicializada (window.LGMDM.api)');
     const response = await api.client.post(pitchUrl, { body: formData });
 
@@ -333,7 +339,7 @@ async function applyPitchCorrection(): Promise<void> {
           await new Promise<void>((r) => setTimeout(r, pollIntervalMs));
           const pollRes = await fetch(downloadUrl, {
             method: 'GET',
-            headers: { 'Authorization': `Bearer ${token}` },
+            credentials: 'include',
           });
           if (pollRes.status === 200) {
             // Listo: descargar el .wav

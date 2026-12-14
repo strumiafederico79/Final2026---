@@ -1,6 +1,6 @@
 // insert-base.ts — ProInsertBase class + CATALOG
 
-import { apiUrl } from '../../core/api';
+import { apiUrl, buildFormAuthHeaders } from '../../core/api';
 import { getPrefersReducedMotion } from '../../core/utils';
 
 // ── Types ─────────────────────────────────────────────────────
@@ -53,19 +53,6 @@ export interface CatalogEntry {
 /** The insert catalog keyed by insert id. */
 export type Catalog = Readonly<Record<string, CatalogEntry>>;
 
-/** Slice of `window.LGMDM.api` consumed for auth headers. */
-interface LgmdmApiSlice {
-  authHeaders?: (extra?: HeadersInit, method?: string) => Record<string, string>;
-}
-
-interface LgmdmGlobal {
-  api?: LgmdmApiSlice;
-}
-
-function lgmdm(): LgmdmGlobal {
-  return (window as Window & { LGMDM?: LgmdmGlobal }).LGMDM || {};
-}
-
 /** Type guard that narrows to `unknown[]` without leaking `any`. */
 function isUnknownArray(v: unknown): v is unknown[] {
   return Array.isArray(v);
@@ -74,16 +61,10 @@ function isUnknownArray(v: unknown): v is unknown[] {
 /**
  * Auth headers (token + CSRF) with the JSON `Content-Type` stripped so
  * the browser can set the multipart boundary for `FormData` bodies.
- * Mirrors the pattern in `features/analysis/view.ts`.
+ * Delegates to the single implementation in `core/api`.
  */
 export function buildAuthHeaders(method: 'POST'): Record<string, string> {
-  const api = lgmdm().api;
-  const headers: Record<string, string> = api?.authHeaders
-    ? api.authHeaders({}, method)
-    : {};
-  delete headers['Content-Type'];
-  delete headers['content-type'];
-  return headers;
+  return buildFormAuthHeaders(method);
 }
 
 // ── ProInsertBase ─────────────────────────────────────────────
@@ -120,7 +101,7 @@ export class ProInsertBase {
     this.id = spec.id;
     this.title = spec.title || spec.id;
     this.type = spec.type || spec.id;
-    this.endpoint = spec.endpoint || `/${spec.id}`;
+    this.endpoint = spec.endpoint || `/dsp/${spec.id}`;
     this.widget = spec.widget ?? null;
     this.params = { ...(spec.defaults || {}) };
   }

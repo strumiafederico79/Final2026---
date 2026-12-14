@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // Theme switcher — toggles between light/dark and persists the choice.
 // Exposes `window.toggleTheme()` so the keyboard-shortcuts module can bind
 // `Ctrl+T` (and `Ctrl+Shift+D` for dark) to the same controller.
@@ -14,7 +15,9 @@ function readTheme(): Theme {
   try {
     const stored = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (stored === 'light' || stored === 'dark') return stored;
-  } catch { /* ignore */ }
+  } catch (e) {
+    console.warn('[theme] No se pudo leer el tema guardado:', e);
+  }
   // Default to dark for a mastering console UI.
   return 'dark';
 }
@@ -24,7 +27,9 @@ function writeTheme(theme: Theme): void {
     localStorage.setItem(STORAGE_KEY, theme);
     // Drop the legacy key so there is a single source of truth.
     localStorage.removeItem(LEGACY_STORAGE_KEY);
-  } catch { /* ignore */ }
+  } catch (e) {
+    console.warn('[theme] No se pudo persistir el tema:', e);
+  }
 }
 
 function applyTheme(theme: Theme): void {
@@ -35,10 +40,6 @@ function applyTheme(theme: Theme): void {
 }
 
 let currentTheme: Theme = readTheme();
-
-export function getCurrentTheme(): Theme {
-  return currentTheme;
-}
 
 export function setTheme(theme: Theme): void {
   if (theme === currentTheme) return;
@@ -78,12 +79,7 @@ export function initThemeSwitcher(): void {
 
 // FIX C4: auto-boot so the persisted theme is restored and the 🎨 button works.
 // Idempotent via a global flag on window.LGMDM (survives HMR).
-interface LgmdmTheme { themeSwitcherBound?: boolean }
-function lgmdm(): LgmdmTheme {
-  const w = window as Window & { LGMDM?: LgmdmTheme };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 const _g = lgmdm();
 if (!_g.themeSwitcherBound) {
   _g.themeSwitcherBound = true;

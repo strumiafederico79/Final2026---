@@ -33,7 +33,7 @@
 .brand-lockup {
   display: flex !important;
   align-items: center !important;
-  gap: 10px !important;
+  gap: var(--space-2) !important;
   user-select: none;
 }
 
@@ -46,7 +46,7 @@
   justify-content: center !important;
   border-radius: var(--radius-md, 8px) !important;
   font-weight: 900 !important;
-  font-size: 13px !important;
+  font-size: var(--text-base) !important;
   letter-spacing: -0.02em !important;
   line-height: 1 !important;
 }
@@ -60,8 +60,8 @@
 }
 
 .brand-copy .logo {
-  font-family: var(--ui-font-mono, monospace) !important;
-  font-size: 1.15rem !important;
+  font-family: var(--mono) !important;
+  font-size: var(--text-xl) !important;
   font-weight: 900 !important;
   letter-spacing: 0.08em !important;
   margin: 0 !important;
@@ -70,8 +70,8 @@
 }
 
 .brand-subtitle {
-  font-family: var(--ui-font-mono, monospace) !important;
-  font-size: 0.62rem !important;
+  font-family: var(--mono) !important;
+  font-size: var(--text-2xs) !important;
   letter-spacing: 0.16em !important;
   font-weight: 700 !important;
   text-transform: uppercase !important;
@@ -96,7 +96,7 @@
   justify-content: center !important;
   gap: 8px !important;
   height: 28px !important;
-  padding: 0 14px !important;
+  padding: 0 var(--space-3) !important;
   border-radius: 20px !important;
   box-sizing: border-box !important;
   white-space: nowrap !important;
@@ -128,11 +128,11 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  padding: 0 10px !important;
-  font-size: 0.78rem !important;
+  padding: 0 var(--space-2) !important;
+  font-size: var(--text-sm) !important;
   font-weight: 700 !important;
   border-radius: var(--radius-md, 8px) !important;
-  gap: 6px !important;
+  gap: var(--space-1) !important;
   box-sizing: border-box !important;
   white-space: nowrap !important;
   cursor: pointer !important;
@@ -152,14 +152,7 @@
   min-width: 34px !important;
   max-width: 34px !important;
   padding: 0 !important;
-  font-size: 15px !important;
-}
-
-.theme-switcher-wrap {
-  position: relative !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  height: 34px !important;
+  font-size: var(--text-md) !important;
 }
 
 /* User & Session Bar */
@@ -170,7 +163,7 @@
   height: 34px !important;
   min-height: 34px !important;
   max-height: 34px !important;
-  padding: 0 4px 0 10px !important;
+  padding: 0 4px 0 var(--space-2) !important;
   background: rgba(255, 255, 255, 0.03) !important;
   border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-md, 8px) !important;
@@ -183,7 +176,7 @@
 }
 
 .auth-user-name {
-  font-size: 0.76rem !important;
+  font-size: var(--text-sm) !important;
   font-weight: 700 !important;
   color: var(--ui-accent) !important;
   max-width: 130px !important;
@@ -199,7 +192,7 @@
   min-height: 26px !important;
   max-height: 26px !important;
   padding: 0 8px !important;
-  font-size: 0.75rem !important;
+  font-size: var(--text-sm) !important;
   font-weight: 700 !important;
   border-radius: var(--radius-sm, 4px) !important;
   display: inline-flex !important;

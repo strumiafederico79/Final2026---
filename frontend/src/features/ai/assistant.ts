@@ -1,38 +1,10 @@
+import { lg } from '../../core/lgmdm';
 // features/ai/assistant.ts — Asistente de IA (estilo LANDR AI).
 //
 // FIX vs aporte: `/analysis/analyze` corregido a `/analysis` (matchea backend).
 
-interface StateShape {
-  selectedFile?: File | null;
-  lastAnalysisData?: Record<string, unknown> | null;
-  _previewLibraryId?: string | null;
-}
 
-interface ApiShape {
-  apiBase: () => string;
-  apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-  client: {
-    get: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    post: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    put: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    patch: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    delete: (endpoint: string, options?: RequestInit) => Promise<Response>;
-  };
-}
 
-interface UiShape {
-  openModal?: (opts: Record<string, unknown>) => void;
-  closeModal?: (el: HTMLElement) => void;
-  showStatus?: (container: unknown, msg: string, kind: string) => void;
-  showToast?: (msg: string, kind: string, ms?: number) => void;
-}
-
-// FIX A2: requireById vive en lg().dom (core/dom.ts:118), NO en lg().ui.
-interface DomShape {
-  requireById: <T extends HTMLElement = HTMLElement>(id: string, owner?: string) => T;
-  byId?: <T extends HTMLElement = HTMLElement>(id: string) => T | null;
-  cachedEl?: <T extends HTMLElement = HTMLElement>(id: string) => T | null;
-}
 
 interface AiShape {
   setContext: (data: Record<string, unknown> | null) => void;
@@ -49,14 +21,16 @@ const AI_SUGGESTIONS = [
   '¿Tengo problemas de clipping?',
 ];
 
-const lg = () => (window.LGMDM = window.LGMDM || {}) as unknown as Record<string, unknown> & {
-  state?: StateShape;
-  api?: ApiShape;
-  ui?: UiShape;
-  dom?: DomShape;
-  ai?: AiShape;
-  analysis?: AnalysisShape;
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
+type LgApiRequired = NonNullable<ReturnType<typeof lg>['api']> & {
+  client: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['client']>;
+  apiBase: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['apiBase']>;
 };
+function lgApi(): LgApiRequired {
+  const a = lg().api;
+  if (!a?.client || !a.apiBase) throw new Error('[assistant] api bridge no disponible');
+  return a as LgApiRequired;
+}
 
 const PARAM_LABELS: Record<string, string> = {
   ingain: 'Input gain',
@@ -95,7 +69,7 @@ function aiRequired(id: string, owner = '11-ai-assistant-ux'): HTMLElement {
 }
 
 function setContext(analysisData: Record<string, unknown> | null): void {
-  const state = lg().state || (lg().state = {} as StateShape);
+  const state = lg().state ?? (lg().state = {} as NonNullable<ReturnType<typeof lg>['state']>);
   state.lastAnalysisData = analysisData || null;
   window.dispatchEvent(new CustomEvent('analysis-updated', { detail: state.lastAnalysisData }));
 
@@ -190,7 +164,7 @@ function aiAppendSuggestionCard(suggestedParams: Record<string, unknown>, summar
   applyBtn.type = 'button';
   applyBtn.textContent = 'Confirmar cambios';
   applyBtn.addEventListener('click', () => {
-    const fn = (window as unknown as { applyPresetToUI?: (s: unknown) => void }).applyPresetToUI;
+    const fn = (window as { applyPresetToUI?: (s: unknown) => void }).applyPresetToUI;
     if (typeof fn === 'function') {
       fn(suggestedParams);
     }
@@ -258,7 +232,7 @@ function aiRenderSuggestions(): void {
 }
 
 async function aiCheckStatus(): Promise<void> {
-  const api = lg().api;
+  const api = lgApi();
   if (!api) return;
   try {
     const res = await api.client.get(`${api.apiBase()}/ai/status`);
@@ -281,7 +255,7 @@ async function aiCheckStatus(): Promise<void> {
 }
 
 async function aiSendMessage(): Promise<void> {
-  const api = lg().api;
+  const api = lgApi();
   if (!api) return;
 
   const input = aiRequired('aiInput', '11-ai-assistant-ux:send') as HTMLTextAreaElement;
@@ -370,7 +344,7 @@ document.getElementById('aiFab')?.addEventListener('click', () => {
     if (!panel.hasAttribute('aria-modal')) panel.setAttribute('aria-modal', 'true');
     lg().ui?.openModal?.({
       modalEl: panel,
-      openerEl: document.getElementById('aiFab') || document.activeElement,
+      openerEl: (document.getElementById('aiFab') || document.activeElement) as HTMLElement | null,
       closeOnBackdrop: false,
       trapFocus: true,
       closeOnEscape: true,
@@ -435,7 +409,9 @@ document.getElementById('aiInput')?.addEventListener('input', function (this: HT
   }
   aside.addEventListener('scroll', updateScrollHint, { passive: true });
   updateScrollHint();
-  new ResizeObserver(updateScrollHint).observe(aside);
+  const scrollObserver = new ResizeObserver(updateScrollHint);
+  scrollObserver.observe(aside);
+  signal.addEventListener('abort', () => scrollObserver.disconnect(), { once: true });
 })();
 
 // Botones secundarios visibles cuando hay archivo
@@ -452,6 +428,7 @@ document.getElementById('aiInput')?.addEventListener('input', function (this: HT
   const masterBtn = document.getElementById('btnMaster');
   if (masterBtn) {
     observer.observe(masterBtn, { attributes: true, attributeFilter: ['disabled'] });
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true });
   }
 })();
 
@@ -468,7 +445,7 @@ existingAnalysis.request = async function request(): Promise<{ analysis?: Record
     lg().ui?.showStatus?.(null, 'Cargá un archivo antes de analizar.', 'error');
     return null;
   }
-  const api = lg().api;
+  const api = lgApi();
   if (!api) throw new Error('API bridge no inicializada');
   const fd = new FormData();
   fd.append('file', file);
@@ -477,9 +454,15 @@ existingAnalysis.request = async function request(): Promise<{ analysis?: Record
   try {
     const res = await api.client.post('/analysis', { body: fd });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json() as { analysis?: Record<string, unknown> };
-    if (data?.analysis) setContext(data.analysis);
-    return data;
+    // FIX 5: POST /analysis devuelve el análisis CRUDO (sin wrapper
+    // `analysis` — así lo consumen analysis/view.ts y premium-suite.ts).
+    // Antes se leía solo `data.analysis` → undefined → setContext nunca
+    // se llamaba y el asistente IA quedaba sin contexto. Se acepta el
+    // wrapper si alguna vez aparece, y si no se usa la respuesta tal cual.
+    const data = await res.json() as { analysis?: Record<string, unknown> } & Record<string, unknown>;
+    const analysis = (data?.analysis ?? data) as Record<string, unknown>;
+    if (analysis && Object.keys(analysis).length > 0) setContext(analysis);
+    return { analysis };
   } catch (e) {
     if ((e as { name?: string })?.name === 'AbortError') {
       console.debug('[analysis] request cancelado por el usuario:', e);
@@ -492,7 +475,7 @@ existingAnalysis.request = async function request(): Promise<{ analysis?: Record
 };
 
 // Funciones globales para 07-mastering-actions.js
-Object.assign(globalThis as unknown as Record<string, unknown>, {
+Object.assign(globalThis, {
   aiEl,
   aiAppendMessage,
   aiAppendNote,

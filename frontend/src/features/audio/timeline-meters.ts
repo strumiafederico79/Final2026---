@@ -1,3 +1,4 @@
+import { lg } from '../../core/lgmdm';
 // features/audio/timeline-meters.ts — Medidores en tiempo real server-side.
 // Port de /root/nuevito/frontend/upstream-frontend/dist/js/44-timeline-meters.js
 // (PRODUCTION reference, no del aporte experimental).
@@ -6,9 +7,6 @@
 // usando audio.currentTime como índice. Sin AnalyserNode, sin biquads,
 // sin getFloatFrequencyData. Los valores son exactos del backend.
 
-interface MetricsShape {
-  publish?: (data: Record<string, unknown>, opts: { source: string }) => void;
-}
 
 interface TimelineBlock {
   peak_db?: number;
@@ -19,6 +17,7 @@ interface TimelineBlock {
 }
 
 interface ChainMetersSnapshot {
+  post_limiter?: PostLimiter;
   comp?: { gr_db?: number; curve?: number[]; curve_hop_ms?: number };
   mb?: {
     low_gr_db?: number; mid_gr_db?: number; high_gr_db?: number;
@@ -65,10 +64,7 @@ interface Curves {
   msSide?: { curve: number[]; hop: number };
 }
 
-const lg = () => (window.LGMDM = window.LGMDM || {}) as Record<string, unknown> & {
-  metrics?: MetricsShape;
-  proFeatures?: { realtimeMeters?: RealtimeMetersApi };
-};
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
 
 interface RealtimeMetersApi {
   start: () => void;
@@ -80,7 +76,7 @@ interface RealtimeMetersApi {
 
 let timeline: TimelineBlock[] | null = null;
 let hopMs = 33;
-let chainSnapshot: Record<string, unknown> | null = null;
+let chainSnapshot: FlatTelemetry | null = null;
 let curves: Curves | null = null;
 let rafId = 0;
 let running = false;
@@ -133,8 +129,7 @@ function flattenTelemetry(telemetry: FlatTelemetry | Record<string, unknown>): F
     flat = Object.assign({}, flat, (telemetry as FlatTelemetry).chain_meters) as FlatTelemetry;
   }
   const post: PostLimiter | undefined =
-    flat.post_limiter ||
-    ((flat.chain_meters as unknown as { post_limiter?: PostLimiter })?.post_limiter);
+    flat.post_limiter || flat.chain_meters?.post_limiter;
   if (post) {
     if (post.peak_db != null && flat.peak_db == null) flat.peak_db = post.peak_db;
     if (post.rms_db != null && flat.rms_db == null) flat.rms_db = post.rms_db;
@@ -160,7 +155,7 @@ function buildMetrics(block: TimelineBlock | null, tSec: number | null): Record<
   }
 
   if (curves && tSec != null) {
-    const srcChain = (chainSnapshot && ((chainSnapshot as FlatTelemetry).chain_meters || (chainSnapshot as FlatTelemetry).meters)) || {};
+    const srcChain = (chainSnapshot && (chainSnapshot.chain_meters || chainSnapshot.meters)) || {};
     const chain: ChainMetersSnapshot = { ...(srcChain as ChainMetersSnapshot) };
     if (curves.comp) {
       const v = sampleCurve(curves.comp, tSec);
@@ -198,7 +193,7 @@ function buildMetrics(block: TimelineBlock | null, tSec: number | null): Record<
         chain.ms_comp.side = { ...(chain.ms_comp.side || {}), gr_db: v };
       }
     }
-    if (chainSnapshot && (chainSnapshot as FlatTelemetry).chain_meters) {
+    if (chainSnapshot && chainSnapshot.chain_meters) {
       base.chain_meters = chain;
     } else {
       base.meters = chain;
@@ -207,12 +202,19 @@ function buildMetrics(block: TimelineBlock | null, tSec: number | null): Record<
   return base;
 }
 
+let cachedAudio: HTMLAudioElement | null = null;
+
 function tick(): void {
   rafId = requestAnimationFrame(tick);
-  if (!running) return;
+  if (!running || document.hidden) return;
 
-  const audio = document.querySelector<HTMLAudioElement>('#previewAudioWrap audio[data-preview-ready="true"]')
-    || document.querySelector<HTMLAudioElement>('#previewAudioWrap audio');
+  // Cachear el <audio>: antes eran 2 querySelector por frame (120/s) incluso
+  // en idle. Se invalida solo si el nodo salió del DOM (preview nuevo).
+  if (!cachedAudio || !cachedAudio.isConnected) {
+    cachedAudio = document.querySelector<HTMLAudioElement>('#previewAudioWrap audio[data-preview-ready="true"]')
+      || document.querySelector<HTMLAudioElement>('#previewAudioWrap audio');
+  }
+  const audio = cachedAudio;
   const playing = audio && !audio.paused && !audio.ended;
 
   if (!playing) {
@@ -271,15 +273,15 @@ const realtimeMetersApi: RealtimeMetersApi = {
 };
 
 const wLGMDM = lg();
-const proFeatures = (wLGMDM.proFeatures = wLGMDM.proFeatures || {}) as Record<string, unknown>;
-(proFeatures as { realtimeMeters: RealtimeMetersApi }).realtimeMeters = realtimeMetersApi;
+const proFeatures = (wLGMDM.proFeatures = wLGMDM.proFeatures || {});
+proFeatures.realtimeMeters = realtimeMetersApi;
 
 // Event listeners (sin AbortController porque este módulo debe persistir)
 window.addEventListener('lgmdm:preview-telemetry', ((e: Event) => {
   const d = (e as CustomEvent).detail as { telemetry?: FlatTelemetry };
   if (!d || !d.telemetry) return;
   const flat = flattenTelemetry(d.telemetry);
-  chainSnapshot = flat as unknown as Record<string, unknown>;
+  chainSnapshot = flat;
   const chain = ((flat as FlatTelemetry).chain_meters || (flat as FlatTelemetry).meters || flat) as ChainMetersSnapshot;
   curves = extractCurves(chain);
 
@@ -289,12 +291,17 @@ window.addEventListener('lgmdm:preview-telemetry', ((e: Event) => {
   if (tl && tl.timeline && tl.timeline.length) {
     timeline = tl.timeline;
     hopMs = tl.hop_ms || 33;
-    console.log('[44-timeline] meters_timeline cargada:', tl.n_blocks, 'bloques, hop=', hopMs, 'ms');
   } else {
-    console.warn('[44-timeline] meters_timeline no encontrada en telemetry');
+    // El backend no emite meters_timeline (compute_meters_timeline nunca se
+    // implementó): los medidores siguen funcionando con las curvas GR del
+    // snapshot (extractCurves). Es un fallback normal, no un error — no
+    // spamear la consola en cada evento de telemetría.
+    console.debug('[44-timeline] sin meters_timeline; usando curvas GR del snapshot');
   }
   start();
 }) as EventListener);
+
+window.addEventListener('lgmdm:logged-out', () => { reset(); });
 
 window.addEventListener('lgmdm:preview-ready', ((e: Event) => {
   const detail = (e as CustomEvent).detail as { ready?: boolean };
@@ -308,11 +315,8 @@ window.addEventListener('lgmdm:preview-ready', ((e: Event) => {
   }
 }) as EventListener);
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => { start(); }, { once: true });
-} else {
-  start();
-}
+// Sin start() al boot: el loop arranca con el primer telemetry
+// (lgmdm:preview-telemetry) o preview-ready, no a los 60fps en idle.
 
 // HMR idempotency
 (wLGMDM as Record<string, unknown>).timelineMetersBound = true;

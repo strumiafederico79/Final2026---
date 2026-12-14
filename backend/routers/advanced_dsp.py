@@ -48,7 +48,9 @@ try:
         process_audio_with_reference,
         short_term_loudness_and_lra,
     )
-    from ..validation_utils import validate_audio_file
+    # FIX A2: la rama paquete también debe importar _validate_audio_magic_bytes
+    # (la usan los 10 endpoints /dsp/*; sin esto, NameError en todo /dsp/*).
+    from ..validation_utils import _validate_audio_magic_bytes, validate_audio_file
 except ImportError:
     from advanced_dsp import (
         cross_spectral_unmasking,
@@ -398,7 +400,10 @@ def create_advanced_dsp_router(*, upload_dir: str = None, processed_dir: str = N
         target_file: UploadFile = File(...),
         reference_file: UploadFile = File(...),
         match_amount: float = Form(0.7),
-        smoothing: float = Form(0.3),
+        # FIX B1: smoothing (0..1) ahora SÍ tiene efecto: se mapea a la
+        # ventana de suavizado gaussiano de la curva EQ de matching
+        # (0 -> 1 sin suavizar, 0.3 -> 3 default histórico, 1 -> 9).
+        smoothing: float = Form(0.3, ge=0.0, le=1.0),
     ):
         validate_audio_file(target_file.filename)
         validate_audio_file(reference_file.filename)
@@ -420,6 +425,7 @@ def create_advanced_dsp_router(*, upload_dir: str = None, processed_dir: str = N
                     input_path=tmp_target,
                     reference_path=tmp_ref,
                     eq_match_blend=match_amount,
+                    eq_smooth_window=1 + int(round(max(0.0, min(1.0, smoothing)) * 8)),
                     output_format="wav",
                 )
                 return res  # dict con output_path + reference_match + analysis_after

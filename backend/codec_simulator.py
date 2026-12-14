@@ -3,8 +3,7 @@ codec_simulator.py — Lossy-codec simulator (B1.1 / Sprint 4).
 
 B1.1 reemplaza el cuerpo del ``simulate_codec`` con el modelo ffmpeg-based de
 alta fidelidad (pipe numpy → s16le → ffmpeg con el códec pedido → WAV → pipe →
-soundfile.read). El wrapper de cache (``simulate_codec_cached``) sigue intacto:
-los llamadores existentes no cambian.
+soundfile.read). (§8: se eliminó el wrapper de caché ``simulate_codec_cached`` y sus helpers, sin consumidores.)
 
 Responsabilidades:
 1. ``simulate_codec(audio, sr, codec, bitrate)`` — codifica el audio con ffmpeg
@@ -12,8 +11,6 @@ Responsabilidades:
 2. ``loudness_penalty(audio_orig, audio_post, sr)`` — mide la pérdida de loudness
    integrado entre el audio original y el post-codec usando el motor LUFS del
    backend (``mastering.measure_lufs_integrated``).
-3. ``simulate_codec_cached(...)`` + helpers — memoización por contenido; se
-   mantiene tal cual para no romper consumidores existentes.
 
 Notas:
 - Solo se soporta un conjunto acotado de códecs (opus / aac / mp3) y rangos
@@ -47,38 +44,6 @@ logger = logging.getLogger("codec_simulator")
 
 
 # ── Cache de resultados por contenido (helpers existentes, no modificados) ──
-_CODEC_CACHE: Dict[str, np.ndarray] = {}
-
-
-def _cache_key(audio: np.ndarray, sr: int, codec: str, bitrate: int) -> str:
-    """sha256 truncado del buffer + (sr, codec, bitrate). Idéntico contenido
-    reusa el resultado cacheado."""
-    arr_bytes = np.ascontiguousarray(audio).tobytes()
-    h = hashlib.sha256(arr_bytes).hexdigest()[:16]
-    return f"{h}_{int(sr)}_{(codec or '').lower()}_{int(bitrate)}"
-
-
-def simulate_codec_cached(audio: np.ndarray, sr: int,
-                          codec: str = "opus", bitrate: int = 96) -> np.ndarray:
-    """Memoised wrapper sobre :func:`simulate_codec`. Inputs idénticos
-    (contenido + sr + codec + bitrate) hacen short-circuit a una copia del
-    cache. El caller nunca puede mutar la entrada cacheada por accidente."""
-    key = _cache_key(audio, sr, codec, bitrate)
-    cached = _CODEC_CACHE.get(key)
-    if cached is None:
-        cached = simulate_codec(audio, sr, codec, bitrate)
-        _CODEC_CACHE[key] = cached
-    return cached.copy()
-
-
-def clear_codec_cache() -> None:
-    """Borra todos los resultados cacheados."""
-    _CODEC_CACHE.clear()
-
-
-def codec_cache_size() -> int:
-    """Cantidad de entradas cacheadas (tests / métricas)."""
-    return len(_CODEC_CACHE)
 
 
 # ── B1.1: simulate_codec con ffmpeg real ───────────────────────────────────
@@ -137,10 +102,15 @@ def _resolve_bitrate(codec_encoder: str, bitrate: int) -> int:
 def _to_pcm16_bytes(audio: np.ndarray) -> bytes:
     """Float [-1, 1] → bytes PCM16 little-endian para stdin de ffmpeg.
     Acepta [channels, samples] (estéreo) o [samples] (mono). Para estéreo
-    hay que interleavar L/R; ``np.ascontiguousarray`` lo hace."""
+    hay que INTERLEAVAR L/R (L1 R1 L2 R2…): ffmpeg lee s16le interleaved,
+    así que se transpone a [samples, channels] antes de serializar. Sin
+    esto, ``tobytes()`` en orden C tira todos los samples de L seguidos de
+    todos los de R y el resultado suena garbado (bug A4)."""
     pcm = np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0)
     pcm = (pcm * 32767.0).astype(np.int16)
-    if pcm.ndim not in (1, 2):
+    if pcm.ndim == 2:
+        pcm = pcm.T
+    elif pcm.ndim != 1:
         pcm = pcm.reshape(-1)
     return np.ascontiguousarray(pcm).tobytes()
 
@@ -376,9 +346,6 @@ def loudness_penalty(
 
 __all__ = [
     "simulate_codec",
-    "simulate_codec_cached",
-    "clear_codec_cache",
-    "codec_cache_size",
     "loudness_penalty",
     "is_ffmpeg_available",
 ]

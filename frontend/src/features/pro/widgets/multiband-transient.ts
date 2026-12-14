@@ -1,3 +1,5 @@
+import { lg, lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // multiband-transient.ts — pro widget
 
 import { clamp01, getPrefersReducedMotion } from '../../../core/utils';
@@ -56,35 +58,8 @@ export interface MultibandTransientInitOptions {
 }
 
 // ── Rack + LGMDM typing (minimal slice) ───────────────────────
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface LgmdmUi {
-  showToast?: (msg: string, kind: string, ms?: number) => void;
-}
-interface ProFeaturesNS {
-  multibandTransientWidget?: unknown;
-  widgets?: Record<string, unknown>;
-}
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNS;
-  proInsertRack?: ProInsertRack;
-  ui?: LgmdmUi;
-}
 
-function lg(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
 
 // ── Widget ────────────────────────────────────────────────────
 export class MultibandTransientWidget {
@@ -106,6 +81,10 @@ export class MultibandTransientWidget {
   private controlsEl: HTMLElement | null = null;
   private rafId: number | null = null;
   private levels: [number, number, number] = [0, 0, 0];
+  // FIX P5 (C4.4): peak-hold 1.5 s + caída gradual, clip latch ≥2 s.
+  private _peakHold: [number, number, number] = [0, 0, 0];
+  private _peakHoldTs: [number, number, number] = [0, 0, 0];
+  private _clipUntil = 0;
   /** Internal user-set values for faders; scaled by Amount on output. */
   private _user: { attack: number[]; release: number[] } = {
     attack: [0, 0, 0],
@@ -186,6 +165,13 @@ export class MultibandTransientWidget {
       for (let i = 0; i < 3 && i < data.levels.length; i++) {
         const v = clamp01(data.levels[i]);
         if (v > this.levels[i]) this.levels[i] = v;
+        // FIX P5 (C4.4): peak-hold + clip latch (solo desde niveles reales,
+        // no desde el pulso de ack de _emitApply).
+        if (v >= this._peakHold[i]) {
+          this._peakHold[i] = v;
+          this._peakHoldTs[i] = performance.now();
+        }
+        if (v >= 0.999) this._clipUntil = performance.now() + 2000;
       }
       if (this.rafId === null && this.levels.some((v) => v >= 0.01)) {
         this._startRaf();
@@ -237,7 +223,12 @@ export class MultibandTransientWidget {
                 <span class="mtw-led-fill" data-idx="${i}"
                       style="display:block;height:100%;width:0%;background:#52f2bd;
                              transition:width .12s, background-color .12s;"></span>
+                <span class="mtw-led-peak" data-idx="${i}"
+                      style="position:absolute;top:-1px;bottom:-1px;width:2px;left:0%;
+                             background:#f4f1ea;opacity:0;pointer-events:none;"></span>
               </span>
+              <span class="mtw-clip" data-idx="${i}" hidden
+                    style="font-size:.55rem;font-weight:700;color:#ff5f72;letter-spacing:.04em;">CLIP</span>
             </div>
           </div>
         `;
@@ -479,6 +470,15 @@ export class MultibandTransientWidget {
         fill.style.width = `${Math.round(level * 100)}%`;
         fill.style.backgroundColor = color;
       }
+      // FIX P5 (C4.4): marcador peak-hold + badge CLIP con latch.
+      const peak = this.controlsEl.querySelector(`.mtw-led-peak[data-idx="${i}"]`) as HTMLElement | null;
+      if (peak) {
+        const p = this._peakHold[i] || 0;
+        peak.style.left = `${Math.round(p * 100)}%`;
+        peak.style.opacity = p > 0.01 ? '0.9' : '0';
+      }
+      const clip = this.controlsEl.querySelector(`.mtw-clip[data-idx="${i}"]`) as HTMLElement | null;
+      if (clip) clip.hidden = !(performance.now() < this._clipUntil);
     }
   }
 
@@ -502,10 +502,18 @@ export class MultibandTransientWidget {
       // Decay meters (peak-hold style)
       for (let i = 0; i < 3; i++) {
         this.levels[i] = Math.max(0, this.levels[i] * 0.93 - 0.005);
+        // FIX P5 (C4.4): hold 1.5 s y luego caída gradual hacia el nivel actual.
+        if (now - this._peakHoldTs[i] > 1500) {
+          this._peakHold[i] = Math.max(this.levels[i], this._peakHold[i] - 0.004);
+        }
       }
-      // Detener RAF cuando todos los levels cayeron a ~0 (evita idle 60fps).
+      // Detener RAF cuando levels, peaks y clip expiraron (evita idle 60fps).
       // update() lo reactiva automáticamente seteando levels[i] > 0.
-      if (this.levels.every((v) => v < 0.01)) {
+      if (
+        this.levels.every((v) => v < 0.01) &&
+        this._peakHold.every((v) => v < 0.01) &&
+        now >= this._clipUntil
+      ) {
         this._renderLedSnapshot();
         return;
       }
@@ -517,8 +525,7 @@ export class MultibandTransientWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.multibandTransientWidget = MultibandTransientWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

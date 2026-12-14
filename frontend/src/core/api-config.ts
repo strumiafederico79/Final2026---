@@ -52,16 +52,7 @@ export function buildUrl(endpoint: string): string {
   return `${API_BASE}${path}`;
 }
 
-export function setApiOrigin(origin: string): boolean {
-  if (!URL_REGEX.test(origin) || !ALLOWED_REMOTE_ORIGINS.has(origin)) return false;
-  try {
-    localStorage.setItem(API_ORIGIN_KEY, origin);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function clearApiOrigin(): void {
-  try { localStorage.removeItem(API_ORIGIN_KEY); } catch { /* ignore */ }
-}
+// setApiOrigin/clearApiOrigin eliminados: cero consumidores en el repo
+// (limpieza §15 auditoría 2026-12-11). La lectura del origen guardado de
+// arriba sigue siendo la única vía; si vuelve la UI para cambiar origen,
+// se repone el setter con su validación de allowlist.

@@ -97,7 +97,7 @@ body {
   position: absolute;
   top: 8%;
   bottom: 8%;
-  left: 3px;
+  left: 5px; /* centro del handle de 12px (--lg-handle-w) */
   width: 2px;
   border-radius: 2px;
   background: rgba(96, 165, 250, .25);
@@ -170,7 +170,7 @@ body {
   border-radius: var(--radius-md);
   color: var(--ui-muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--text-xs);
   transition: color .15s ease, background .15s ease;
 }
 
@@ -298,13 +298,13 @@ body.lgmdm-layout-dragging * {
 
 @media (max-width: 480px) {
   .main-container > .content-area {
-    padding: 6px;
+    padding: var(--space-1);
   }
 }
 
 @media (max-height: 820px) and (min-width: 960px) {
   .main-container > .content-area {
-    padding-block: 6px;
+    padding-block: var(--space-1);
   }
 }
 

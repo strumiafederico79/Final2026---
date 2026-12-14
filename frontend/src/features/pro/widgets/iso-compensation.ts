@@ -1,3 +1,5 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // iso-compensation.ts — pro widget
 
 interface IsoCompensationState {
@@ -9,6 +11,10 @@ interface IsoCompensationState {
 
 interface IsoCompensationUpdate {
   delta_db?: number;
+  playback_phon?: number;
+  reference_phon?: number;
+  strength?: number;
+  bypass?: boolean;
 }
 
 interface IsoCompensationOptions extends Partial<IsoCompensationState> {}
@@ -19,24 +25,7 @@ interface BoundListener {
   fn: EventListenerOrEventListenerObject;
 }
 
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: {
-    isoCompensationWidget?: typeof IsoCompensationWidget;
-    widgets?: Record<string, unknown>;
-  };
-  proInsertRack?: ProInsertRack;
-}
 
 const PHON_PRESETS: ReadonlyArray<{ value: number; label: string }> = [
   { value: 40, label: '40 phon (silencio)' },
@@ -86,11 +75,11 @@ export class IsoCompensationWidget {
     const card = document.createElement('div');
     card.className = 'pro-meter-card iso-compensation-widget';
     card.dataset.insertId = 'iso-compensation';
-    card.dataset.endpoint = '/iso-compensation';
+    card.dataset.endpoint = '/dsp/iso-compensation';
     card.innerHTML = `
       <div class="pro-flex-between-center">
         <strong>🔉 ISO 226 Compensation</strong>
-        <label class="ic-bypass" for="ic-bypass-${u}"><input id="ic-bypass-${u}" type="checkbox" data-role="bypass" ${this.state.bypass ? '' : 'checked'}/> Bypass</label>
+        <label class="ic-bypass" for="ic-bypass-${u}"><input id="ic-bypass-${u}" type="checkbox" data-role="bypass" ${this.state.bypass ? 'checked' : ''}/> Bypass</label>
       </div>
       <div class="ic-grid">
         <div>
@@ -135,6 +124,35 @@ export class IsoCompensationWidget {
       const out = this.cardEl.querySelector<HTMLElement>('[data-role="delta"]');
       if (out) out.textContent = `Δ: ${data.delta_db >= 0 ? '+' : ''}${data.delta_db.toFixed(1)} dB`;
     }
+    // FIX P1: sincronizar controles externos de Premium → superficie del widget,
+    // para que no existan dos fuentes de verdad desacopladas.
+    let dirty = false;
+    if (isFiniteNumber(data.playback_phon)) {
+      this.state.playback_phon = data.playback_phon;
+      const sel = this.cardEl.querySelector<HTMLSelectElement>('[data-role="playbackPhon"]');
+      if (sel) sel.value = String(data.playback_phon);
+      dirty = true;
+    }
+    if (isFiniteNumber(data.reference_phon)) {
+      this.state.reference_phon = data.reference_phon;
+      const sel = this.cardEl.querySelector<HTMLSelectElement>('[data-role="referencePhon"]');
+      if (sel) sel.value = String(data.reference_phon);
+      dirty = true;
+    }
+    if (isFiniteNumber(data.strength)) {
+      this.state.strength = data.strength;
+      const inp = this.cardEl.querySelector<HTMLInputElement>('[data-role="strength"]');
+      if (inp) inp.value = String(Math.round(data.strength * 100));
+      const out = this.cardEl.querySelector<HTMLElement>('[data-role="strengthVal"]');
+      if (out) out.textContent = `${Math.round(data.strength * 100)}%`;
+      dirty = true;
+    }
+    if (typeof data.bypass === 'boolean') {
+      this.state.bypass = data.bypass;
+      const chk = this.cardEl.querySelector<HTMLInputElement>('[data-role="bypass"]');
+      if (chk) chk.checked = data.bypass;
+    }
+    if (dirty) this._drawCurve();
   }
 
   /** Alias kept for legacy callers (premium-suite.teardownProFeatures). */
@@ -185,7 +203,7 @@ export class IsoCompensationWidget {
       });
       bind('[data-role="bypass"]', 'change', (e) => {
         const input = e.target as HTMLInputElement;
-        this.state.bypass = !input.checked;
+        this.state.bypass = input.checked;
       });
     } catch (err) {
       console.error('[iso-compensation] _wire failed:', err);
@@ -224,8 +242,7 @@ export class IsoCompensationWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.isoCompensationWidget = IsoCompensationWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

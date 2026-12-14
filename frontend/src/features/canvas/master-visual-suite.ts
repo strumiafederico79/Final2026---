@@ -3,6 +3,9 @@
 
 import { audioTap } from '../../core/audio-tap';
 import { metricsStore } from '../../core/metrics-store';
+import { lgmdm } from '../../core/lgmdm';
+import { fitCanvas } from '../../core/utils';
+import { cachedEl } from '../../core/dom';
 
 // FIX M-NEW-5: `type AnyEl = HTMLElement | null` eliminado — 0 usos (verificado
 // con grep), dead type (regla 7 AGENTS.md).
@@ -24,10 +27,8 @@ function $button(id: string): HTMLButtonElement | null {
   return document.getElementById(id) as HTMLButtonElement | null;
 }
 
-// Bridge to the (loosely-typed) LGMDM global namespace.
-function lgmdm(): Record<string, any> {
-  return (window as unknown as { LGMDM?: Record<string, any> }).LGMDM || {};
-}
+// Namespace vía el accesor único core/lgmdm (antes: copia local
+// `Record<string, any>` que además no adjuntaba el objeto a window).
 
   const CHASSIS_THEMES = ["slate", "neve", "ssl", "obsidian"];
   const CHASSIS_STORAGE_KEY = "lgmdm_chassis_theme";
@@ -36,7 +37,9 @@ function lgmdm(): Record<string, any> {
     let saved = "slate";
     try {
       saved = localStorage.getItem(CHASSIS_STORAGE_KEY) || "slate";
-    } catch (_) {}
+    } catch (e) {
+      console.warn("[master-visual-suite] No se pudo leer el tema de chasis guardado:", e);
+    }
     if (!CHASSIS_THEMES.includes(saved)) saved = "slate";
     applyChassisTheme(saved);
 
@@ -59,7 +62,9 @@ function lgmdm(): Record<string, any> {
 
     try {
       localStorage.setItem(CHASSIS_STORAGE_KEY, theme);
-    } catch (_) {}
+    } catch (e) {
+      console.warn("[master-visual-suite] No se pudo persistir el tema de chasis:", e);
+    }
 
     document.querySelectorAll<HTMLElement>(".chassis-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.chassis === theme);
@@ -81,7 +86,9 @@ function lgmdm(): Record<string, any> {
     try {
       const saved = localStorage.getItem(CRT_STORAGE_KEY);
       if (saved !== null) crtActive = saved === "true";
-    } catch (_) {}
+    } catch (e) {
+      console.warn("[master-visual-suite] No se pudo leer el modo CRT guardado:", e);
+    }
 
     function updateCrt(state: boolean) {
       crtActive = state;
@@ -91,7 +98,9 @@ function lgmdm(): Record<string, any> {
       if (dot) dot.classList?.toggle?.("active", crtActive);
       try {
         localStorage.setItem(CRT_STORAGE_KEY, String(crtActive));
-      } catch (_) {}
+      } catch (e) {
+        console.warn("[master-visual-suite] No se pudo persistir el modo CRT:", e);
+      }
     }
 
     updateCrt(crtActive);
@@ -177,8 +186,10 @@ interface MetricsShape {
 }
 
   function updateVuNeedles(metrics: MetricsShape | null | undefined) {
-    const needleL = $("vuNeedleL");
-    const needleR = $("vuNeedleR");
+    // Hot path (every metrics event): cached lookups — cachedEl re-queries
+    // if the cached node was disconnected/replaced.
+    const needleL = cachedEl("vuNeedleL");
+    const needleR = cachedEl("vuNeedleR");
     if (!needleL || !needleR) return;
 
     const m = metrics || {};
@@ -228,14 +239,7 @@ interface MetricsShape {
     if (!ctx) return;
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const size = 220;
-    const w = size * dpr;
-    const h = size * dpr;
-
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
+    const { width: w, height: h } = fitCanvas(canvas, 220, 220, dpr, 'none');
 
     ctx.fillStyle = "rgba(7, 11, 20, 0.28)";
     ctx.fillRect(0, 0, w, h);
@@ -271,7 +275,7 @@ interface MetricsShape {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.font = `${Math.round(8 * dpr)}px monospace`;
+    ctx.font = `${Math.round(10 * dpr)}px monospace`;
     ctx.fillStyle = "rgba(0, 229, 255, 0.65)";
     ctx.textAlign = "center";
     ctx.fillText("+M", cx, cy - r + 11 * dpr);
@@ -596,10 +600,10 @@ interface MetricsShape {
 
   function updateVfdMetrics(metrics: MetricsShape | null | undefined) {
     const m = metrics || {};
-    const dyn = $("vfdDynRange");
-    const headroom = $("vfdHeadroom");
-    const sr = $("vfdSampleRate");
-    const stages = $("vfdStages");
+    const dyn = cachedEl("vfdDynRange");
+    const headroom = cachedEl("vfdHeadroom");
+    const sr = cachedEl("vfdSampleRate");
+    const stages = cachedEl("vfdStages");
 
     if (dyn) {
       const peak = Number(m.peak_db ?? 0);
@@ -616,7 +620,8 @@ interface MetricsShape {
 
     const file = lgmdm().state?.selectedFile;
     if (sr && file) {
-      sr.textContent = file.sampleRate ? `${(file.sampleRate / 1000).toFixed(1)} kHz` : "48.0 kHz";
+      const fileSr = Number((file as { sampleRate?: unknown }).sampleRate);
+      sr.textContent = Number.isFinite(fileSr) && fileSr > 0 ? `${(fileSr / 1000).toFixed(1)} kHz` : "48.0 kHz";
     }
 
     if (stages) {
@@ -656,27 +661,27 @@ interface MetricsShape {
   function updateMsHeatmap(metrics: MetricsShape | null | undefined) {
     const m = metrics || {};
     const corr = Math.max(-1, Math.min(1, Number(m.stereo_correlation ?? 0.95)));
-    const badge = $("heatmapCorrBadge");
+    const badge = cachedEl("heatmapCorrBadge");
     if (badge) {
       badge.textContent = corr < 0 ? "OUT OF PHASE!" : corr < 0.4 ? "DIFFUSE WIDE" : "MONO-SAFE";
       badge.className = `heatmap-badge ${corr < 0 ? "danger" : corr < 0.4 ? "wide" : "safe"}`;
     }
 
-    const wLow = Number($input("s-mb-sw-low")?.value ?? 0.9);
-    const wMid = Number($input("s-mb-sw-mid")?.value ?? 1.2);
-    const wHigh = Number($input("s-mb-sw-high")?.value ?? 1.5);
+    const wLow = Number(cachedEl<HTMLInputElement>("s-mb-sw-low")?.value ?? 0.9);
+    const wMid = Number(cachedEl<HTMLInputElement>("s-mb-sw-mid")?.value ?? 1.2);
+    const wHigh = Number(cachedEl<HTMLInputElement>("s-mb-sw-high")?.value ?? 1.5);
 
-    const statLow = $("msStatLowMid");
-    const statMid = $("msStatHighMid");
-    const statAir = $("msStatAir");
+    const statLow = cachedEl("msStatLowMid");
+    const statMid = cachedEl("msStatHighMid");
+    const statAir = cachedEl("msStatAir");
 
     if (statLow) statLow.textContent = `${wLow.toFixed(2)}x SPREAD`;
     if (statMid) statMid.textContent = `${wMid.toFixed(2)}x SPREAD`;
     if (statAir) statAir.textContent = `${wHigh.toFixed(2)}x DIFFUSE`;
 
-    const elLow = $("hmSpreadLowMid");
-    const elMid = $("hmSpreadHighMid");
-    const elAir = $("hmSpreadAir");
+    const elLow = cachedEl("hmSpreadLowMid");
+    const elMid = cachedEl("hmSpreadHighMid");
+    const elAir = cachedEl("hmSpreadAir");
 
     if (elLow) elLow.style.transform = `scale(${Math.max(0.5, Math.min(2.0, wLow))}, 1)`;
     if (elMid) elMid.style.transform = `scale(${Math.max(0.5, Math.min(2.5, wMid))}, 1)`;
@@ -781,6 +786,17 @@ interface MetricsShape {
     btn3dEl.addEventListener("click", () => setSpecView("3d"), { signal });
   }
 
+  // Batch de medidas por frame (mismo patrón que master-console): el tick
+  // lee los rects antes de dibujar; fuera del tick mide en vivo una vez.
+  let frameRects: Map<string, { width: number; height: number }> | null = null;
+  let idleDrawn = false;
+  function measureRect(canvas: HTMLCanvasElement, id: string): { width: number; height: number } {
+    const cached = frameRects?.get(id);
+    if (cached) return cached;
+    const r = canvas.getBoundingClientRect();
+    return { width: r.width, height: r.height };
+  }
+
   function drawWaterfallSpectrogram(metrics: MetricsShape | null | undefined) {
     if (activeSpecView !== "3d") return;
     const canvas = $canvas("lgmdmWaterfallCanvas");
@@ -790,14 +806,8 @@ interface MetricsShape {
     if (!ctx) return;
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = canvas.getBoundingClientRect();
-    const w = Math.round((rect.width || 800) * dpr);
-    const h = Math.round((rect.height || 200) * dpr);
-
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
+    const rect = measureRect(canvas, 'lgmdmWaterfallCanvas');
+    const { width: w, height: h } = fitCanvas(canvas, rect.width || 800, rect.height || 200, dpr, 'none');
 
     const m = metrics || {};
     const peak = Number(m.peak_db ?? -60);
@@ -906,7 +916,7 @@ interface MetricsShape {
       ctx.stroke();
     }
 
-    ctx.font = `${Math.round(8 * dpr)}px monospace`;
+    ctx.font = `${Math.round(10 * dpr)}px monospace`;
     ctx.fillStyle = "rgba(0, 229, 255, 0.45)";
     ctx.fillText("3D TOPOGRAPHICAL WATERFALL · 30 SLICES", 10 * dpr, 14 * dpr);
   }
@@ -1014,14 +1024,7 @@ interface MetricsShape {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const size = 220;
-    const w = size * dpr;
-    const h = size * dpr;
-
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
+    const { width: w, height: h } = fitCanvas(canvas, 220, 220, dpr, 'none');
 
     ctx.fillStyle = "rgba(4, 8, 16, 0.32)";
     ctx.fillRect(0, 0, w, h);
@@ -1160,14 +1163,8 @@ interface MetricsShape {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = canvas.getBoundingClientRect();
-    const w = Math.round((rect.width || 600) * dpr);
-    const h = Math.round((rect.height || 160) * dpr);
-
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
+    const rect = measureRect(canvas, 'lgmdmEqCurveCanvas');
+    const { width: w, height: h } = fitCanvas(canvas, rect.width || 600, rect.height || 160, dpr, 'none');
 
     ctx.fillStyle = "#04060c";
     ctx.fillRect(0, 0, w, h);
@@ -1443,12 +1440,12 @@ interface MetricsShape {
   }
 
   function updateThdMatrix(metrics: MetricsShape | null | undefined) {
-    const card = $("thdHarmonicMatrix");
+    const card = cachedEl("thdHarmonicMatrix");
     if (!card) return;
 
-    const driveEl = $input("s-satdrive");
-    const clipDriveEl = $input("s-clip-drive");
-    const clipMode = $input("s-clip-mode")?.value || "soft";
+    const driveEl = cachedEl<HTMLInputElement>("s-satdrive");
+    const clipDriveEl = cachedEl<HTMLInputElement>("s-clip-drive");
+    const clipMode = cachedEl<HTMLInputElement>("s-clip-mode")?.value || "soft";
 
     const drive = Number(driveEl?.value ?? 0.2);
     const clipDrive = Number(clipDriveEl?.value ?? 0);
@@ -1470,20 +1467,20 @@ interface MetricsShape {
     const h5 = Math.min(68, Math.max(3, 4 + (clipDrive / 24) * 38 + (isHard ? 18 : 0) + signalAmp * 6));
     const db5 = -82 + (h5 / 100) * 36;
 
-    const bar2 = $("thdBar2");
-    const bar3 = $("thdBar3");
-    const bar4 = $("thdBar4");
-    const bar5 = $("thdBar5");
+    const bar2 = cachedEl("thdBar2");
+    const bar3 = cachedEl("thdBar3");
+    const bar4 = cachedEl("thdBar4");
+    const bar5 = cachedEl("thdBar5");
 
     if (bar2) bar2.style.height = `${h2.toFixed(1)}%`;
     if (bar3) bar3.style.height = `${h3.toFixed(1)}%`;
     if (bar4) bar4.style.height = `${h4.toFixed(1)}%`;
     if (bar5) bar5.style.height = `${h5.toFixed(1)}%`;
 
-    const val2 = $("thdVal2");
-    const val3 = $("thdVal3");
-    const val4 = $("thdVal4");
-    const val5 = $("thdVal5");
+    const val2 = cachedEl("thdVal2");
+    const val3 = cachedEl("thdVal3");
+    const val4 = cachedEl("thdVal4");
+    const val5 = cachedEl("thdVal5");
 
     if (val2) val2.textContent = `${db2.toFixed(0)} dB`;
     if (val3) val3.textContent = `${db3.toFixed(0)} dB`;
@@ -1491,7 +1488,7 @@ interface MetricsShape {
     if (val5) val5.textContent = `${db5.toFixed(0)} dB`;
 
     const thdVal = Math.max(0.04, 0.04 + drive * 0.48 + (clipDrive / 24) * 0.38 + (isHard ? 0.42 : 0));
-    const thdBadge = $("thdPercentBadge");
+    const thdBadge = cachedEl("thdPercentBadge");
     if (thdBadge) thdBadge.textContent = `THD: ${thdVal.toFixed(2)}%`;
 
     const evenSum = h2 + h4;
@@ -1499,7 +1496,7 @@ interface MetricsShape {
     const evenPct = Math.round((evenSum / (evenSum + oddSum)) * 100);
     const oddPct = 100 - evenPct;
 
-    const balanceText = $("thdBalanceText");
+    const balanceText = cachedEl("thdBalanceText");
     if (balanceText) {
       balanceText.textContent = `EVEN TUBE WARMTH: ${evenPct}% · ODD TAPE PUNCH: ${oddPct}%`;
     }
@@ -1509,7 +1506,7 @@ interface MetricsShape {
   let jewelFlashTimer: ReturnType<typeof setTimeout> | null = null;
 
   function updateJewelLamp(metrics: MetricsShape | null | undefined) {
-    const lamp = $("jewelLampBeacon");
+    const lamp = cachedEl("jewelLampBeacon");
     if (!lamp) return;
 
     const m = metrics || {};
@@ -1528,7 +1525,7 @@ interface MetricsShape {
   }
 
   function updateCrestFactor(metrics: MetricsShape | null | undefined) {
-    const container = $("crestFactorContainer");
+    const container = cachedEl("crestFactorContainer");
     if (!container) return;
 
     const m = metrics || {};
@@ -1536,8 +1533,8 @@ interface MetricsShape {
     const rms = Number(m.rms_db ?? -14);
 
     const dr = Math.max(3, Math.min(20, Math.abs(peak - rms)));
-    const valEl = $("crestFactorVal");
-    const bar = $("crestBar");
+    const valEl = cachedEl("crestFactorVal");
+    const bar = cachedEl("crestBar");
 
     if (valEl) valEl.textContent = `DR ${dr.toFixed(1)}`;
 
@@ -1558,14 +1555,8 @@ interface MetricsShape {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = canvas.getBoundingClientRect();
-    const w = Math.round((rect.width || 480) * dpr);
-    const h = Math.round((rect.height || 150) * dpr);
-
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
+    const rect = measureRect(canvas, 'lgmdmRoomCanvas');
+    const { width: w, height: h } = fitCanvas(canvas, rect.width || 480, rect.height || 150, dpr, 'none');
 
     ctx.fillStyle = "#04060c";
     ctx.fillRect(0, 0, w, h);
@@ -1674,7 +1665,7 @@ interface MetricsShape {
     ctx.stroke();
 
     ctx.fillStyle = "#10b981";
-    ctx.font = `${Math.round(7 * dpr)}px monospace`;
+    ctx.font = `${Math.round(10 * dpr)}px monospace`;
     ctx.textAlign = "center";
     ctx.fillText("SWEET SPOT", cx, sweetY + 18 * dpr);
 
@@ -1709,7 +1700,24 @@ interface MetricsShape {
         return;
       }
       lastTickTs = ts;
+      if (document.hidden) {
+        animFrameId = requestAnimationFrame(visualSuiteTick);
+        return;
+      }
+      // Medir antes de dibujar: un solo layout para todo el frame.
+      frameRects = new Map();
+      for (const id of ['lgmdmWaterfallCanvas', 'lgmdmRoomCanvas']) {
+        const c = $canvas(id);
+        if (c) { const r = c.getBoundingClientRect(); frameRects.set(id, { width: r.width, height: r.height }); }
+      }
 
+      // Idle: sin métricas todavía, dibujar una vez y después dormir el cuerpo
+      // del tick (el loop sigue agendando, pero sin draws ni queries por frame).
+      if (!lastMetricsRef && idleDrawn) {
+        frameRects = null;
+        animFrameId = requestAnimationFrame(visualSuiteTick);
+        return;
+      }
       stepVuBallistics();
       drawGoniometer(lastMetricsRef);
       drawVectorsphere(lastMetricsRef);
@@ -1717,7 +1725,10 @@ interface MetricsShape {
       drawMasteringRoom(lastMetricsRef);
       updateTubeFilamentGlow(lastMetricsRef);
       updateTapeDeck();
+      if (!lastMetricsRef) idleDrawn = true;
+      frameRects = null;
     } catch (err) {
+      frameRects = null;
       // Log once and stop the loop so we don't spam the console at 60fps.
       console.error('[visual-suite] tick failed, stopping loop:', err);
       teardownVisualSuite();
@@ -1730,6 +1741,13 @@ interface MetricsShape {
   function handleMetricsUpdate(metrics: MetricsShape | null | undefined) {
     if (!metrics) return;
     lastMetricsRef = metrics;
+    // Hidden tab: skip the DOM-writing updates (the RAF tick already
+    // early-returns while hidden). lastMetricsRef above stays fresh so the
+    // tick draws (drawGoniometer/drawVectorsphere/drawWaterfallSpectrogram/
+    // drawMasteringRoom/updateTubeFilamentGlow) catch up on the next frame
+    // after visibility returns; the text/style updates below refresh on the
+    // next metrics event once visible again.
+    if (document.hidden) return;
     updateVuNeedles(metrics);
     updateVfdMetrics(metrics);
     updateMsHeatmap(metrics);

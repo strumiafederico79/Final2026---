@@ -1,3 +1,4 @@
+import { lg } from '../../core/lgmdm';
 // features/audio/mixer-ui.ts — Mixer UI/orquestación.
 //
 // Carga tras `features/audio/mixer-engine.ts` (necesita `window.LGMDM.mixerEngine`).
@@ -8,10 +9,13 @@
 // elementos (FIX A4: `_lgmdmBound`/`_lgmdmStageBound`). El `controller.abort()`
 // en beforeunload solo cancela el DOMContentLoaded.
 
+import { escapeHtml } from '../../core/ui';
+import { formatDbValue as formatDbValueCore } from '../../core/utils';
+
 // ── Tipos ──────────────────────────────────────────────────────────────
 
 interface MixerUiModelShape {
-  defaultStemParams: () => Record<string, unknown>;
+  defaultStemParams: () => StemParams;
   detectStemType: (filename: string) => string;
   stemEmoji: (type: string) => string;
 }
@@ -83,6 +87,7 @@ interface StemParams {
   pitch_correction_mode: string; pitch_correction_scale: string;
   pitch_correction_glide_ms: number;
   stem_type: string;
+  [key: string]: unknown;
 }
 
 interface MixerLibraryService {
@@ -91,19 +96,8 @@ interface MixerLibraryService {
   deleteStemFromLibrary: (id: string) => void;
 }
 
-interface ApiShape {
-  apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-}
 
-interface UiShape {
-  bindOnce: (el: HTMLElement | Window | Document, type: string, fn: EventListener, key?: string) => boolean;
-  showToast?: (msg: string, kind: string, ms?: number) => void;
-  escapeHtml?: (s: unknown) => string;
-}
 
-interface ErrorsShape {
-  handleClientError?: (e: unknown, msg: string, ctx: Record<string, unknown>) => void;
-}
 
 interface ActiveFader {
   applyDb: (db: number) => void;
@@ -129,13 +123,7 @@ let _activeFader: ActiveFader | null = null;
 let _channelTemplate: HTMLTemplateElement | null = null;
 let _eqBandTemplate: HTMLTemplateElement | null = null;
 
-const lg = () => (window.LGMDM = window.LGMDM || {}) as unknown as Record<string, unknown> & {
-  ui?: UiShape;
-  mixerEngine?: MixerEngineShape;
-  mixerUiModel?: MixerUiModelShape;
-  api?: ApiShape;
-  errors?: ErrorsShape;
-};
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
 
 function runtime(): MixerEngineShape | null {
   return (lg().mixerEngine as MixerEngineShape | undefined) || null;
@@ -163,9 +151,9 @@ function faderHTML(id: string, db: number): string {
   const { topPct, fillPct } = faderKnobStyle(db);
   const zeroTopPct = ((1 - dbToPct(0)) * 100).toFixed(2);
   return `
-    <div class="mxr-fader-css" data-fader-id="${id}" data-db="${db}"
+    <div class="mxr-fader-css" data-fader-id="${escapeHtml(id)}" data-db="${escapeHtml(String(db))}"
          style="--knob-top:${topPct}%;--fill-h:${fillPct}%;--zero-top:${zeroTopPct}%"
-         role="slider" aria-valuenow="${db}" aria-valuemin="${FADER_MIN}" aria-valuemax="${FADER_MAX}"
+         role="slider" aria-valuenow="${escapeHtml(String(db))}" aria-valuemin="${FADER_MIN}" aria-valuemax="${FADER_MAX}"
          tabindex="0">
       <div class="mxr-fader-track">
         <div class="mxr-fader-fill"></div>
@@ -176,13 +164,16 @@ function faderHTML(id: string, db: number): string {
 }
 
 function setFaderDb(faderId: string, db: number): void {
-  const el = document.querySelector(`.mxr-fader-css[data-fader-id="${faderId}"]`);
+  // Sin interpolar el id en un selector: un nombre de stem con comillas/
+  // corchetes rompería el querySelector. Se busca por dataset.
+  const el = Array.from(document.querySelectorAll<HTMLElement>('.mxr-fader-css'))
+    .find((node) => node.dataset.faderId === faderId);
   if (!el) return;
   const { topPct, fillPct } = faderKnobStyle(db);
-  (el as HTMLElement).style.setProperty('--knob-top', topPct + '%');
-  (el as HTMLElement).style.setProperty('--fill-h', fillPct + '%');
-  (el as HTMLElement).dataset.db = String(db);
-  (el as HTMLElement).setAttribute('aria-valuenow', String(db));
+  el.style.setProperty('--knob-top', topPct + '%');
+  el.style.setProperty('--fill-h', fillPct + '%');
+  el.dataset.db = String(db);
+  el.setAttribute('aria-valuenow', String(db));
 }
 
 // ── Drag logic ─────────────────────────────────────────────────────────
@@ -193,7 +184,7 @@ function initFaderDrags(container: HTMLElement): void {
   const previewEngine = r.previewEngine;
   const mixerState = r.mixerState;
   const cachedEl = (r && typeof r.cachedEl === 'function') ? r.cachedEl : ((id: string) => document.getElementById(id));
-  const formatDbValue = (r && typeof r.formatDbValue === 'function') ? r.formatDbValue : ((v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} dB`);
+  const formatDbValue = (r && typeof r.formatDbValue === 'function') ? r.formatDbValue : formatDbValueCore;
   const applyStemParamsToChain = r.applyStemParamsToChain;
   const scheduleServerPreview = r.scheduleServerPreview;
   const dbToLin = (r && typeof r.dbToLin === 'function') ? r.dbToLin : ((db: number) => Math.pow(10, db / 20));
@@ -372,7 +363,7 @@ function initTemplates(): void {
           <div class="mxr-ch-header">
             <span class="mxr-ch-emoji"></span>
             <span class="mxr-ch-name"></span>
-            <button class="mxr-ch-close" data-stem="">&times;</button>
+            <button class="mxr-ch-close" data-stem="" type="button" aria-label="Cerrar canal">&times;</button>
           </div>
           <div class="mxr-ch-uploading" role="status" aria-live="polite"></div>
           <div class="mxr-fader-area">
@@ -389,20 +380,20 @@ function initTemplates(): void {
           </div>
           <div class="mxr-pan-row">
             <span class="mxr-pan-label">L</span>
-            <input type="range" class="mxr-pan-slider" data-param="pan" min="-1" max="1" step="0.05" value="0">
+            <input type="range" class="mxr-pan-slider" data-param="pan" min="-1" max="1" step="0.05" value="0" aria-label="Pan">
             <span class="mxr-pan-label">R</span>
             <span class="mxr-pan-val"></span>
           </div>
           <div class="mxr-ms-row">
-            <button class="mxr-btn-ms" data-action="mute">M</button>
-            <button class="mxr-btn-ms" data-action="solo">S</button>
-            <button class="mxr-btn-ms mxr-reset-btn" data-action="reset" title="Resetear canal">↺</button>
+            <button class="mxr-btn-ms" data-action="mute" type="button" aria-label="Silenciar canal" aria-pressed="false">M</button>
+            <button class="mxr-btn-ms" data-action="solo" type="button" aria-label="Solear canal" aria-pressed="false">S</button>
+            <button class="mxr-btn-ms mxr-reset-btn" data-action="reset" type="button" title="Resetear canal" aria-label="Restablecer canal">↺</button>
           </div>
           <details class="mxr-ch-details" open>
-            <summary>Controles del canal</summary>
+            <summary class="details-summary">Controles del canal</summary>
             <div class="mxr-adv-section">Filtros</div>
-            <div class="param"><label>HP</label><span class="val"></span><input type="range" data-param="hp_cutoff_hz" min="20" max="500" step="5"></div>
-            <div class="param"><label>LP</label><span class="val"></span><input type="range" data-param="lp_cutoff_hz" min="2000" max="20000" step="100"></div>
+            <div class="param"><label>HP</label><span class="val"></span><input type="range" data-param="hp_cutoff_hz" min="20" max="500" step="5" aria-label="HP"></div>
+            <div class="param"><label>LP</label><span class="val"></span><input type="range" data-param="lp_cutoff_hz" min="2000" max="20000" step="100" aria-label="LP"></div>
             <div class="mxr-adv-section">EQ 4 bandas</div>
             <div class="eq-bands-container"></div>
             <div>Compresor <input type="checkbox" data-param="comp_enabled"></div>
@@ -503,6 +494,26 @@ function renderMasterChannel(): string {
     </div>`;
 }
 
+// A11y: sincroniza aria-pressed de Mute/Solo con params.mute/params.solo en
+// todos los canales presentes. Se llama al final de renderMixer() (cubre
+// toggle por click, reset —que vía defaultStemParams vuelve mute/solo a
+// false— y cualquier re-render programático) además del set directo en el
+// click handler y en addChannelToDOM al clonar la template.
+function syncMuteSoloPressed(root?: HTMLElement | null): void {
+  const r = runtime();
+  if (!r) return;
+  const scope: ParentNode = root || document.getElementById('mixerChannels') || document;
+  scope.querySelectorAll<HTMLElement>('.mxr-channel').forEach((chEl) => {
+    const stemName = chEl.dataset.stem || '';
+    if (!stemName) return;
+    const p = r.mixerState.stems[stemName]?.params;
+    const muteBtn = chEl.querySelector<HTMLElement>('[data-action="mute"]');
+    const soloBtn = chEl.querySelector<HTMLElement>('[data-action="solo"]');
+    if (muteBtn) muteBtn.setAttribute('aria-pressed', String(!!p?.mute));
+    if (soloBtn) soloBtn.setAttribute('aria-pressed', String(!!p?.solo));
+  });
+}
+
 function renderMixer(): void {
   const area = getMixerContentArea();
   if (!area) return;
@@ -583,6 +594,7 @@ function renderMixer(): void {
   bindMixerEvents();
   initFaderDrags(area);
   renderMixerSidePanel();
+  syncMuteSoloPressed(area);
 }
 
 function addChannelToDOM(name: string): void {
@@ -607,7 +619,10 @@ function addChannelToDOM(name: string): void {
   const nameEl = ch.querySelector<HTMLElement>('.mxr-ch-name');
   if (nameEl) nameEl.textContent = name;
   const closeBtn = ch.querySelector<HTMLButtonElement>('.mxr-ch-close');
-  if (closeBtn) closeBtn.dataset.stem = name;
+  if (closeBtn) {
+    closeBtn.dataset.stem = name;
+    closeBtn.setAttribute('aria-label', `Cerrar canal ${name}`);
+  }
 
   // Uploading indicator
   const uploadEl = ch.querySelector<HTMLElement>('.mxr-ch-uploading');
@@ -638,7 +653,11 @@ function addChannelToDOM(name: string): void {
 
   // Pan
   const panSlider = ch.querySelector<HTMLInputElement>('.mxr-pan-slider');
-  if (panSlider) { panSlider.dataset.stem = name; panSlider.value = String(p.pan); }
+  if (panSlider) {
+    panSlider.dataset.stem = name;
+    panSlider.value = String(p.pan);
+    panSlider.setAttribute('aria-label', `Pan ${name}`);
+  }
   const panVal = ch.querySelector<HTMLElement>('.mxr-pan-val');
   if (panVal) {
     panVal.id = 'ch-pan-val-' + name;
@@ -651,9 +670,22 @@ function addChannelToDOM(name: string): void {
   const muteBtn = ch.querySelector<HTMLButtonElement>('[data-action="mute"]');
   const soloBtn = ch.querySelector<HTMLButtonElement>('[data-action="solo"]');
   const resetBtn = ch.querySelector<HTMLButtonElement>('[data-action="reset"]');
-  if (muteBtn) { muteBtn.dataset.stem = name; if (p.mute) muteBtn.classList.add('active-mute'); }
-  if (soloBtn) { soloBtn.dataset.stem = name; if (p.solo) soloBtn.classList.add('active-solo'); }
-  if (resetBtn) resetBtn.dataset.stem = name;
+  if (muteBtn) {
+    muteBtn.dataset.stem = name;
+    muteBtn.setAttribute('aria-label', `Silenciar ${name}`);
+    muteBtn.setAttribute('aria-pressed', String(!!p.mute));
+    if (p.mute) muteBtn.classList.add('active-mute');
+  }
+  if (soloBtn) {
+    soloBtn.dataset.stem = name;
+    soloBtn.setAttribute('aria-label', `Solear ${name}`);
+    soloBtn.setAttribute('aria-pressed', String(!!p.solo));
+    if (p.solo) soloBtn.classList.add('active-solo');
+  }
+  if (resetBtn) {
+    resetBtn.dataset.stem = name;
+    resetBtn.setAttribute('aria-label', `Restablecer canal ${name}`);
+  }
 
   // Filtros HP/LP
   const details = ch.querySelector<HTMLElement>('.mxr-ch-details');
@@ -662,6 +694,7 @@ function addChannelToDOM(name: string): void {
     if (hpInput) {
       hpInput.dataset.stem = name;
       hpInput.value = String(p.hp_cutoff_hz);
+      hpInput.setAttribute('aria-label', `HP ${name}`);
       const hpVal = hpInput.parentElement?.querySelector<HTMLElement>('.val');
       if (hpVal) { hpVal.id = 'ch-hp-val-' + name; hpVal.textContent = p.hp_cutoff_hz + ' Hz'; }
     }
@@ -669,6 +702,7 @@ function addChannelToDOM(name: string): void {
     if (lpInput) {
       lpInput.dataset.stem = name;
       lpInput.value = String(p.lp_cutoff_hz);
+      lpInput.setAttribute('aria-label', `LP ${name}`);
       const lpVal = lpInput.parentElement?.querySelector<HTMLElement>('.val');
       if (lpVal) { lpVal.id = 'ch-lp-val-' + name; lpVal.textContent = p.lp_cutoff_hz >= 20000 ? '20k' : p.lp_cutoff_hz + ' Hz'; }
     }
@@ -735,20 +769,23 @@ function addChannelToDOM(name: string): void {
 
 // ── Mixer events ───────────────────────────────────────────────────────
 
+const boundMixerChannels = new WeakSet<HTMLElement>();
+const boundMixerStages = new WeakSet<HTMLElement>();
+
 function bindMixerEvents(): void {
   const r = runtime();
   if (!r) return;
   // FIX A4: antes bindMixerEvents se llamaba desde renderMixer en cada mute/solo/
   // reset/clear/drop → acumulaba listeners en elementos PERSISTENTES (mixerChannels,
   // stage). Los del toolbar (que se re-crea con innerHTML) se GCean solos, pero
-  // channels/stage no. Guard con flag en el elemento (no global) para que el
+  // channels/stage no. Guard con WeakSet por elemento para que el
   // primer bind los registre y los siguientes skipeen. Los del toolbar se bindean
   // siempre (elementos nuevos cada render).
   const stage = document.querySelector('.mxr-stage') as HTMLElement | null;
   const channels = stage?.querySelector<HTMLElement>('#mixerChannels') || null;
   // Listeners en channels (persistente): solo una vez
-  if (channels && !(channels as unknown as { _lgmdmBound?: boolean })._lgmdmBound) {
-    (channels as unknown as { _lgmdmBound?: boolean })._lgmdmBound = true;
+  if (channels && !boundMixerChannels.has(channels)) {
+    boundMixerChannels.add(channels);
     channels.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const stem = target.dataset.stem || '';
@@ -760,6 +797,7 @@ function bindMixerEvents(): void {
         const p = r.mixerState.stems[stem]?.params;
         if (p) {
           p.mute = !p.mute;
+          target.setAttribute('aria-pressed', String(p.mute));
           if (typeof r.updateAllMuteSolo === 'function') r.updateAllMuteSolo();
           renderMixer();
         }
@@ -767,6 +805,7 @@ function bindMixerEvents(): void {
         const p = r.mixerState.stems[stem]?.params;
         if (p) {
           p.solo = !p.solo;
+          target.setAttribute('aria-pressed', String(p.solo));
           if (typeof r.updateAllMuteSolo === 'function') r.updateAllMuteSolo();
           renderMixer();
         }
@@ -788,15 +827,15 @@ function bindMixerEvents(): void {
       const p = r.mixerState.stems[stem]?.params;
       if (!p) return;
       const value = target.type === 'checkbox' ? target.checked : parseFloat(target.value);
-      (p as unknown as Record<string, unknown>)[param] = value;
+      p[param] = value;
       if (typeof r.applyStemParamsToChain === 'function') r.applyStemParamsToChain(stem);
       if (typeof r.scheduleServerPreview === 'function') r.scheduleServerPreview();
     });
   }
 
   // Listeners en stage (persistente): solo una vez
-  if (stage && !(stage as unknown as { _lgmdmStageBound?: boolean })._lgmdmStageBound) {
-    (stage as unknown as { _lgmdmStageBound?: boolean })._lgmdmStageBound = true;
+  if (stage && !boundMixerStages.has(stage)) {
+    boundMixerStages.add(stage);
     stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('dragover'); });
     stage.addEventListener('dragleave', () => stage.classList.remove('dragover'));
     stage.addEventListener('drop', (e: Event) => {
@@ -867,7 +906,7 @@ async function handleDroppedFiles(files: File[]): Promise<void> {
   for (const file of files) {
     const name = file.name.replace(/\.[^.]+$/, '');
     if (!r.mixerState.stems[name]) {
-      const params = { ...(m.defaultStemParams() as unknown as StemParams), stem_type: m.detectStemType(name) };
+      const params = { ...m.defaultStemParams(), stem_type: m.detectStemType(name) };
       r.mixerState.stems[name] = { uploaded: false, params, file };
     } else {
       r.mixerState.stems[name].file = file;
@@ -877,7 +916,7 @@ async function handleDroppedFiles(files: File[]): Promise<void> {
       try {
         const fd = new FormData();
         fd.append('file', file);
-        const item = await api.apiFetch<{ id?: string; original_filename?: string }>('/mix/stem-library/upload', { method: 'POST', body: fd });
+        const item = await api.apiFetch?.<{ id?: string; original_filename?: string }>('/mix/stem-library/upload', { method: 'POST', body: fd });
         if (item?.id) {
           r.mixerState.stems[name].libraryId = item.id;
           r.mixerState.stems[name].uploaded = true;
@@ -907,7 +946,12 @@ function renderMixerSidePanel(): void {
 
 const wLGMDM = lg();
 // If the object is non-extensible, we create a mutable copy or a new object
-let mixerUiApi = wLGMDM.mixerUi as Record<string, any>;
+interface MixerUiApiShape {
+  render?: typeof renderMixer;
+  buildStemLibraryIdMap?: typeof buildStemLibraryIdMap;
+  [key: string]: unknown;
+}
+let mixerUiApi = wLGMDM.mixerUi as MixerUiApiShape;
 
 if (mixerUiApi && !Object.isExtensible(mixerUiApi)) {
   // If frozen, we might need to replace the reference if the environment allows,
@@ -925,7 +969,7 @@ window.buildStemLibraryIdMap = buildStemLibraryIdMap;
 if (typeof window.buildStemLibraryIdMap === 'function') {
   const r = runtime();
   // Ensure 'r' is also extensible before assigning
-  if (r && Object.isExtensible(r)) (r as any).buildStemLibraryIdMap = buildStemLibraryIdMap;
+  if (r && Object.isExtensible(r)) r.buildStemLibraryIdMap = buildStemLibraryIdMap;
 }
 
 // FIX M-NEW-1: el flag `mixerUIBound` se seteaba pero no se consultaba → el

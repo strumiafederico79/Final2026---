@@ -1,6 +1,8 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // saturation.ts — pro widget
 
-import { xFromFreq, yFromDb, logFreq, getPrefersReducedMotion } from '../../../core/utils';
+import { xFromFreq, yFromDb, logFreq, getPrefersReducedMotion, fitCanvas, setupCanvasResize } from '../../../core/utils';
 
 // ── Theme palette (themeColors() global with CSS-var fallback) ──
 interface ThemePalette {
@@ -14,8 +16,7 @@ interface ThemePalette {
 }
 
 function readPalette(): ThemePalette | null {
-  const tc = (window as Window & { LGMDM?: { themeColors?: () => ThemePalette | null } })
-    .LGMDM?.themeColors?.();
+  const tc = lgmdm().themeColors?.();
   if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
@@ -80,26 +81,20 @@ export type SaturationInitOptions = Partial<SaturationState> & {
 };
 
 // ── Rack + LGMDM typing (minimal slice) ───────────────────────
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
-interface ProFeaturesNS {
-  saturationWidget?: unknown;
-  widgets?: Record<string, unknown>;
-}
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNS;
-  proInsertRack?: ProInsertRack;
-}
 
 // ── Widget ────────────────────────────────────────────────────
+/** Ordinal en inglés correcto: 2nd, 3rd, 4th… (antes todo era "nd"). */
+function ordinal(n: number): string {
+  const mod100 = Math.abs(n) % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (Math.abs(n) % 10) {
+    case 1: return `${n}st`;
+    case 2: return `${n}nd`;
+    case 3: return `${n}rd`;
+    default: return `${n}th`;
+  }
+}
+
 export class SaturationWidget {
   /** Insert instance (set by proInsertRack.create, MX-01). */
   static Insert: unknown = null;
@@ -215,9 +210,13 @@ export class SaturationWidget {
     this.cssWidth = Math.max(rect.width, 320);
     this.cssHeight = Math.max(rect.height, 200);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.cssWidth * this.dpr);
-    this.canvas.height = Math.floor(this.cssHeight * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    fitCanvas(this.canvas, this.cssWidth, this.cssHeight, this.dpr, 'css');
+  }
+
+  private _bindResize(signal: AbortSignal): void {
+    if (!this.canvas) return;
+    const cleanup = setupCanvasResize(this.canvas, () => { this._size(); this._render(); }, { setStyle: false });
+    signal.addEventListener('abort', () => cleanup(), { once: true });
   }
 
   private _plotRect(): { left: number; right: number; top: number; bottom: number; width: number; height: number } {
@@ -269,6 +268,7 @@ export class SaturationWidget {
       },
       { signal },
     );
+    this._bindResize(signal);
   }
 
   private _handleClick(e: MouseEvent): void {
@@ -302,15 +302,10 @@ export class SaturationWidget {
 
   private _startRaf(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
-    if (getPrefersReducedMotion()) {
-      this._render();
-      return;
-    }
-    const loop = (): void => {
-      this.rafId = requestAnimationFrame(loop);
-      this._render();
-    };
-    this.rafId = requestAnimationFrame(loop);
+    this.rafId = null;
+    // Sin animación temporal: _render depende de state, y update()/resize()/
+    // interacción ya repintan. El loop infinito a 60fps solo gastaba CPU.
+    this._render();
   }
 
   private _render(): void {
@@ -381,7 +376,7 @@ export class SaturationWidget {
         ctx.fillStyle = COLOR_MUTED;
         ctx.font = '10px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`${n}nd harmonic +${gain.toFixed(1)}dB`, x, Math.max(r.top + 10, yT - 12));
+        ctx.fillText(`${ordinal(n)} harmonic +${gain.toFixed(1)} dB`, x, Math.max(r.top + 10, yT - 12));
         ctx.textAlign = 'left';
       }
     }
@@ -458,7 +453,7 @@ export class SaturationWidget {
     grd.addColorStop(1, '#ff5f72');
     ctx.fillStyle = grd;
     ctx.fillRect(slX, y, driveW, 8);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = COLOR_TEXT;
     ctx.beginPath();
     ctx.arc(slX + driveW, y + 4, 6, 0, Math.PI * 2);
     ctx.fill();
@@ -533,8 +528,7 @@ export class SaturationWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.saturationWidget = SaturationWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

@@ -15,7 +15,7 @@
      • `--ui-accent` / `--ui-accent-2` → acentos primarios / secundarios
      • `--ui-good` / `--ui-warn` / `--ui-warn-2` / `--ui-warn-glow`
         → señales semánticas (estados) + variantes amber/warm brand
-     • `--ui-danger` / `--ui-info` → señales semánticas adicionales
+     • `--ui-danger` → señal semántica adicional
      • `--ui-*-ghost` → versiones translúcidas para fondos de hover/active
      • `--ui-shadow` → shadow predefinida (gradient)
      • `--ui-warm` / `--ui-warm-soft` / `--ui-warm-bright` → brand amber (Sprint 2)
@@ -61,7 +61,6 @@
   --ui-warn-2: #d97706;
   --ui-warn-glow: rgba(251, 191, 36, 0.15);
   --ui-danger: #ff4264;
-  --ui-info: #4dc4ff;
 
   /* ── Brand warm amber (studio brand identity, consistent across themes) ── */
   --ui-warm:        #e8a020;
@@ -71,7 +70,6 @@
   --ui-accent-ghost: rgba(35,231,255,.08);
   --ui-accent2-ghost: rgba(155,92,255,.08);
   --ui-surface-ghost: rgba(128,128,128,.06);
-  --ui-surface2-ghost: rgba(64,64,64,.10);
   --ui-shadow: 0 16px 40px rgba(0,0,0,.34);
   --ui-font-display: Inter,system-ui,sans-serif;
   --ui-font-mono: "IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -103,12 +101,10 @@
   --ui-warn-2: #d97706;
   --ui-warn-glow: rgba(255, 184, 0, 0.25);
   --ui-danger: #ff2a5f;
-  --ui-info: #00e1ff;
 
   --ui-accent-ghost: rgba(0,245,255,.14);
   --ui-accent2-ghost: rgba(168,85,247,.14);
   --ui-surface-ghost: rgba(0,245,255,.04);
-  --ui-surface2-ghost: rgba(168,85,247,.06);
   --ui-shadow: 0 16px 45px rgba(0,0,0,.55);
   --ui-heading-warm: #00f5ff;
   --ui-text-warm: #ffffff;
@@ -135,11 +131,9 @@
   --ui-warn-2: #d97706;
   --ui-warn-glow: rgba(255, 159, 28, 0.25);
   --ui-danger: #e71d36;
-  --ui-info: #3a86ff;
   --ui-accent-ghost: rgba(255,159,28,.14);
   --ui-accent2-ghost: rgba(255,191,105,.14);
   --ui-surface-ghost: rgba(255,159,28,.04);
-  --ui-surface2-ghost: rgba(255,191,105,.06);
   --ui-shadow: 0 16px 45px rgba(0,0,0,.6);
   --ui-heading-warm: #ff9f1c;
   --ui-text-warm: #ffffff;
@@ -166,11 +160,9 @@
   --ui-warn-2: #f77f00;
   --ui-warn-glow: rgba(254, 228, 64, 0.25);
   --ui-danger: #f72585;
-  --ui-info: #00bbf9;
   --ui-accent-ghost: rgba(0,245,212,.14);
   --ui-accent2-ghost: rgba(0,187,249,.14);
   --ui-surface-ghost: rgba(0,245,212,.04);
-  --ui-surface2-ghost: rgba(0,187,249,.06);
   --ui-shadow: 0 16px 45px rgba(0,0,0,.6);
   --ui-heading-warm: #00f5d4;
   --ui-text-warm: #ffffff;
@@ -197,11 +189,9 @@
   --ui-warn-2: #b8860b;
   --ui-warn-glow: rgba(255, 209, 102, 0.25);
   --ui-danger: #ef476f;
-  --ui-info: #118ab2;
   --ui-accent-ghost: rgba(255,209,102,.14);
   --ui-accent2-ghost: rgba(255,234,159,.14);
   --ui-surface-ghost: rgba(255,209,102,.04);
-  --ui-surface2-ghost: rgba(255,234,159,.06);
   --ui-shadow: 0 16px 45px rgba(0,0,0,.65);
   --ui-heading-warm: #ffd166;
   --ui-text-warm: #ffffff;
@@ -228,11 +218,9 @@
   --ui-warn-2: #d97706;
   --ui-warn-glow: rgba(255, 199, 101, 0.15);
   --ui-danger: #ff5e8a;
-  --ui-info: #7ce0ff;
   --ui-accent-ghost: rgba(208,139,255,.08);
   --ui-accent2-ghost: rgba(123,241,255,.08);
   --ui-surface-ghost: rgba(128,128,128,.06);
-  --ui-surface2-ghost: rgba(64,64,64,.10);
   --ui-shadow: 0 16px 40px rgba(0,0,0,.45);
   --ui-heading-warm: #d4c18d;
   --ui-text-warm: #fff9e6;
@@ -259,11 +247,9 @@
   --ui-warn-2: #8a5100;
   --ui-warn-glow: rgba(179, 106, 0, 0.15);
   --ui-danger: #bd3342;
-  --ui-info: #0e7da8;
   --ui-accent-ghost: rgba(5,125,166,.08);
   --ui-accent2-ghost: rgba(75,83,184,.08);
   --ui-surface-ghost: rgba(0,0,0,.04);
-  --ui-surface2-ghost: rgba(0,0,0,.07);
   --ui-shadow: 0 14px 32px rgba(30,55,75,.12);
   --ui-heading-warm: #7a6a42;
   --ui-text-warm: #3a2f1a;
@@ -292,11 +278,9 @@
   --ui-warn-2: #d97706;
   --ui-warn-glow: rgba(255, 196, 92, 0.15);
   --ui-danger: #ff6072;
-  --ui-info: #4dc4ff;
   --ui-accent-ghost: rgba(77,220,255,.08);
   --ui-accent2-ghost: rgba(154,124,255,.08);
   --ui-surface-ghost: rgba(128,128,128,.06);
-  --ui-surface2-ghost: rgba(64,64,64,.10);
   --ui-shadow: 0 16px 40px rgba(0,0,0,.4);
   --ui-heading-warm: #d4c18d;
   --ui-text-warm: #fff9e6;
@@ -323,11 +307,9 @@
   --ui-warn-2: #8a5100;
   --ui-warn-glow: rgba(181, 107, 0, 0.15);
   --ui-danger: #c83d4b;
-  --ui-info: #1974a8;
   --ui-accent-ghost: rgba(8,124,167,.09);
   --ui-accent2-ghost: rgba(85,88,187,.09);
   --ui-surface-ghost: rgba(0,0,0,.04);
-  --ui-surface2-ghost: rgba(0,0,0,.07);
   --ui-shadow: 0 14px 32px rgba(18,32,44,.10);
   --ui-heading-warm: #7a6a42;
   --ui-text-warm: #3a2f1a;
@@ -354,11 +336,9 @@
   --ui-warn-2: #ffcc00;
   --ui-warn-glow: rgba(255, 255, 0, 0.25);
   --ui-danger: #ff4040;
-  --ui-info: #00ddff;
   --ui-accent-ghost: rgba(0,255,255,.18);
   --ui-accent2-ghost: rgba(255,255,0,.18);
   --ui-surface-ghost: rgba(255,255,255,.10);
-  --ui-surface2-ghost: rgba(255,255,255,.18);
   --ui-shadow: 0 0 0 2px #fff;
   --ui-heading-warm: #ffff00;
   --ui-text-warm: #ffffcc;
@@ -385,11 +365,9 @@
   --ui-warn-2: #ff9e00;
   --ui-warn-glow: rgba(254, 228, 64, 0.25);
   --ui-danger: #ff0055;
-  --ui-info: #00bbf9;
   --ui-accent-ghost: rgba(0,255,204,.18);
   --ui-accent2-ghost: rgba(247,37,133,.18);
   --ui-surface-ghost: rgba(0,255,204,.04);
-  --ui-surface2-ghost: rgba(247,37,133,.06);
   --ui-shadow: 0 16px 50px rgba(0,0,0,.9);
   --ui-heading-warm: #00ffcc;
   --ui-text-warm: #ffffff;

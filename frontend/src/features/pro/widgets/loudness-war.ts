@@ -1,6 +1,8 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // loudness-war.ts — pro widget
 
-import { clamp, getPrefersReducedMotion } from '../../../core/utils';
+import { clamp, getPrefersReducedMotion, fitCanvas } from '../../../core/utils';
 
 const DR_MIN = -2;
 const DR_MAX = 20;
@@ -75,26 +77,8 @@ export type LoudnessWarInitOptions = {
 };
 
 // ── Rack typing (minimal slice) ───────────────────────────────
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface ProFeaturesNS {
-  loudnessWarWidget?: unknown;
-  widgets?: Record<string, unknown>;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNS;
-  proInsertRack?: ProInsertRack;
-}
 
 // ── Widget ────────────────────────────────────────────────────
 export class LoudnessWarWidget {
@@ -298,12 +282,7 @@ export class LoudnessWarWidget {
     const cssW = c.clientWidth || c.width;
     const cssH = c.clientHeight || c.height;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (c.width !== Math.floor(cssW * dpr) || c.height !== Math.floor(cssH * dpr)) {
-      c.width = Math.max(1, Math.floor(cssW * dpr));
-      c.height = Math.max(1, Math.floor(cssH * dpr));
-      this.timelineCtx.setTransform(1, 0, 0, 1, 0, 0);
-      this.timelineCtx.scale(dpr, dpr);
-    }
+    fitCanvas(c, cssW, cssH, dpr, 'css');
   }
 
   private _bindTimelineResize(): void {
@@ -455,7 +434,7 @@ export class LoudnessWarWidget {
     ctx.strokeStyle = 'rgba(255,255,255,.06)';
     ctx.lineWidth = 1;
     ctx.fillStyle = 'rgba(220,251,255,.55)';
-    ctx.font = `${Math.max(9, cssW * 0.018)}px monospace`;
+    ctx.font = `${Math.max(10, cssW * 0.018)}px monospace`;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     for (let v = DR_MIN; v <= DR_MAX; v += 2) {
@@ -558,8 +537,7 @@ export class LoudnessWarWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.loudnessWarWidget = LoudnessWarWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

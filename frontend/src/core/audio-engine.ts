@@ -12,7 +12,7 @@ const state: AudioEngineState = { context: null };
 function getContext(): AudioContext {
   if (!state.context || state.context.state === 'closed') {
     const AC: typeof AudioContext | undefined =
-      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      window.AudioContext || (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) throw new Error('Web Audio API no está disponible en este navegador.');
     state.context = new AC({ latencyHint: 'interactive' });
   }

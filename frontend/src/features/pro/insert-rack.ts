@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // insert-rack.ts — pro insert rack orchestrator
 
 import { byId } from '../../core/dom';
@@ -50,29 +51,11 @@ interface RackPersistedState {
 /** Payload de un insert (blob de audio o JSON de métricas). */
 type InsertPayload = Blob | Record<string, unknown> | null;
 
-/** Slice de `window.LGMDM` que este módulo consume. */
-interface LgmdmStateSlice {
-  selectedFile?: File | null;
-  reference?: { file?: File | null } | null;
-}
 
-interface LgmdmUiSlice {
-  showToast?: (
-    message: unknown,
-    type?: 'error' | 'success' | 'warning' | 'info',
-    duration?: number,
-  ) => HTMLDivElement;
-}
-
-interface LgmdmGlobal {
-  state?: LgmdmStateSlice;
-  ui?: LgmdmUiSlice;
-  proInsertRack?: ProInsertRackApi;
-}
 
 /** API pública expuesta en `window.LGMDM.proInsertRack`. */
 export interface ProInsertRackApi {
-  create: (spec: InsertSpec) => ProInsertBase | null;
+  create(spec: InsertSpec): ProInsertBase | null;
   remove: (id: string) => boolean;
   CATALOG: Catalog;
   registry: Record<string, ProInsertBase>;
@@ -90,9 +73,7 @@ export interface ProInsertRackApi {
 
 // ── Helpers ───────────────────────────────────────────────────
 
-function lgmdm(): LgmdmGlobal {
-  return (window as Window & { LGMDM?: LgmdmGlobal }).LGMDM || {};
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 
 interface WindowWithAbPlayer {
   setupABPlayer?: (blob: Blob) => Promise<void>;
@@ -166,7 +147,8 @@ function loadState(): RackPersistedState | null {
       out.position = obj.position as { left: number; top: number };
     }
     return out;
-  } catch {
+  } catch (e) {
+    console.warn('[insert-rack] Estado persistido ilegible, se descarta:', e);
     return null;
   }
 }
@@ -174,8 +156,8 @@ function loadState(): RackPersistedState | null {
 function saveState(s: RackPersistedState): void {
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(s));
-  } catch {
-    /* ignore */
+  } catch (e) {
+    console.warn('[insert-rack] No se pudo persistir el estado del rack:', e);
   }
 }
 
@@ -468,7 +450,9 @@ function buildShell(): HTMLElement {
 
 // ── Mount ─────────────────────────────────────────────────────
 function mount(rootEl: HTMLElement | null = null): HTMLElement | null {
-  let root = rootEl || byId<HTMLElement>('proInsertRack');
+  // Probe, not a lookup: the shell is created by buildShell() below when
+  // absent. document.getElementById avoids the byId "not found" debug-promoted noise.
+  let root = rootEl || document.getElementById('proInsertRack');
   if (!root) {
     root = buildShell();
     document.body.appendChild(root);
@@ -832,6 +816,19 @@ function openDetail(insertId: string): void {
       if (info) {
         const params = inst?.params || {};
         const entries = Object.entries(params);
+        // C4.2: unidad por sufijo snake_case de la clave (tilt_db, pivot_hz,
+        // pre_delay_ms, playback_phon, decay_sec…). Sin sufijo → sin unidad:
+        // no se inventan escalas para parámetros genéricos.
+        const unitForKey = (k: string): string => {
+          if (k.endsWith('_db')) return ' dB';
+          if (k.endsWith('_hz')) return ' Hz';
+          if (k.endsWith('_ms')) return ' ms';
+          if (k.endsWith('_sec')) return ' s';
+          if (k.endsWith('_phon')) return ' phon';
+          if (k.endsWith('_lufs')) return ' LUFS';
+          if (k.endsWith('_kbps')) return ' kbps';
+          return '';
+        };
         info.innerHTML =
           entries.length === 0
             ? '<em>Sin parámetros editables (vista solamente)</em>'
@@ -845,7 +842,7 @@ function openDetail(insertId: string): void {
                     // porque objetos arbitrarios pueden contener `<` en toString).
                     `<li><code>${escapeHtml(k)}</code>: ${
                       typeof v === 'number'
-                        ? escapeHtml(v.toFixed(2))
+                        ? escapeHtml(v.toFixed(2) + unitForKey(k))
                         : escapeHtml(String(v ?? ''))
                     }</li>`,
                 )
@@ -981,7 +978,7 @@ function renderChainOutput(blob: Blob, originalName: string, results: ChainResul
     </div>
     <audio controls preload="metadata" src="${chainUrl}" data-chain-audio></audio>
     <div class="chain-output-actions">
-      <a class="btn btn-primary" href="${chainUrl}" download="chain_${(originalName || 'master').replace(/\.[^/.]+$/, '')}.wav">Descargar Master</a>
+      <a class="btn btn-primary" href="${chainUrl}" download="chain_${escapeHtml((originalName || 'master').replace(/\.[^/.]+$/, ''))}.wav">Descargar Master</a>
       <button class="btn btn-secondary" type="button" id="chainABBtn">Comparar con original</button>
     </div>
   `;

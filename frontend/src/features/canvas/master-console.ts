@@ -1,29 +1,47 @@
 // master-console.ts — main mastering console. Port of dist/js/15-master-console.js.
 
 import { audioTap } from '../../core/audio-tap';
+import { lgmdm } from '../../core/lgmdm';
+import { byId } from '../../core/dom';
+import { bindOnce } from '../../core/ui';
+import { getPrefersReducedMotion, fitCanvas } from '../../core/utils';
 
-// Bridge to the LGMDM global namespace.
-// TODO(U-2): `lgmdm(): any` es la raíz `any` de este archivo; alimenta ~20
-// accesos `(window.LGMDM as LGMDMNamespace)?.X` (ab, previewController, mixerEngine,
-// mixer, reference, proFeatures.audioTap, visualizerRender, params, state, ui,
-// utils, metrics, console). Migrar a un slice tipado cascada a todos esos
-// usos y choca con el trabajo de allocs de Agent 3 (per-frame draw, ~líneas
-// 250-450). Migración dedicada pendiente. Se migraron los 4 `as any`
-// aislados fuera de la región de draw (líneas 136, 644, 795) abajo.
-// Typed slice of window.LGMDM that allows deep indexing (LGMDM.ui.X) like `any`
-// did, but with a non-`any` return signature at the function boundary.
-type LGMDMNamespace = Record<string, any>;
+// Migración U-2 (2026-12-11): sin `any`. Namespace vía el accesor único
+// core/lgmdm (slices core tipados; el resto legacy por índice `[key]: any`
+// del namespace central). `state` tiene interfaz propia con los campos
+// que el módulo efectivamente usa (init + asignaciones perezosas de
+// buffers/cleanups).
 
-function lgmdm(): LGMDMNamespace {
-  return window.LGMDM || (window.LGMDM = {} as LGMDMNamespace);
+interface ConsoleState {
+  raf: number;
+  start: number;
+  playing: boolean;
+  audio: HTMLAudioElement | null;
+  ab: 'master' | 'original';
+  applying: boolean;
+  stageBypass: Record<string, boolean>;
+  metrics: Record<string, unknown> | null;
+  spectrum: number[];
+  waveHistory: Array<{ peak: number; rms: number; gr: number }>;
+  waveHistoryWriteIdx: number;
+  waveHistoryLen: number;
+  timeBuf: Float32Array<ArrayBuffer> | null;
+  wfBuf: Uint8Array<ArrayBuffer> | null;
+  dbOut: Float32Array<ArrayBuffer> | null;
+  eqFreqs: Float32Array<ArrayBuffer> | null;
+  _waveformCleanup: (() => void) | null;
+  _waterfallCleanup: (() => void) | null;
+  _eqChainCleanup: (() => void) | null;
+  _windowListeners: AbortController | null;
+  _fileNameObserver: MutationObserver | null;
+  unsubscribeMetrics: (() => void) | null;
 }
 
 (() => {
   'use strict';
-  const root = (window.LGMDM = window.LGMDM || {}) as LGMDMNamespace;
-  root.masterConsole = root.masterConsole || {};
-  const LGMDM = root;
-  const state: any = {
+  const LGMDM = lgmdm();
+  LGMDM.masterConsole = LGMDM.masterConsole || {};
+  const state: ConsoleState = {
     raf: 0, start: performance.now(), playing: false, audio: null,
     ab: 'master', applying: false,
     stageBypass: { input: false, comp: false, stereo: false, limiter: false },
@@ -33,6 +51,9 @@ function lgmdm(): LGMDMNamespace {
     waveHistory: (() => { const a: Array<{ peak: number; rms: number; gr: number }> = []; for (let i = 0; i < 90; i++) a.push({ peak: 0, rms: 0, gr: 0 }); return a; })(),
     waveHistoryWriteIdx: 0,
     waveHistoryLen: 0,
+    timeBuf: null, wfBuf: null, dbOut: null, eqFreqs: null,
+    _waveformCleanup: null, _waterfallCleanup: null, _eqChainCleanup: null,
+    _windowListeners: null, _fileNameObserver: null, unsubscribeMetrics: null,
   };
 
   const refs = {
@@ -44,7 +65,7 @@ function lgmdm(): LGMDMNamespace {
   };
 
   function mirror(srcId: string, dstId: string) {
-    const src = LGMDM.dom.byId(srcId) as HTMLInputElement | null, dst = LGMDM.dom.byId(dstId) as HTMLInputElement | null;
+    const src = byId(srcId) as HTMLInputElement | null, dst = byId(dstId) as HTMLInputElement | null;
     if (!src || !dst) return;
     dst.value = src.value;
     const event: string = dst.tagName === 'SELECT' || dst.type === 'checkbox' ? 'change' : 'input';
@@ -70,7 +91,7 @@ function lgmdm(): LGMDMNamespace {
     };
     const related = relatedMap[stage] || [];
     related.forEach((id: string) => {
-      const el = LGMDM.dom.byId(id);
+      const el = byId<HTMLInputElement>(id);
       if (!el) return;
       if (state.stageBypass[stage]) {
         if (el.dataset.consoleSaved == null) el.dataset.consoleSaved = el.value;
@@ -86,19 +107,20 @@ function lgmdm(): LGMDMNamespace {
   }
 
   function updateReadouts() {
-    const input = Number(LGMDM.dom.byId('s-ingain')?.value ?? 0);
-    const ct = Number(LGMDM.dom.byId('s-thresh')?.value ?? -18);
-    const cr = Number(LGMDM.dom.byId('s-ratio')?.value ?? 4);
-    const sw = Number(LGMDM.dom.byId('s-width')?.value ?? 1);
-    const ceil = Number(LGMDM.dom.byId('s-ceiling')?.value ?? .891);
-    if (LGMDM.dom.byId('consoleInputReadout')) LGMDM.dom.byId('consoleInputReadout').textContent = formatDb(input);
-    if (LGMDM.dom.byId('consoleCompReadout')) LGMDM.dom.byId('consoleCompReadout').textContent = `${ct.toFixed(1)} dB · ${cr.toFixed(1)}:1`;
-    if (LGMDM.dom.byId('consoleStereoReadout')) LGMDM.dom.byId('consoleStereoReadout').textContent = `${Math.round(sw * 100)}%`;
-    if (LGMDM.dom.byId('consoleLimiterControlReadout')) LGMDM.dom.byId('consoleLimiterControlReadout').textContent = `${ceilingDb(ceil).toFixed(1)} dB`;
-    if (LGMDM.dom.byId('consoleInputGr')) LGMDM.dom.byId('consoleInputGr').textContent = formatDb(input);
-    if (LGMDM.dom.byId('consoleStereoGr')) LGMDM.dom.byId('consoleStereoGr').textContent = `WIDTH ${Math.round(sw * 100)}%`;
-    if (LGMDM.dom.byId('consoleLimiterReadout')) LGMDM.dom.byId('consoleLimiterReadout').textContent = `CEILING ${ceilingDb(ceil).toFixed(1)}`;
-    if (LGMDM.dom.byId('consoleCompGr')) LGMDM.dom.byId('consoleCompGr').textContent = `GR 0.0 dB`;
+    const input = Number(byId<HTMLInputElement>('s-ingain')?.value ?? 0);
+    const ct = Number(byId<HTMLInputElement>('s-thresh')?.value ?? -18);
+    const cr = Number(byId<HTMLInputElement>('s-ratio')?.value ?? 4);
+    const sw = Number(byId<HTMLInputElement>('s-width')?.value ?? 1);
+    const ceil = Number(byId<HTMLInputElement>('s-ceiling')?.value ?? .891);
+    const setText = (id: string, text: string): void => { const el = byId(id); if (el) el.textContent = text; };
+    setText('consoleInputReadout', formatDb(input));
+    setText('consoleCompReadout', `${ct.toFixed(1)} dB · ${cr.toFixed(1)}:1`);
+    setText('consoleStereoReadout', `${Math.round(sw * 100)}%`);
+    setText('consoleLimiterControlReadout', `${ceilingDb(ceil).toFixed(1)} dB`);
+    setText('consoleInputGr', formatDb(input));
+    setText('consoleStereoGr', `WIDTH ${Math.round(sw * 100)}%`);
+    setText('consoleLimiterReadout', `CEILING ${ceilingDb(ceil).toFixed(1)}`);
+    setText('consoleCompGr', `GR 0.0 dB`);
   }
 
   function updateStageCards() {
@@ -113,11 +135,11 @@ function lgmdm(): LGMDMNamespace {
 
   function setAB(mode: 'master' | 'original') {
     state.ab = mode;
-    LGMDM.dom.byId('consoleABReadout')?.replaceChildren(document.createTextNode(mode === 'master' ? 'MASTER' : 'ORIGINAL'));
-    LGMDM.dom.byId('consoleABMaster')?.classList.toggle('active', mode === 'master');
-    LGMDM.dom.byId('consoleABOriginal')?.classList.toggle('active', mode === 'original');
-    if (typeof (window.LGMDM as LGMDMNamespace)?.ab?.setMode === 'function') {
-      try { (window.LGMDM as LGMDMNamespace).ab.setMode(mode); return; } catch (_) {}
+    byId('consoleABReadout')?.replaceChildren(document.createTextNode(mode === 'master' ? 'MASTER' : 'ORIGINAL'));
+    byId('consoleABMaster')?.classList.toggle('active', mode === 'master');
+    byId('consoleABOriginal')?.classList.toggle('active', mode === 'original');
+    if (typeof LGMDM.ab?.setMode === 'function') {
+      try { LGMDM.ab.setMode(mode); return; } catch (_) {}
     }
     const audio = getPreviewAudio();
     if (audio) audio.dataset.abMode = mode;
@@ -133,14 +155,14 @@ function lgmdm(): LGMDMNamespace {
     document.querySelectorAll('#previewAudioWrap audio, #mxrServerPreviewAudio').forEach((a) => {
       try { (a as HTMLAudioElement).pause(); (a as HTMLAudioElement).currentTime = 0; } catch (_) {}
     });
-    (window.LGMDM as LGMDMNamespace)?.previewController?.stop?.();
+    LGMDM.previewController?.stop?.();
     // FIX C2: mixer.stopPreview doesn't exist (it's on mixerEngine or mixer.functions).
-    (window.LGMDM as LGMDMNamespace)?.mixerEngine?.stopPreview?.(true);
-    (window.LGMDM as LGMDMNamespace)?.mixer?.functions?.stopPreview?.(true);
+    LGMDM.mixerEngine?.stopPreview?.(true);
+    LGMDM.mixer?.functions?.stopPreview?.(true);
     // FIX C2: ab.stop doesn't exist — use the global stopABPlayer or ab.teardown.
-    if (typeof (window as any).stopABPlayer === 'function') (window as any).stopABPlayer();
-    (window.LGMDM as LGMDMNamespace)?.ab?.stop?.();
-    (window.LGMDM as LGMDMNamespace)?.reference?.stopRefPreview?.();
+    if (typeof window.stopABPlayer === 'function') window.stopABPlayer();
+    LGMDM.ab?.stop?.();
+    LGMDM.reference?.stopRefPreview?.();
   }
   function formatTime(sec: number): string {
     if (!Number.isFinite(sec)) return '--:--';
@@ -149,10 +171,10 @@ function lgmdm(): LGMDMNamespace {
     return `${m}:${s}`;
   }
 
-  function metricAmp(db: number | null | undefined, floor: number = -72): number { return window.clamp01((Number(db ?? floor) - floor) / (0 - floor)); }
+  function metricAmp(db: unknown, floor: number = -72): number { return window.clamp01((Number(db ?? floor) - floor) / (0 - floor)); }
 
-  function ensureScopeTap(): any {
-    const tapApi = (window.LGMDM as LGMDMNamespace)?.proFeatures?.audioTap;
+  function ensureScopeTap(): ReturnType<typeof audioTap.ensure> {
+    const tapApi = LGMDM.proFeatures?.audioTap;
     if (!tapApi?.ensure) return null;
     try { return tapApi.ensure(); } catch (_) { return null; }
   }
@@ -176,12 +198,23 @@ function lgmdm(): LGMDMNamespace {
     ctx.stroke();
   }
 
+  // Batch de medidas por frame: el tick lee los rects de los 3 canvas ANTES
+  // de escribir (draws + textContent), así ningún getBoundingClientRect
+  // fuerza un reflow síncrono a mitad de frame (read→write→read clásico).
+  // Fuera del tick (callbacks de ResizeObserver) mide en vivo, una sola vez.
+  let frameRects: Map<string, { width: number; height: number }> | null = null;
+  function measureCanvas(canvas: HTMLCanvasElement, id: string): { width: number; height: number } {
+    const cached = frameRects?.get(id);
+    if (cached) return cached;
+    const r = canvas.getBoundingClientRect();
+    return { width: r.width, height: r.height };
+  }
+
   function drawWaveform() {
-    const canvas = LGMDM.dom.byId('lgmdmWaveformCanvas'); if (!canvas) return;
-    const rect = canvas.getBoundingClientRect(); const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(320, Math.floor(rect.width * dpr)), h = Math.max(120, Math.floor(rect.height * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const ctx = canvas.getContext('2d');
+    const canvas = byId<HTMLCanvasElement>('lgmdmWaveformCanvas'); if (!canvas) return;
+    const rect = measureCanvas(canvas, 'lgmdmWaveformCanvas'); const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const { width: w, height: h } = fitCanvas(canvas, Math.max(rect.width, 320 / dpr), Math.max(rect.height, 120 / dpr), dpr, 'device');
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
     // FIX M11: reset the transform so we operate in device pixels (setupCanvasResize
     // may have left a dpr-scale transform that would double our drawing).
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -259,11 +292,10 @@ function lgmdm(): LGMDMNamespace {
   }
 
   function drawWaterfall() {
-    const canvas = LGMDM.dom.byId('lgmdmWaterfallCanvas'); if (!canvas) return;
-    const rect = canvas.getBoundingClientRect(); const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(320, Math.floor(rect.width * dpr)), h = Math.max(80, Math.floor(rect.height * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const ctx = canvas.getContext('2d');
+    const canvas = byId<HTMLCanvasElement>('lgmdmWaterfallCanvas'); if (!canvas) return;
+    const rect = measureCanvas(canvas, 'lgmdmWaterfallCanvas'); const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const { width: w, height: h } = fitCanvas(canvas, Math.max(rect.width, 320 / dpr), Math.max(rect.height, 80 / dpr), dpr, 'device');
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const playing = isSignalPlaying();
     const tap = playing ? ensureScopeTap() : null;
@@ -281,7 +313,7 @@ function lgmdm(): LGMDMNamespace {
       state.wfBuf = new Uint8Array(an.frequencyBinCount);
     }
     try { an.getByteFrequencyData(state.wfBuf); } catch (_) { return; }
-    const vr = (window.LGMDM as LGMDMNamespace)?.visualizerRender;
+    const vr = LGMDM.visualizerRender;
     if (vr?.drawWaterfallFrame) {
       vr.drawWaterfallFrame(canvas, ctx, state.wfBuf);
       return;
@@ -403,12 +435,11 @@ function lgmdm(): LGMDMNamespace {
   }
 
   function drawEqChainResponse() {
-    const canvas = LGMDM.dom.byId('eqChainResponseCanvas'); if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
+    const canvas = byId<HTMLCanvasElement>('eqChainResponseCanvas'); if (!canvas) return;
+    const rect = measureCanvas(canvas, 'eqChainResponseCanvas');
     if (rect.width < 4 || rect.height < 4) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = Math.floor(rect.width * dpr), H = Math.floor(rect.height * dpr);
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    const { width: W, height: H } = fitCanvas(canvas, rect.width, rect.height, dpr, 'css');
     const ctx = canvas.getContext('2d'); if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
@@ -418,10 +449,11 @@ function lgmdm(): LGMDMNamespace {
     const freqs = state.eqFreqs;
     const fMin = Math.log10(20), fMax = Math.log10(20000);
     for (let i = 0; i < N; i++) freqs[i] = Math.pow(10, fMin + (fMax - fMin) * i / (N - 1));
-    let params: Record<string, any> = {};
-    try { params = ((window.LGMDM as LGMDMNamespace)?.params?.collect?.() || {}); } catch (_) {}
-    const audio: any = state.audio || document.querySelector('#previewAudioWrap audio');
-    const fs = (audio && Number.isFinite(audio.sampleRate) && audio.sampleRate > 0) ? audio.sampleRate : 48000;
+    let params: Record<string, unknown> = {};
+    try { params = (LGMDM.params?.collect?.() || {}); } catch (_) {}
+    const audio = state.audio || document.querySelector<HTMLAudioElement>('#previewAudioWrap audio');
+    const sr = audio ? Number((audio as { sampleRate?: unknown }).sampleRate) : NaN;
+    const fs = Number.isFinite(sr) && sr > 0 ? sr : 48000;
     const dbMin = -24, dbMax = 24;
     const dbArr = computeEqChainResponse(params, freqs, fs);
     const cw = rect.width, ch = rect.height;
@@ -459,31 +491,33 @@ function lgmdm(): LGMDMNamespace {
   }
 
   function drawConsoleSpectrum() {
-    const canvas = LGMDM.dom.byId('lgmdmConsoleSpectrum'); if (!canvas) return;
+    const canvas = byId<HTMLCanvasElement>('lgmdmConsoleSpectrum'); if (!canvas) return;
     const m = state.metrics || {};
     // El backend emite varios formatos según el endpoint:
     //   1) analysis → m.spectrum_bands_db (28 objetos {freq_hz, db}) y m.fft_spectrum.magnitudes_db
     //   2) preview live → m.meters.spectrum.bands_db (32 bandas con freq_edges)
     //   3) master chain → m.chain_meters no tiene spectrum
-    const s28 = Array.isArray(m.spectrum_bands_db) ? m.spectrum_bands_db : null;
-    const fftMags = Array.isArray(m.fft_spectrum?.magnitudes_db) ? m.fft_spectrum.magnitudes_db : null;
-    const s7 = (m.spectrum && typeof m.spectrum === 'object') ? m.spectrum : null;
-    let bands = null; let edges = null;
-    if (s28 && s28.length > 0 && typeof s28[0] === 'object' && 'db' in s28[0]) {
-      bands = s28.map((b: any) => Number(b.db));
-      edges = [s28[0].freq_hz * 0.9, ...s28.map((b: any) => Number(b.freq_hz))];
+    const s28 = Array.isArray(m.spectrum_bands_db) ? (m.spectrum_bands_db as unknown[]) : null;
+    const fftRaw = (m.fft_spectrum && typeof m.fft_spectrum === 'object')
+      ? (m.fft_spectrum as Record<string, unknown>).magnitudes_db : undefined;
+    const fftMags = Array.isArray(fftRaw) ? fftRaw : null;
+    const s7 = (m.spectrum && typeof m.spectrum === 'object') ? (m.spectrum as Record<string, unknown>) : null;
+    let bands: number[] | null = null; let edges: number[] | null = null;
+    if (s28 && s28.length > 0 && typeof s28[0] === 'object' && s28[0] !== null && 'db' in (s28[0] as Record<string, unknown>)) {
+      const rec28 = s28.map((b) => (b && typeof b === 'object' ? (b as Record<string, unknown>) : {}));
+      bands = rec28.map((b) => Number(b.db));
+      edges = [Number(rec28[0].freq_hz) * 0.9, ...rec28.map((b) => Number(b.freq_hz))];
     } else if (fftMags) {
-      bands = fftMags.map((v: any) => Number(v));
+      bands = fftMags.map((v: unknown) => Number(v));
     } else if (s7) {
       const order = ['sub_bass', 'bass', 'low_mid', 'mid', 'upper_mid', 'presence', 'air'];
       bands = order.map((k) => Number(s7[k])).filter(Number.isFinite);
       edges = [20, 80, 250, 500, 2000, 4000, 8000];
     }
-    const rect = canvas.getBoundingClientRect();
+    const rect = measureCanvas(canvas, 'lgmdmConsoleSpectrum');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(320, Math.floor(rect.width * dpr)), h = Math.max(120, Math.floor(rect.height * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const ctx = canvas.getContext('2d');
+    const { width: w, height: h } = fitCanvas(canvas, Math.max(rect.width, 320 / dpr), Math.max(rect.height, 120 / dpr), dpr, 'device');
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
     if (!bands || bands.length === 0) return;
@@ -515,7 +549,7 @@ function lgmdm(): LGMDMNamespace {
   }
 
   function updateConsoleStereoVu() {
-    const l = LGMDM.dom.byId('consoleMeterL'), r = LGMDM.dom.byId('consoleMeterR'); if(!l || !r) return;
+    const l = byId('consoleMeterL'), r = byId('consoleMeterR'); if(!l || !r) return;
     const m=state.metrics||{}; const peak=metricAmp(m.peak_db,-60); const corr=Math.max(-1,Math.min(1,Number(m.stereo_correlation ?? 1)));
     const spread=(1-Math.max(0,corr))*0.18;
     l.style.height=`${Math.max(3,Math.min(100,(peak*(1+spread))*100))}%`;
@@ -523,17 +557,17 @@ function lgmdm(): LGMDMNamespace {
     l.style.opacity = corr < 0 ? '1' : '.92'; r.style.opacity = corr < 0 ? '1' : '.92';
   }
 
-  function setStatus(text: string, active: boolean = false): void { LGMDM.dom.byId('consoleStatus')?.replaceChildren(document.createTextNode(text)); document.querySelector('.lg-status-dot')?.classList.toggle('active', active); }
+  function setStatus(text: string, active: boolean = false): void { byId('consoleStatus')?.replaceChildren(document.createTextNode(text)); document.querySelector('.lg-status-dot')?.classList.toggle('active', active); }
   function syncTrackInfo() {
     const file = LGMDM.state?.selectedFile ?? null;
     if(!file){
-      LGMDM.dom.byId('consoleTrackTitle')?.replaceChildren(document.createTextNode('Sin archivo cargado'));
-      LGMDM.dom.byId('consoleTrackMeta')?.replaceChildren(document.createTextNode('Esperando señal'));
+      byId('consoleTrackTitle')?.replaceChildren(document.createTextNode('Sin archivo cargado'));
+      byId('consoleTrackMeta')?.replaceChildren(document.createTextNode('Esperando señal'));
       return;
     }
     const title=file.name.replace(/\.[^/.]+$/,'');
-    LGMDM.dom.byId('consoleTrackTitle')?.replaceChildren(document.createTextNode(title));
-    LGMDM.dom.byId('consoleTrackMeta')?.replaceChildren(document.createTextNode(`${file.type||'audio'} · ${(file.size/1024/1024).toFixed(1)} MB`));
+    byId('consoleTrackTitle')?.replaceChildren(document.createTextNode(title));
+    byId('consoleTrackMeta')?.replaceChildren(document.createTextNode(`${file.type||'audio'} · ${(file.size/1024/1024).toFixed(1)} MB`));
     setStatus('Audio cargado · listo para analizar',true);
   }
   // Re-entry guards (MX-13). syncChainMeters can be invoked multiple times per
@@ -543,9 +577,9 @@ function lgmdm(): LGMDMNamespace {
   // into one re-execution.
   let _metersSyncInFlight = false;
   let _metersSyncPending = false;
-  let _lastMetrics: Record<string, any> | null = null;
+  let _lastMetrics: Record<string, unknown> | null = null;
 
-  function updateConsoleMetrics(metrics: Record<string, any> | null): void {
+  function updateConsoleMetrics(metrics: Record<string, unknown> | null): void {
     if (!metrics) return;
     state.metrics = metrics;
     const peak = Number(metrics.peak_db);
@@ -554,42 +588,44 @@ function lgmdm(): LGMDMNamespace {
     const truePeak = Number(metrics.true_peak_db);
     const corr = Number(metrics.stereo_correlation);
 
-    const pEl = LGMDM.dom.byId('consolePeak');
+    const pEl = byId('consolePeak');
     if (pEl && Number.isFinite(peak)) pEl.textContent = `${peak.toFixed(1)} dB`;
 
-    const lEl = LGMDM.dom.byId('consoleLufs');
+    const lEl = byId('consoleLufs');
     if (lEl && Number.isFinite(lufs)) lEl.textContent = `${lufs.toFixed(1)} LUFS`;
 
-    const tpEl = LGMDM.dom.byId('consoleTruePeak');
+    const tpEl = byId('consoleTruePeak');
     if (tpEl && Number.isFinite(truePeak)) tpEl.textContent = `${truePeak.toFixed(1)} dBTP`;
 
-    const rEl = LGMDM.dom.byId('consoleRms');
+    const rEl = byId('consoleRms');
     if (rEl && Number.isFinite(rms)) rEl.textContent = `${rms.toFixed(1)} dB`;
 
-    const cEl = LGMDM.dom.byId('consoleCorr');
+    const cEl = byId('consoleCorr');
     if (cEl && Number.isFinite(corr)) cEl.textContent = `${corr.toFixed(2)}`;
 
     updateConsoleStereoVu();
     syncChainMeters(metrics);
   }
 
-  function syncChainMeters(metrics: Record<string, any> | null): void {
+  function syncChainMeters(metrics: Record<string, unknown> | null): void {
     if (metrics) _lastMetrics = metrics;
     if (_metersSyncInFlight) { _metersSyncPending = true; return; }
     _metersSyncInFlight = true;
     try {
       if (!_lastMetrics) return;
-      const chain = _lastMetrics.chain_meters || _lastMetrics.chainMeters || {};
-      const comp = chain.comp || _lastMetrics.comp_meters || {};
-      const glue = chain.glue || _lastMetrics.glue_meters || {};
-      const limiter = chain.limiter || _lastMetrics.limiter_meters || {};
+      const asRec = (v: unknown): Record<string, unknown> =>
+        (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+      const chain = { ...asRec(_lastMetrics.chainMeters), ...asRec(_lastMetrics.chain_meters) };
+      const comp = asRec(chain.comp) ?? asRec(_lastMetrics.comp_meters);
+      const glue = asRec(chain.glue) ?? asRec(_lastMetrics.glue_meters);
+      const limiter = asRec(chain.limiter) ?? asRec(_lastMetrics.limiter_meters);
       const compGr = Number(comp.gr_db ?? _lastMetrics.comp_gr_db ?? 0);
       const glueGr = Number(glue.gr_db ?? 0);
       const limGr = Number(limiter.gr_db ?? _lastMetrics.limiter_gr_db ?? 0);
-      if (LGMDM.dom.byId('consoleCompGr')) LGMDM.dom.byId('consoleCompGr').textContent = `GR ${(Number.isFinite(compGr)?compGr:0).toFixed(1)} dB`;
-      if (LGMDM.dom.byId('consoleLimiterGr')) LGMDM.dom.byId('consoleLimiterGr').textContent = `GR ${(Number.isFinite(limGr)?limGr:0).toFixed(1)} dB`;
-      const glueReadout = LGMDM.dom.byId('consoleGlueGr'); if (glueReadout) glueReadout.textContent = `GR ${(Number.isFinite(glueGr)?glueGr:0).toFixed(1)} dB`;
-      if (LGMDM.dom.byId('consoleOutputReadout')) LGMDM.dom.byId('consoleOutputReadout').textContent = _lastMetrics.output_lufs != null ? `${Number(_lastMetrics.output_lufs).toFixed(1)} LUFS` : (LGMDM.dom.byId('consoleLufs')?.textContent || '-∞ LUFS');
+      const compGrEl = byId('consoleCompGr'); if (compGrEl) compGrEl.textContent = `GR ${(Number.isFinite(compGr)?compGr:0).toFixed(1)} dB`;
+      const limGrEl = byId('consoleLimiterGr'); if (limGrEl) limGrEl.textContent = `GR ${(Number.isFinite(limGr)?limGr:0).toFixed(1)} dB`;
+      const glueReadout = byId('consoleGlueGr'); if (glueReadout) glueReadout.textContent = `GR ${(Number.isFinite(glueGr)?glueGr:0).toFixed(1)} dB`;
+      const outReadout = byId('consoleOutputReadout'); if (outReadout) outReadout.textContent = _lastMetrics.output_lufs != null ? `${Number(_lastMetrics.output_lufs).toFixed(1)} LUFS` : (byId('consoleLufs')?.textContent || '-∞ LUFS');
     } finally {
       _metersSyncInFlight = false;
       if (_metersSyncPending) {
@@ -599,13 +635,13 @@ function lgmdm(): LGMDMNamespace {
     }
   }
 
-  root.masterConsole.syncChainMeters = syncChainMeters;
+  LGMDM.masterConsole.syncChainMeters = syncChainMeters;
 
         function scheduleConsolePreview(){
     if (state.applying) return;
-    clearTimeout(root.masterConsole.previewTimer);
-    root.masterConsole.previewTimer = setTimeout(() => {
-      (window.LGMDM as LGMDMNamespace)?.previewController?.request?.();
+    clearTimeout(LGMDM.masterConsole.previewTimer);
+    LGMDM.masterConsole.previewTimer = setTimeout(() => {
+      LGMDM?.previewController?.request?.();
     }, 350);
   }
 
@@ -614,15 +650,15 @@ function lgmdm(): LGMDMNamespace {
     if (wired) return;
     wired = true;
     mirror(refs.input[0], refs.input[1]); mirror(refs.compThreshold[0], refs.compThreshold[1]); mirror(refs.compRatio[0], refs.compRatio[1]); mirror(refs.stereo[0], refs.stereo[1]); mirror(refs.limiter[0], refs.limiter[1]);
-    const _waveformCanvas = LGMDM.dom.byId('lgmdmWaveformCanvas');
+    const _waveformCanvas = byId<HTMLCanvasElement>('lgmdmWaveformCanvas');
     if (_waveformCanvas && typeof window.setupCanvasResize === 'function') {
       state._waveformCleanup = window.setupCanvasResize(_waveformCanvas, () => drawWaveform());
     }
-    const _waterfallCanvas = LGMDM.dom.byId('lgmdmWaterfallCanvas');
+    const _waterfallCanvas = byId<HTMLCanvasElement>('lgmdmWaterfallCanvas');
     if (_waterfallCanvas && typeof window.setupCanvasResize === 'function') {
       state._waterfallCleanup = window.setupCanvasResize(_waterfallCanvas, () => drawWaterfall());
     }
-    const _eqChainCanvas = LGMDM.dom.byId('eqChainResponseCanvas');
+    const _eqChainCanvas = byId<HTMLCanvasElement>('eqChainResponseCanvas');
     if (_eqChainCanvas && typeof window.setupCanvasResize === 'function') {
       state._eqChainCleanup = window.setupCanvasResize(_eqChainCanvas, () => drawEqChainResponse());
     }
@@ -634,42 +670,41 @@ function lgmdm(): LGMDMNamespace {
     }
     const wl = state._windowListeners;
     window.addEventListener('lgmdm:preview-ready', () => { ensureScopeTap(); }, { signal: wl.signal });
-    LGMDM.dom.byId('consoleAnalyzeBtn')?.addEventListener('click',()=>{LGMDM.dom.byId('btnAnalyze')?.click();setStatus('Analizando audio…',true);});
-    LGMDM.dom.byId('consoleMasterBtn')?.addEventListener('click',()=>{LGMDM.dom.byId('btnMasterAsync')?.click();setStatus('Mastering en cola…',true);});
-    LGMDM.dom.byId('consolePlayBtn')?.addEventListener('click',()=>{
+    byId('consoleAnalyzeBtn')?.addEventListener('click',()=>{byId('btnAnalyze')?.click();setStatus('Analizando audio…',true);});
+    byId('consoleMasterBtn')?.addEventListener('click',()=>{byId('btnMasterAsync')?.click();setStatus('Mastering en cola…',true);});
+    byId('consolePlayBtn')?.addEventListener('click',()=>{
       const audio=getPreviewAudio();
-      if(!audio || !(window.LGMDM as LGMDMNamespace)?.previewController?.isReady?.()) {
+      if(!audio || !LGMDM?.previewController?.isReady?.()) {
         return setStatus('El Preview todavía no está listo: debe terminar el procesamiento del servidor.');
       }
-      const pb = LGMDM.dom.byId('consolePlayBtn');
-      if(audio.paused){audio.play().catch((e: Error)=>setStatus('No se pudo reproducir el Preview: '+e.message));pb.textContent='❚❚';pb.setAttribute('aria-pressed','true');state.playing=true;state.start=performance.now();setStatus('Preview reproduciendo',true);}else{audio.pause();pb.textContent='▶';pb.setAttribute('aria-pressed','false');state.playing=false;setStatus('Preview en pausa');}
+      const pb = byId('consolePlayBtn');
+      if(audio.paused){audio.play().catch((e: Error)=>setStatus('No se pudo reproducir el Preview: '+e.message));if(pb)pb.textContent='❚❚';pb?.setAttribute('aria-pressed','true');state.playing=true;state.start=performance.now();setStatus('Preview reproduciendo',true);}else{audio.pause();if(pb)pb.textContent='▶';pb?.setAttribute('aria-pressed','false');state.playing=false;setStatus('Preview en pausa');}
     });
-    LGMDM.dom.byId('consoleStopBtn')?.addEventListener('click',()=>{
+    byId('consoleStopBtn')?.addEventListener('click',()=>{
       stopAllPlayback();
-      state.playing=false;LGMDM.dom.byId('consolePlayBtn').textContent='▶';setStatus('Preview detenido');
+      state.playing=false;const pbStop = byId('consolePlayBtn'); if (pbStop) pbStop.textContent='▶';setStatus('Preview detenido');
     });
-    const livePreviewToggle = LGMDM.dom.byId('s-livepreview');
+    const livePreviewToggle = byId<HTMLInputElement>('s-livepreview');
     if (livePreviewToggle) {
-      const bind = (window.LGMDM as LGMDMNamespace).ui.bindOnce;
-      bind(livePreviewToggle, 'change', (ev: Event) => {
+      bindOnce(livePreviewToggle, 'change', (ev: Event) => {
         if (ev && ev.isTrusted === false) return;
         if (livePreviewToggle.checked && LGMDM.state?.selectedFile) {
           setStatus('Preview habilitado · procesando en servidor…', true);
-          (window.LGMDM as LGMDMNamespace)?.previewController?.request?.();
+          LGMDM?.previewController?.request?.();
         } else if (!livePreviewToggle.checked) {
-          (window.LGMDM as LGMDMNamespace)?.previewController?.stop?.();
+          LGMDM.previewController?.stop?.();
           setStatus('Preview deshabilitado');
         }
       }, 'server-preview-toggle-console');
     }
-        LGMDM.dom.byId('consoleABMaster')?.addEventListener('click',()=>setAB('master')); LGMDM.dom.byId('consoleABOriginal')?.addEventListener('click',()=>setAB('original')); LGMDM.dom.byId('consoleABToggle')?.addEventListener('click',toggleAB);
+        byId('consoleABMaster')?.addEventListener('click',()=>setAB('master')); byId('consoleABOriginal')?.addEventListener('click',()=>setAB('original')); byId('consoleABToggle')?.addEventListener('click',toggleAB);
     document.querySelectorAll('.lg-stage-card').forEach((btn: Element) => btn.addEventListener('click', () => toggleStage((btn as HTMLElement).dataset.stage as 'input' | 'comp' | 'stereo' | 'limiter')));
     document.querySelectorAll('.lg-chain-node').forEach((btn: Element) => btn.addEventListener('click', () => (document.querySelector(`.sidebar-tab[data-pane="${(btn as HTMLElement).dataset.pane}"]`) as HTMLElement | null)?.click()));
-    LGMDM.dom.byId('consoleShowChain')?.addEventListener('click', () => (document.querySelector('.sidebar-tab[data-pane="pane-cadena"]') as HTMLElement | null)?.click());
-    LGMDM.dom.byId('btnAnalyze')?.addEventListener('click',()=>setStatus('Analizando audio…',true)); LGMDM.dom.byId('btnMasterAsync')?.addEventListener('click',()=>setStatus('Mastering en cola…',true)); LGMDM.dom.byId('btnMasterSync')?.addEventListener('click',()=>setStatus('Mastering en proceso…',true));
-    LGMDM.dom.byId('fileInput')?.addEventListener('change',syncTrackInfo);
+    byId('consoleShowChain')?.addEventListener('click', () => (document.querySelector('.sidebar-tab[data-pane="pane-cadena"]') as HTMLElement | null)?.click());
+    byId('btnAnalyze')?.addEventListener('click',()=>setStatus('Analizando audio…',true)); byId('btnMasterAsync')?.addEventListener('click',()=>setStatus('Mastering en cola…',true)); byId('btnMasterSync')?.addEventListener('click',()=>setStatus('Mastering en proceso…',true));
+    byId('fileInput')?.addEventListener('change',syncTrackInfo);
     window.addEventListener('lgmdm:preview-state', (ev: Event) => {
-      const btn = LGMDM.dom.byId('consolePlayBtn');
+      const btn = byId<HTMLButtonElement>('consolePlayBtn');
       const detail = ((ev as CustomEvent).detail || {}) as { state?: string; text?: string };
       if (btn) btn.disabled = detail.state !== 'ready';
       if (detail.state === 'ready') setStatus('Preview completo listo para reproducir', true);
@@ -677,25 +712,40 @@ function lgmdm(): LGMDMNamespace {
       else if (detail.state === 'disabled') setStatus(detail.text || 'Preview deshabilitado');
     }, { signal: wl.signal });
     syncTrackInfo(); updateReadouts(); updateStageCards();
-    const observer=new MutationObserver(syncTrackInfo); const fileName=LGMDM.dom.byId('fileName'); if(fileName)observer.observe(fileName,{childList:true,subtree:true,characterData:true});
+    const observer=new MutationObserver(syncTrackInfo); const fileName=byId('fileName'); if(fileName)observer.observe(fileName,{childList:true,subtree:true,characterData:true});
     state._fileNameObserver = observer;
+    let idleDrawn = false;
     const tick=()=>{
       if (!wired) return;
-      if ((window.LGMDM as LGMDMNamespace).utils.prefersReducedMotion()) {
+      if (getPrefersReducedMotion()) {
         state.raf = 0;
         return;
       }
+      if (document.hidden) { state.raf = requestAnimationFrame(tick); return; }
       const onConsole = document.body.dataset.workspace === "console";
-      if(onConsole){ drawWaveform(); updateConsoleStereoVu(); drawConsoleSpectrum(); drawEqChainResponse(); }
+      const hasSignal = !!state.audio || !!state.metrics;
+      // Idle sin señal: dibujar una vez (scopes en reposo) y después saltear
+      // los draws por frame hasta que haya audio/métricas.
+      if (onConsole && (hasSignal || !idleDrawn)) {
+        // Medir todo ANTES de escribir (draws/textContent): un solo layout por frame.
+        frameRects = new Map();
+        for (const id of ['lgmdmWaveformCanvas', 'lgmdmConsoleSpectrum', 'eqChainResponseCanvas']) {
+          const c = byId<HTMLCanvasElement>(id);
+          if (c) { const r = c.getBoundingClientRect(); frameRects.set(id, { width: r.width, height: r.height }); }
+        }
+        drawWaveform(); updateConsoleStereoVu(); drawConsoleSpectrum(); drawEqChainResponse();
+        if (!hasSignal) idleDrawn = true;
+      }
+      frameRects = null;
       // FIX C3: drawWaterfall() removed — the visual-suite owns lgmdmWaterfallCanvas
       // with real FFT data (audioTap.ensure()?.analyserWaterfall). Running both
       // renderers caused flicker (two owners on the same canvas).
-      state.audio=getPreviewAudio();
+      if (onConsole || !state.audio || !state.audio.isConnected) state.audio=getPreviewAudio();
       const audio=state.audio;
       if (audio && onConsole) {
-        LGMDM.dom.byId('consoleTime').textContent = formatTime(audio.currentTime);
-        LGMDM.dom.byId('consoleDuration').textContent = formatTime(audio.duration);
-        const ph = LGMDM.dom.byId('consolePlayhead');
+        const timeEl = byId('consoleTime'); if (timeEl) timeEl.textContent = formatTime(audio.currentTime);
+        const durEl = byId('consoleDuration'); if (durEl) durEl.textContent = formatTime(audio.duration);
+        const ph = byId('consolePlayhead');
         if (Number.isFinite(audio.duration) && audio.duration > 0 && ph) ph.style.left = `${audio.currentTime / audio.duration * 100}%`;
       }
       state.raf = requestAnimationFrame(tick);
@@ -714,15 +764,15 @@ function lgmdm(): LGMDMNamespace {
       });
     }
     // Consume the shared Metrics Store instead of wrapping another producer.
-    const metricsStore = (window.LGMDM as LGMDMNamespace)?.metrics;
-    if (metricsStore) {
+    const metricsStore = LGMDM.metrics;
+    if (metricsStore?.subscribe) {
       state.unsubscribeMetrics?.();
-      state.unsubscribeMetrics = metricsStore.subscribe(({ metrics }: any) => {
+      state.unsubscribeMetrics = metricsStore.subscribe(({ metrics }) => {
         updateConsoleMetrics(metrics);
       });
     }
   }
-  root.masterConsole.setStageBypass = (stage: 'input' | 'comp' | 'stereo' | 'limiter', bypass: boolean) => {
+  LGMDM.masterConsole.setStageBypass = (stage: 'input' | 'comp' | 'stereo' | 'limiter', bypass: boolean) => {
     if (!(stage in state.stageBypass)) throw new Error(`[Master Console] etapa desconocida: ${stage}`);
     state.stageBypass[stage] = Boolean(bypass);
     const relatedMap: Record<string, string[]> = {
@@ -732,7 +782,7 @@ function lgmdm(): LGMDMNamespace {
     };
     const related = relatedMap[stage] || [];
     related.forEach((controlId) => {
-      const el = LGMDM.dom.byId(controlId);
+      const el = byId<HTMLInputElement>(controlId);
       if (!el) throw new Error(`[Master Console] falta control técnico #${controlId}`);
       if (state.stageBypass[stage]) {
         if (el.dataset.consoleSaved == null) el.dataset.consoleSaved = el.value;
@@ -748,19 +798,19 @@ function lgmdm(): LGMDMNamespace {
     updateReadouts(); updateStageCards();
     scheduleConsolePreview();
   };
-  root.masterConsole.getChainOverrides = () => ({
+  LGMDM.masterConsole.getChainOverrides = () => ({
     comp_bypass: !!state.stageBypass.comp,
     stereo_bypass: !!state.stageBypass.stereo,
     limiter_bypass: !!state.stageBypass.limiter,
   });
-  root.masterConsole.setAB=setAB; root.masterConsole.toggleAB=toggleAB; root.masterConsole.schedulePreview=scheduleConsolePreview;
-  root.masterConsole.stopAllPlayback=stopAllPlayback;
-  root.console = root.masterConsole;
+  LGMDM.masterConsole.setAB=setAB; LGMDM.masterConsole.toggleAB=toggleAB; LGMDM.masterConsole.schedulePreview=scheduleConsolePreview;
+  LGMDM.masterConsole.stopAllPlayback=stopAllPlayback;
+  LGMDM.console = LGMDM.masterConsole;
   function teardown(){
     if(state.raf){ cancelAnimationFrame(state.raf); state.raf=0; }
     // FIX A5: limpiar previewTimer (línea 572) que antes no se cancelaba en
     // teardown → podía disparar previewController.request() post-teardown.
-    if(root.masterConsole.previewTimer){ clearTimeout(root.masterConsole.previewTimer); root.masterConsole.previewTimer=null; }
+    if(LGMDM.masterConsole.previewTimer){ clearTimeout(LGMDM.masterConsole.previewTimer); LGMDM.masterConsole.previewTimer=null; }
     if(state._windowListeners){ try { state._windowListeners.abort(); } catch (_) {} state._windowListeners=null; }
     if(state._fileNameObserver){ state._fileNameObserver.disconnect(); state._fileNameObserver=null; }
     if(state._waveformCleanup){ state._waveformCleanup(); state._waveformCleanup=null; }
@@ -774,16 +824,16 @@ function lgmdm(): LGMDMNamespace {
     state.dbOut = null; state.eqFreqs = null; _eqFilters.length = 0;
     wired=false;
   }
-  root.masterConsole.teardown=teardown;
+  LGMDM.masterConsole.teardown=teardown;
 
   // FIX A5: el comentario decía "idempotent wire guard (global) — survives
   // HMR reloads" pero `consoleWired` era `let` dentro del IIFE → se reseteaba
   // en cada re-ejecución del módulo (HMR) → NO sobrevivía. Lo movemos a
-  // root.masterConsole.consoleWired (global, persiste entre reloads) para que
+  // LGMDM.masterConsole.consoleWired (global, persiste entre reloads) para que
   // el comentario sea verdad. (Regla 7: comentario que miente = prohibido.)
   function wireOnce() {
-    if ((root.masterConsole as Record<string, unknown>).consoleWired) return;
-    (root.masterConsole as Record<string, unknown>).consoleWired = true;
+    if ((LGMDM.masterConsole as Record<string, unknown>).consoleWired) return;
+    (LGMDM.masterConsole as Record<string, unknown>).consoleWired = true;
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', wire, { once: true });
     } else {
@@ -794,7 +844,7 @@ function lgmdm(): LGMDMNamespace {
   function teardownAll() {
     teardown();
     try { audioTap.teardown(); } catch (_) {}
-    (root.masterConsole as Record<string, unknown>).consoleWired = false;
+    (LGMDM.masterConsole as Record<string, unknown>).consoleWired = false;
   }
   window.addEventListener('beforeunload', teardownAll, { once: true });
 

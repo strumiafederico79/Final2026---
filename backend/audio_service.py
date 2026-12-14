@@ -56,11 +56,6 @@ class AudioService:
             audio = audio[np.newaxis, :]
         return spectrum_analysis_fft(audio, sr, n_fft=n_fft, n_bins=n_bins)
 
-    def read_audio(self, file_path: str) -> Tuple[np.ndarray, int]:
-        audio, sr = librosa.load(file_path, sr=None, mono=False)
-        if audio.ndim == 1:
-            audio = audio[np.newaxis, :]
-        return audio, sr
 
     def get_duration(self, file_path: str) -> Optional[float]:
         try:

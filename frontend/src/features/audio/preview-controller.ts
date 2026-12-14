@@ -1,3 +1,4 @@
+import { lg } from '../../core/lgmdm';
 // features/audio/preview-controller.ts — Server Preview Controller.
 // Port de /root/nuevito/frontend/upstream-frontend/dist/js/30-preview-controller.js
 // (PRODUCTION reference, no del aporte experimental).
@@ -10,30 +11,13 @@ import { config } from '../../core/config';
 const DEBOUNCE_MS = 1500;
 const DEFAULT_PREVIEW_DURATION_SEC = 25;
 const METRICS_POLL_MS = 10000;
+const METRICS_POLL_MAX_MS = 60000;
+const METRICS_POLL_MAX_FAILURES = 5;
 
 // ── Tipos ──────────────────────────────────────────────────────────────
 
-interface ApiShape {
-  apiBase: () => string;
-  apiFetch: <T>(endpoint: string, options?: RequestInit & { timeoutMs?: number; maxRetries?: number }) => Promise<T>;
-  // Acepta timeoutMs/maxRetries (RequestOptions internos de api.ts) igual que apiFetch.
-  client: {
-    get: (endpoint: string, options?: RequestInit & { timeoutMs?: number; maxRetries?: number }) => Promise<Response>;
-    post: (endpoint: string, options?: RequestInit & { timeoutMs?: number; maxRetries?: number }) => Promise<Response>;
-    put: (endpoint: string, options?: RequestInit & { timeoutMs?: number; maxRetries?: number }) => Promise<Response>;
-    patch: (endpoint: string, options?: RequestInit & { timeoutMs?: number; maxRetries?: number }) => Promise<Response>;
-    delete: (endpoint: string, options?: RequestInit & { timeoutMs?: number; maxRetries?: number }) => Promise<Response>;
-  };
-}
 
-interface MetricsShape {
-  publish?: (data: Record<string, unknown>, opts: { source: string }) => void;
-}
 
-interface StateShape {
-  selectedFile?: File | null;
-  _previewLibraryId?: string | null;
-}
 
 interface PreviewRenderSession {
   id: number;
@@ -50,14 +34,16 @@ interface PreviewSourceSession {
   promise: Promise<boolean>;
 }
 
-const lg = () => (window.LGMDM = window.LGMDM || {}) as Record<string, unknown> & {
-  state?: StateShape;
-  api?: ApiShape;
-  metrics?: MetricsShape;
-  params?: { collect?: () => Record<string, unknown> };
-  ui?: { bindOnce?: (el: HTMLElement | Window | Document, type: string, fn: EventListener, key: string) => void };
-  config?: { previewDurationSec?: number };
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
+type LgApiRequired = NonNullable<ReturnType<typeof lg>['api']> & {
+  client: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['client']>;
+  apiBase: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['apiBase']>;
 };
+function lgApi(): LgApiRequired {
+  const a = lg().api;
+  if (!a?.client || !a.apiBase) throw new Error('[preview-controller] api bridge no disponible');
+  return a as LgApiRequired;
+}
 
 function checkbox(): HTMLInputElement | null { return document.getElementById('s-livepreview') as HTMLInputElement | null; }
 function audioWrap(): HTMLElement | null { return document.getElementById('previewAudioWrap'); }
@@ -108,9 +94,11 @@ function spectrumToArray(spec: unknown): number[] | null {
 // POST /preview valida con PreviewParams (extra="forbid", derivado de la firma
 // de process_audio) y rechaza con 422 las claves que no conoce:
 //  - ceiling_db: redundante; el mismo ceiling viaja como limiter_ceiling (lineal).
-//  - loudness_target: process_audio no lo acepta.
-// Sin este filtro TODO preview devuelve 422 y el Live Preview no suena.
-const PREVIEW_UNSUPPORTED_PARAMS = ['ceiling_db', 'loudness_target'] as const;
+// FIX 7: `loudness_target` SÍ está en la firma de process_audio (PreviewParams
+// se deriva de ella en preview_contracts.py) — filtrarlo hacía que el preview
+// ignorara el target de LUFS del usuario y difiriera del master final.
+// Sin el filtro de ceiling_db TODO preview devuelve 422 y no suena.
+const PREVIEW_UNSUPPORTED_PARAMS = ['ceiling_db'] as const;
 
 function sanitizePreviewParams(params: Record<string, unknown>): Record<string, unknown> {
   const clean: Record<string, unknown> = { ...params };
@@ -133,6 +121,9 @@ let previewSourceId: string | null = null;
 let previewSourceMeta: { duration_sec: number; source_sha256: string | null } | null = null;
 let previewTelemetry: Record<string, unknown> | null = null;
 let metricsPollTimer: number | null = null;
+let metricsPollFailures = 0;
+let metricsPollSeq = 0;
+let metricsPollingActive = false;
 let wired = false;
 
 const controller = new AbortController();
@@ -255,40 +246,78 @@ function flattenTelemetry(telemetry: Record<string, unknown>): Record<string, un
   return flat;
 }
 
-async function pollMetrics(): Promise<void> {
+// Single-flight: el próximo tick se agenda con setTimeout DESPUÉS de
+// completar el await (antes setInterval(async) podía solapar polls).
+// Fallos consecutivos (throw o !res.ok) aplican backoff exponencial hasta
+// METRICS_POLL_MAX_MS y, al llegar a METRICS_POLL_MAX_FAILURES, el polling
+// se detiene hasta el próximo startMetricsPolling() (preview restart),
+// que resetea el contador. Un éxito resetea el backoff.
+function scheduleMetricsPoll(seq: number): void {
+  if (!metricsPollingActive || seq !== metricsPollSeq) return;
+  const delay = metricsPollFailures === 0
+    ? METRICS_POLL_MS
+    : Math.min(METRICS_POLL_MS * (2 ** metricsPollFailures), METRICS_POLL_MAX_MS);
+  metricsPollTimer = window.setTimeout(() => {
+    metricsPollTimer = null;
+    void pollMetrics(seq);
+  }, delay);
+}
+
+async function pollMetrics(seq: number = metricsPollSeq): Promise<void> {
+  if (!metricsPollingActive || seq !== metricsPollSeq) return;
   if (!isEnabled() || !previewSourceId) {
     stopMetricsPolling();
     return;
   }
-  const api = lg().api;
-  if (!api) return;
+  let failed = false;
   try {
+    const api = lgApi();
     const res = await api.client.get(
       `${api.apiBase()}/preview/meters/${encodeURIComponent(previewSourceId)}`,
       { timeoutMs: 5000, maxRetries: 0 }
     );
-    if (!res.ok) return;
-    const data = await res.json() as Record<string, unknown>;
-    const publish = lg().metrics?.publish;
-    if (data && typeof publish === 'function') {
-      const flat = flattenTelemetry(data);
-      try { publish(flat, { source: 'preview-live-poll' }); } catch (_) { /* ignore */ }
+    if (!metricsPollingActive || seq !== metricsPollSeq) return;
+    if (!res.ok) {
+      failed = true;
+    } else {
+      const data = await res.json() as Record<string, unknown>;
+      if (!metricsPollingActive || seq !== metricsPollSeq) return;
+      metricsPollFailures = 0;
+      const publish = lg().metrics?.publish;
+      if (data && typeof publish === 'function') {
+        const flat = flattenTelemetry(data);
+        try { publish(flat, { source: 'preview-live-poll' }); } catch (_) { /* ignore */ }
+      }
     }
   } catch (_) {
-    /* telemetría opcional — no bloquear el ciclo */
+    /* telemetría opcional — no bloquear el ciclo; cuenta para backoff/cap */
+    failed = true;
   }
+  if (!metricsPollingActive || seq !== metricsPollSeq) return;
+  if (failed) {
+    metricsPollFailures++;
+    if (metricsPollFailures >= METRICS_POLL_MAX_FAILURES) {
+      stopMetricsPolling();
+      return;
+    }
+  }
+  scheduleMetricsPoll(seq);
 }
 
 function startMetricsPolling(): void {
-  if (metricsPollTimer) return;
+  if (metricsPollingActive) return;
   if (!isEnabled() || !previewSourceId) return;
-  void pollMetrics();
-  metricsPollTimer = window.setInterval(() => { void pollMetrics(); }, METRICS_POLL_MS);
+  metricsPollFailures = 0;
+  metricsPollingActive = true;
+  const seq = ++metricsPollSeq;
+  void pollMetrics(seq);
 }
 
 function stopMetricsPolling(): void {
+  metricsPollSeq++;
+  metricsPollingActive = false;
   if (metricsPollTimer) {
-    clearInterval(metricsPollTimer);
+    clearTimeout(metricsPollTimer);
     metricsPollTimer = null;
   }
 }
@@ -325,7 +354,7 @@ async function createOriginalSnapshot(): Promise<boolean> {
       const libraryId = lg().state?._previewLibraryId;
       if (libraryId) body.append('library_id', libraryId);
 
-      const api = lg().api;
+      const api = lgApi();
       if (!api) throw new Error('API bridge no inicializada');
       const res = await api.client.post(
         `${api.apiBase()}/preview/source`,
@@ -419,7 +448,7 @@ async function start(): Promise<boolean> {
         params: sanitizePreviewParams(collected),
       };
 
-      const api = lg().api;
+      const api = lgApi();
       if (!api) throw new Error('API bridge no inicializada');
       const res = await api.client.post(
         `${api.apiBase()}/preview`,

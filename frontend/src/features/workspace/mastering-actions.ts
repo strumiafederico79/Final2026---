@@ -1,3 +1,5 @@
+import { lg, type LgmdmUiSlice } from '../../core/lgmdm';
+import type { ApiClient, DownloadResult } from '../../core/api';
 // features/workspace/mastering-actions.ts — Master, Auto-Mastering IA, Analyze, Advice, Spectrum, Stems, Polling.
 //
 // Carga tras `core/state.ts` (necesita state.selectedFile), `workspace/sliders-ui.ts`
@@ -10,72 +12,15 @@
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
-interface StateShape {
-  selectedFile?: File | null;
-  _previewLibraryId?: string | null;
-  jobs?: {
-    mastering?: { jobId?: string | null; downloadUrl?: string | null };
-    reference?: { jobId?: string | null; downloadUrl?: string | null };
-  };
-  masteringPollInterval?: number | null;
-  referencePollInterval?: number | null;
-  downloadUrl?: string | null;
-  downloadFilename?: string;
-  activeJobType?: 'mastering' | 'reference';
-}
 
-interface UiShape {
-  clearResults?: () => void;
-  showStatus?: (container: unknown, msg: string, kind: string, progress?: number, stage?: string) => void;
-  escapeHtml?: (s: unknown) => string;
-  getContent?: () => HTMLElement;
-  bindOnce?: (el: HTMLElement, type: string, fn: EventListener, key?: string) => void;
-  showToast?: (msg: string, kind: string, ms?: number) => void;
-}
 
-interface AiShape {
-  setContext?: (ctx: Record<string, unknown>) => void;
-}
 
-interface MetricsShape {
-  publish?: (data: Record<string, unknown>, opts: { source: string }) => void;
-}
 
-interface ApiShape {
-  apiBase: () => string;
-  apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-  client: {
-    get: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    post: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    put: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    patch: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    delete: (endpoint: string, options?: RequestInit) => Promise<Response>;
-  };
-  downloadAuthenticated: (endpoint: string, opts: { filename?: string } & RequestInit) => Promise<unknown>;
-}
 
-interface ParamsShape {
-  build?: () => URLSearchParams;
-  collect?: () => Record<string, unknown>;
-  renderPreview?: (params: Record<string, unknown>, opts: Record<string, unknown>) => void;
-}
 
-interface WorkspaceShape {
-  setWorkspace?: (name: string) => void;
-  getCurrent?: () => string;
-}
 
-interface AnalysisShape {
-  request?: () => Promise<Record<string, unknown> | null>;
-}
 
-interface ReferenceShape {
-  renderAdvicePanel?: (data: Record<string, unknown>, title: string, subtitle?: string) => void;
-}
 
-interface ErrorsShape {
-  handleClientError?: (e: unknown, msg: string, ctx: Record<string, unknown>) => void;
-}
 
 declare global {
   interface Window {
@@ -94,18 +39,7 @@ declare global {
   }
 }
 
-const lg = () => (window.LGMDM = window.LGMDM || {}) as unknown as Record<string, unknown> & {
-  state?: StateShape & { downloadReport?: (jobId: string) => Promise<void> };
-  ui?: UiShape;
-  api?: ApiShape;
-  ai?: AiShape;
-  metrics?: MetricsShape;
-  params?: ParamsShape;
-  workspace?: WorkspaceShape;
-  analysis?: AnalysisShape;
-  reference?: ReferenceShape;
-  errors?: ErrorsShape;
-};
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
 
 function requireState(): NonNullable<ReturnType<typeof lg>['state']> {
   const s = lg().state;
@@ -113,17 +47,25 @@ function requireState(): NonNullable<ReturnType<typeof lg>['state']> {
   return s as NonNullable<ReturnType<typeof lg>['state']>;
 }
 
-function requireApi(): NonNullable<ReturnType<typeof lg>['api']> {
+type ApiRequired = NonNullable<ReturnType<typeof lg>['api']> & {
+  client: ApiClient;
+  apiBase: () => string;
+  downloadAuthenticated: (endpoint: string, options?: { filename?: string } & RequestInit) => Promise<DownloadResult>;
+};
+
+function requireApi(): ApiRequired {
   const a = lg().api;
-  if (!a) throw new Error('API bridge no inicializada');
-  return a as NonNullable<ReturnType<typeof lg>['api']>;
+  if (!a?.client || !a.apiBase || !a.downloadAuthenticated) throw new Error('API bridge no inicializada');
+  return a as ApiRequired;
 }
 
-function ui(): UiShape {
+function ui(): LgmdmUiSlice {
   return lg().ui || {};
 }
 
-function showStatus(msg: string, kind: string, progress?: number, stage?: string): void {
+type UiShowStatusKind = Parameters<NonNullable<LgmdmUiSlice['showStatus']>>[2];
+
+function showStatus(msg: string, kind: UiShowStatusKind, progress?: number, stage?: string): void {
   ui().showStatus?.(null, msg, kind, progress, stage);
 }
 
@@ -154,7 +96,7 @@ async function submitMasterJob(): Promise<void> {
       throw new Error(`HTTP ${res.status}: ${text}`);
     }
     const data = await res.json() as { job_id: string };
-    if (!state.jobs) state.jobs = { mastering: {}, reference: {} } as NonNullable<StateShape['jobs']>;
+    if (!state.jobs) state.jobs = { mastering: { jobId: null, downloadUrl: null }, reference: { jobId: null, downloadUrl: null } };
     if (state.jobs) {
       state.jobs.mastering = { ...state.jobs.mastering, jobId: data.job_id };
     }
@@ -270,7 +212,7 @@ document.getElementById('btnAutoMaster')?.addEventListener('click', async () => 
       throw new Error(`HTTP ${res.status}: ${text}`);
     }
     const data = await res.json() as { job_id: string; analysis?: Record<string, unknown>; ai_decision?: Record<string, string> };
-    if (!state.jobs) state.jobs = { mastering: {}, reference: {} } as NonNullable<StateShape['jobs']>;
+    if (!state.jobs) state.jobs = { mastering: { jobId: null, downloadUrl: null }, reference: { jobId: null, downloadUrl: null } };
     if (state.jobs) state.jobs.mastering = { ...state.jobs.mastering, jobId: data.job_id };
     lg().ai?.setContext?.((data.analysis || {}) as Record<string, unknown>);
 
@@ -416,13 +358,13 @@ async function handleAdviceClick(): Promise<void> {
     };
     showStatus('Evaluación completada', 'done');
     if (data.analysis?.lufs != null) {
-      const lufsMeter = (window as unknown as { LGMDM?: { eqWaveform?: { showLoudnessMeter?: (v: number) => void } } }).LGMDM?.eqWaveform?.showLoudnessMeter;
+      const lufsMeter = lg().eqWaveform?.showLoudnessMeter;
       lufsMeter?.(data.analysis.lufs);
     }
-    lg().reference?.renderAdvicePanel?.(data as unknown as Record<string, unknown>, 'Evaluación de la mezcla');
+    lg().reference?.renderAdvicePanel?.(data as Record<string, unknown>, 'Evaluación de la mezcla');
     window.renderPerceptualStandalone?.((data.analysis || {}) as Record<string, unknown>);
     if (data.analysis?.fft_spectrum) {
-      (window as unknown as { renderFFT?: (s: Array<{ label: string; data: unknown }>) => void }).renderFFT?.([{ label: 'Espectro', data: data.analysis.fft_spectrum as unknown }]);
+      lg().visualizers?.renderFFT?.([{ label: 'Espectro', data: data.analysis.fft_spectrum }]);
     }
     if (data.analysis) {
       lg().ai?.setContext?.({ ...data.analysis, mix_advice: { issues: data.issues, tips: data.tips, score: data.score } });
@@ -490,30 +432,94 @@ document.getElementById('btnStems')?.addEventListener('click', async () => {
   }
 }, { signal });
 
+// ── Job polling (single-flight) ────────────────────────────────────────
+// Ambos pollers (stems y mastering) se agendan recursivamente con
+// setTimeout DESPUÉS de completar el await: por construcción nunca hay dos
+// requests en vuelo (antes setInterval(async) solapaba polls lentos/reintentados).
+// Backoff exponencial ante fallos consecutivos (reset al primer éxito) y
+// deadline global: vencido el plazo se trata como error por la vía existente.
+const JOB_POLL_BASE_MS = 1500;
+const JOB_POLL_MAX_MS = 15000;
+const JOB_POLL_REQUEST_TIMEOUT_MS = 5000;
+const JOB_POLL_DEADLINE_MS = 10 * 60 * 1000;
+const JOB_POLL_MAX_FAILURES = 5;
+let masteringPollSeq = 0;
+let stemsPollSeq = 0;
+let stemsPollTimer: number | null = null;
+
 function pollStemsJob(jobId: string): void {
   const api = requireApi();
-  const interval = window.setInterval(async () => {
+  const seq = ++stemsPollSeq;
+  if (stemsPollTimer) clearTimeout(stemsPollTimer);
+  stemsPollTimer = null;
+  let pollFailures = 0;
+  let timer: number | null = null;
+  const startedAt = Date.now();
+
+  function stopPoll(): void {
+    const isCurrent = seq === stemsPollSeq;
+    if (isCurrent) stemsPollSeq++;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (isCurrent) stemsPollTimer = null;
+  }
+
+  function schedule(): void {
+    if (seq !== stemsPollSeq) return;
+    const delay = pollFailures === 0
+      ? JOB_POLL_BASE_MS
+      : Math.min(JOB_POLL_BASE_MS * (2 ** pollFailures), JOB_POLL_MAX_MS);
+    timer = window.setTimeout(() => { void tick(); }, delay);
+    stemsPollTimer = timer;
+  }
+
+  async function tick(): Promise<void> {
+    if (seq !== stemsPollSeq) return;
+    if (Date.now() - startedAt >= JOB_POLL_DEADLINE_MS) {
+      stopPoll();
+      showStatus('Error: se agotó el tiempo de espera del job de stems (10 min).', 'error');
+      const btn = document.getElementById('btnStems') as HTMLButtonElement | null;
+      if (btn) btn.disabled = false;
+      return;
+    }
     try {
-      const res = await api.client.get(`${api.apiBase()}/job/${jobId}`);
+      const res = await api.client.get(`${api.apiBase()}/job/${jobId}`, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS, maxRetries: 0 });
+      if (seq !== stemsPollSeq) return;
+      pollFailures = 0;
       const data = await res.json() as { status: string; progress?: number; stage?: string; stem_analysis?: Record<string, unknown>; available_stems?: string[]; error?: string };
       if (data.status === 'queued' || data.status === 'processing') {
         showStatus('Separando stems…', 'processing', data.progress, data.stage);
+        schedule();
       } else if (data.status === 'done') {
-        clearInterval(interval);
+        stopPoll();
         showStatus('Stems listos ✓', 'done');
         const btn = document.getElementById('btnStems') as HTMLButtonElement | null;
         if (btn) btn.disabled = false;
         renderStemsPanel(data.stem_analysis || {}, jobId, data.available_stems || []);
-      } else if (data.status === 'error') {
-        clearInterval(interval);
+      } else if (data.status === 'error' || data.status === 'failed') {
+        stopPoll();
         showStatus('Error: ' + data.error, 'error');
         const btn = document.getElementById('btnStems') as HTMLButtonElement | null;
         if (btn) btn.disabled = false;
+      } else {
+        schedule();
       }
     } catch (e) {
+      if (seq !== stemsPollSeq) return;
       console.debug('Poll stems error:', e);
+      pollFailures++;
+      if (pollFailures >= JOB_POLL_MAX_FAILURES) {
+        stopPoll();
+        showStatus('Error: no se pudo seguir el progreso de los stems (backend/red caída).', 'error');
+        const btn = document.getElementById('btnStems') as HTMLButtonElement | null;
+        if (btn) btn.disabled = false;
+      } else {
+        schedule();
+      }
     }
-  }, 1500);
+  }
+
+  schedule();
 }
 
 let stemDownloadBound = false;
@@ -547,9 +553,9 @@ function renderStemsPanel(stemAnalysis: Record<string, unknown>, jobId: string, 
   const cards = Object.values(stems).map((s) => `
     <div class="stem-card ${s.is_silent ? 'silent' : ''}">
       <div class="stem-title">${safe(s.label || s.name)}</div>
-      <div class="stem-metric"><span>Peak</span><span>${s.peak_db} dB</span></div>
-      <div class="stem-metric"><span>RMS</span><span>${s.rms_db} dB</span></div>
-      ${s.lufs != null ? `<div class="stem-metric"><span>LUFS</span><span>${s.lufs}</span></div>` : ''}
+      <div class="stem-metric"><span>Peak</span><span>${Number.isFinite(Number(s.peak_db)) ? Number(s.peak_db) : '--'} dB</span></div>
+      <div class="stem-metric"><span>RMS</span><span>${Number.isFinite(Number(s.rms_db)) ? Number(s.rms_db) : '--'} dB</span></div>
+      ${s.lufs != null ? `<div class="stem-metric"><span>LUFS</span><span>${Number.isFinite(Number(s.lufs)) ? Number(s.lufs) : '--'}</span></div>` : ''}
       <div class="stem-metric"><span>Banda dominante</span><span>${safe((s.dominant_band || '—').replace('_', ' '))}</span></div>
       ${availableStems.includes(s.name) ? `<button type="button" class="stem-dl" data-stem-download="${safe(jobId)}" data-stem-name="${safe(s.name)}">⬇ Descargar ${safe(s.name)}.wav</button>` : ''}
     </div>
@@ -578,14 +584,43 @@ function renderStemsPanel(stemAnalysis: Record<string, unknown>, jobId: string, 
 // ── Polling del master ────────────────────────────────────────────────
 
 function startPolling(jobId: string): void {
-  const state = lg().state || ({} as StateShape);
+  const state = lg().state || ({} as NonNullable<ReturnType<typeof lg>['state']>);
   if (!state) return;
-  if (state.masteringPollInterval) clearInterval(state.masteringPollInterval);
+  const seq = ++masteringPollSeq;
+  if (state.masteringPollInterval) clearTimeout(state.masteringPollInterval);
   const api = requireApi();
   let pollFailures = 0;
-  state.masteringPollInterval = window.setInterval(async () => {
+  let timer: number | null = null;
+  const startedAt = Date.now();
+
+  function stopPoll(): void {
+    const isCurrent = seq === masteringPollSeq;
+    if (isCurrent) masteringPollSeq++;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (isCurrent) state.masteringPollInterval = null;
+  }
+
+  function schedule(): void {
+    if (seq !== masteringPollSeq) return;
+    const delay = pollFailures === 0
+      ? JOB_POLL_BASE_MS
+      : Math.min(JOB_POLL_BASE_MS * (2 ** pollFailures), JOB_POLL_MAX_MS);
+    timer = window.setTimeout(() => { void tick(); }, delay);
+    state.masteringPollInterval = timer;
+  }
+
+  async function tick(): Promise<void> {
+    if (seq !== masteringPollSeq) return;
+    if (Date.now() - startedAt >= JOB_POLL_DEADLINE_MS) {
+      stopPoll();
+      showStatus('Error: se agotó el tiempo de espera del job de mastering (10 min).', 'error');
+      document.getElementById('btnMaster')?.removeAttribute('disabled');
+      return;
+    }
     try {
-      const res = await api.client.get(`${api.apiBase()}/job/${jobId}`);
+      const res = await api.client.get(`${api.apiBase()}/job/${jobId}`, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS, maxRetries: 0 });
+      if (seq !== masteringPollSeq) return;
       pollFailures = 0;
       const data = await res.json() as {
         status: string;
@@ -601,14 +636,16 @@ function startPolling(jobId: string): void {
       };
       if (data.status === 'queued') {
         showStatus('En cola…', 'queued', data.progress, data.stage);
+        schedule();
       } else if (data.status === 'processing') {
         showStatus('Masterizando…', 'processing', data.progress, data.stage);
+        schedule();
       } else if (data.status === 'done') {
-        clearInterval(state.masteringPollInterval!);
+        stopPoll();
         showStatus('Mastering completado ✓', 'done');
         document.getElementById('btnMaster')?.removeAttribute('disabled');
         const finalUrl = `${api.apiBase()}/download/${jobId}`;
-        if (!state.jobs) state.jobs = { mastering: {}, reference: {} } as NonNullable<StateShape['jobs']>;
+        if (!state.jobs) state.jobs = { mastering: { jobId: null, downloadUrl: null }, reference: { jobId: null, downloadUrl: null } };
         if (state.jobs) state.jobs.mastering = { ...state.jobs.mastering, downloadUrl: finalUrl };
         state.downloadUrl = finalUrl;
         const btn = document.getElementById('btnDownload');
@@ -653,7 +690,7 @@ function startPolling(jobId: string): void {
           ui().bindOnce?.(rBtn as HTMLElement, 'click', () => { void lg().state?.downloadReport?.(jobId); }, 'master-report');
         }
         if (data.analysis_before?.lufs != null) {
-          const lufsMeter = (window as unknown as { LGMDM?: { eqWaveform?: { showLoudnessMeter?: (v: number) => void } } }).LGMDM?.eqWaveform?.showLoudnessMeter;
+          const lufsMeter = lg().eqWaveform?.showLoudnessMeter;
           lufsMeter?.(data.analysis_after?.lufs ?? data.analysis_before.lufs!);
         }
         window.renderAnalysisComparison?.(data.analysis_before || {}, data.analysis_after || {});
@@ -673,20 +710,26 @@ function startPolling(jobId: string): void {
         if (data.mix_advice_before) lg().reference?.renderAdvicePanel?.(data.mix_advice_before, 'Evaluación', '— Antes');
         if (data.mix_advice_after) lg().reference?.renderAdvicePanel?.(data.mix_advice_after, 'Evaluación', '— Después');
         if (data.analysis_after) lg().ai?.setContext?.({ ...data.analysis_after, mix_advice: data.mix_advice_after });
-      } else if (data.status === 'error') {
-        clearInterval(state.masteringPollInterval!);
+      } else if (data.status === 'error' || data.status === 'failed') {
+        stopPoll();
         showStatus('Error: ' + data.error, 'error');
         document.getElementById('btnMaster')?.removeAttribute('disabled');
+      } else {
+        schedule();
       }
     } catch (e) {
+      if (seq !== masteringPollSeq) return;
       console.debug('Poll error:', e);
       pollFailures++;
-      if (pollFailures >= 5) {
-        clearInterval(state.masteringPollInterval!);
-        state.masteringPollInterval = null;
+      if (pollFailures >= JOB_POLL_MAX_FAILURES) {
+        stopPoll();
+      } else {
+        schedule();
       }
     }
-  }, 1500);
+  }
+
+  schedule();
 }
 
 // ── collectMasterParamsObj / applyPresetToUI / activePreset ──────────

@@ -52,7 +52,7 @@
   /* Buttons */
   .btn {
     width: 100%;
-    padding: 10px 8px;
+    padding: var(--space-2) 8px;
   }
 
   /* Inputs */
@@ -64,7 +64,7 @@
   .fft-wrap canvas,
   .waveform-wrap canvas,
   .visualizer-container canvas {
-    height: 250px;
+    height: var(--canvas-lg);
   }
 }
 
@@ -74,7 +74,7 @@
 
 @media (max-width: 599px) {
   html, body {
-    font-size: 13px;
+    font-size: var(--text-base);
     overflow-x: hidden;
   }
 
@@ -85,7 +85,7 @@
   }
 
   .logo {
-    font-size: var(--space-5);
+    font-size: var(--text-xl);
   }
 
   .header-left,
@@ -105,7 +105,7 @@
 
   .header-btn {
     padding: 4px 8px;
-    font-size: 16px;
+    font-size: var(--text-lg);
   }
 
   /* F5.9 — En ≤360px: header sin texto, solo iconos. Oculta historyToggleBtn
@@ -131,7 +131,7 @@
 
   /* STATUS BAR */
   .status-bar {
-    font-size: 12px;
+    font-size: var(--text-sm);
   }
 
   /* Shell geometry is owned by layout-shell.css. */
@@ -150,11 +150,11 @@
   /* PANELS */
   .panel-block {
     padding: 8px;
-    gap: 6px;
+    gap: var(--space-1);
   }
 
   .panel-block label {
-    font-size: 12px;
+    font-size: var(--text-sm);
     font-weight: 600;
     margin-bottom: 4px;
   }
@@ -178,7 +178,7 @@
 
   .meters-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--space-1);
   }
 
   .mb-vu-section {
@@ -193,7 +193,7 @@
   .lg-console-actions {
     display: flex;
     width: 100%;
-    gap: 6px;
+    gap: var(--space-1);
   }
 
   .lg-console-actions .lg-ghost-btn,
@@ -203,14 +203,14 @@
   }
 
   .lg-workspace-workspace-tab {
-    padding: 6px 8px;
-    font-size: 11px;
+    padding: var(--space-1) 8px;
+    font-size: var(--text-xs);
   }
 
   .lg-chain-control-strip,
   .lg-console-transport {
     padding: 8px;
-    gap: 6px;
+    gap: var(--space-1);
   }
 
   .lg-transport-hint {
@@ -224,7 +224,7 @@
 
   .process-card-header {
     padding: 4px 0;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-1);
   }
 
   .process-card-body {
@@ -234,14 +234,14 @@
   /* BUTTONS */
   .btn {
     width: 100%;
-    padding: 8px 6px;
-    font-size: 12px;
+    padding: 8px var(--space-1);
+    font-size: var(--text-sm);
     border-radius: var(--radius-xs);
   }
 
   .btn-small {
     padding: 4px;
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
 
   .button-row {
@@ -277,8 +277,8 @@
   input[type="password"],
   select,
   textarea {
-    font-size: 16px; /* Prevenir auto-zoom en iOS */
-    padding: 8px 6px;
+    font-size: var(--text-lg); /* Prevenir auto-zoom en iOS */
+    padding: 8px var(--space-1);
     width: 100%;
   }
 
@@ -289,11 +289,11 @@
   }
 
   .drop-zone .icon {
-    font-size: 32px;
+    font-size: var(--text-xl);
   }
 
   .drop-zone p {
-    font-size: 12px;
+    font-size: var(--text-sm);
     margin: 4px 0;
   }
 
@@ -301,29 +301,29 @@
   .fft-wrap canvas,
   .waveform-wrap canvas,
   .visualizer-container canvas {
-    height: 150px;
+    height: var(--canvas-md);
     width: 100%;
   }
 
   /* PRESETS */
   .preset-btn {
-    padding: 6px 4px;
-    font-size: 10px;
+    padding: var(--space-1) 4px;
+    font-size: var(--text-2xs);
     border-radius: 3px;
   }
 
   .param label {
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
 
   .param .val {
-    font-size: 12px;
+    font-size: var(--text-sm);
     text-align: right;
   }
 
   /* SECTION LABELS */
   .section-label {
-    font-size: 12px;
+    font-size: var(--text-sm);
     padding: 4px 0;
   }
 
@@ -335,8 +335,8 @@
 
   /* FOOTER */
   .app-footer {
-    font-size: 11px;
-    padding: 6px 8px;
+    font-size: var(--text-xs);
+    padding: var(--space-1) 8px;
   }
 }
 
@@ -362,17 +362,6 @@
     grid-template-columns: repeat(4, minmax(170px, 1fr));
   }
 
-  /* from studio.css (was 1200px) */
-  .lg-studio-shell {
-    grid-template-columns: 190px minmax(0, 1fr) 280px;
-  }
-  .studio-gr-grid {
-    grid-template-columns: 1fr;
-  }
-  .studio-telemetry-empty {
-    display: none;
-  }
-
   /* from utilities.css (was 1120px) */
   .preset-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -386,7 +375,7 @@
 @media (max-width: 959px) {
   /* from preview.css (was 900px) */
   .preview-wrap canvas {
-    min-height: 220px;
+    min-height: var(--canvas-lg);
   }
 
   /* from chain-family-tabs.css (was 900px) */
@@ -399,36 +388,10 @@
     grid-template-columns: repeat(3, minmax(160px, 1fr));
   }
 
-  /* from studio.css (was 960px) */
-  .lg-studio-shell {
-    grid-template-columns: 1fr;
-  }
-  .lg-studio-left,
-  .lg-studio-right {
-    max-height: none;
-  }
-  .lg-studio-center {
-    order: -1;
-  }
-  .lg-studio-right {
-    order: 2;
-  }
-  .studio-family {
-    display: inline-block;
-    vertical-align: top;
-    width: 49%;
-  }
-
   /* from utilities.css (was 860px and 900px) */
-  .workflow-hero,
-  .studio-focus,
-  .content-grid,
   .analysis-grid,
   .mb-crossover,
   .control-card .eq4-wrap {
-    grid-template-columns: 1fr;
-  }
-  .content-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -438,16 +401,8 @@
     ───────────────────────────────────────────────────────────────────────── */
 
 @media (max-width: 760px) {
-  /* from themes.css */
-  .theme-switcher-btn {
-    width: 34px;
-    height: 32px;
-  }
-  .theme-switcher-menu {
-    right: 8px;
-    top: 52px;
-    min-width: 190px;
-  }
+  /* (theme-switcher-menu/btn: reglas muertas eliminadas — el switcher es
+     #theme-switcher-btn por id, sin menú desplegable) */
 
   /* from pro-insert-rack.css (docked) */
   .pro-insert-rack--docked {
@@ -466,9 +421,6 @@
   /* from studio-pro.css (was 768px) */
   header {
     padding: .52rem .7rem;
-  }
-  .pro-stereo-grid {
-    grid-template-columns: 1fr;
   }
   .pro-dialog [style*="grid-template-columns: 1fr 1fr"],
   .pro-dialog [style*="grid-template-columns: 1.1fr 1fr"] {
@@ -492,37 +444,13 @@
     max-height: 95vh;
   }
 
-  /* from studio.css (was 640px) */
-  .studio-family {
-    width: 100%;
-  }
-  .lg-studio-shell {
-    gap: 8px;
-  }
-  .lg-studio-column {
-    border-radius: 10px;
-  }
-  .studio-control-row {
-    grid-template-columns: 75px minmax(0, 1fr) 52px;
-  }
-
   /* from utilities.css (was 640px) */
-  .api-url-input {
-    width: 100%;
-  }
-  .btn-group {
-    flex-direction: column;
-  }
   .preset-grid {
     grid-template-columns: 1fr;
   }
 
   /* from utilities.css (was 768px) */
-  .analysis-grid,
-  .workflow-hero,
-  .workflow-steps,
-  .studio-focus,
-  .studio-focus-pills {
+  .analysis-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -532,23 +460,16 @@
     ───────────────────────────────────────────────────────────────────────── */
 
 @media (max-width: 480px) {
-  /* from themes-professional-skin.css (was 560px) */
-  .theme-switcher-menu {
-    right: 8px;
-    width: min(94vw, 340px);
-    min-width: 0;
-  }
-
   /* from utilities.css (was 480px) */
   body {
-    font-size: 12px;
+    font-size: var(--text-sm);
   }
   .app-header {
     padding: 0 var(--space-2);
     gap: var(--space-2);
   }
   .sidebar-tab {
-    font-size: var(--space-3);
+    font-size: var(--text-sm);
     padding: var(--space-1) var(--space-1);
   }
   .ai-panel {
@@ -576,7 +497,7 @@
   .fft-wrap canvas,
   .waveform-wrap canvas,
   .visualizer-container canvas {
-    height: 100px;
+    height: var(--canvas-sm);
   }
 
   .process-card {

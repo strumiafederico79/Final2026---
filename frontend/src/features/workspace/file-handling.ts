@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // features/workspace/file-handling.ts — Carga de archivo, librería persistente, referencia.
 //
 // Carga tras `core/state.ts` (state central) — file-handling escribe en `state.selectedFile`.
@@ -9,6 +10,7 @@
 import { audioEngine } from '../../core/audio-engine';
 import { config } from '../../core/config';
 import { bindOnce, escapeHtml, showToast } from '../../core/ui';
+import { genUUID } from '../../core/utils';
 
 const MAX_FILE_MB = window.LGMDM?.config?.maxFileMb ?? config.maxFileMb;
 const MAX_FILE_BYTES = window.LGMDM?.config?.maxFileBytes ?? MAX_FILE_MB * 1024 * 1024;
@@ -26,42 +28,16 @@ declare global {
   }
 }
 
-const lgmdm = () => window.LGMDM as Record<string, unknown> & {
-  state?: {
-    selectedFile?: File | null;
-    cachedFileBuffer?: ArrayBuffer | null;
-    previewAudioUrl?: string | null;
-    _previewSessionId?: string | null;
-    _previewLibraryId?: string | null;
-    reference?: { file: File | null; libraryId: string | null };
-  };
-  ui?: {
-    bindOnce?: typeof bindOnce;
-    clearResults?: () => void;
-    escapeHtml?: typeof escapeHtml;
-    showToast?: typeof showToast;
-    showStatus?: (container: unknown, msg: string, kind: string) => void;
-  };
-  audio?: { decode?: typeof audioEngine.decode };
-  ai?: { setContext?: (ctx: unknown) => void };
-  previewController?: { stop?: (opts?: { silent?: boolean; cancelSource?: boolean }) => void };
-  spectrum?: { clear?: () => void };
-  meters?: { teardownLiveMeters?: () => void };
-  reference?: { updateButtonState?: () => void; libraryPicker?: unknown; stopRefPreview?: () => void };
-  library?: { saveLocalFile?: (f: File, opts: { kind: string }) => Promise<unknown> };
-  api?: {
-    authToken?: () => string;
-    apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-    client: {
-      get: (endpoint: string, options?: RequestInit) => Promise<Response>;
-      post: (endpoint: string, options?: RequestInit) => Promise<Response>;
-      put: (endpoint: string, options?: RequestInit) => Promise<Response>;
-      patch: (endpoint: string, options?: RequestInit) => Promise<Response>;
-      delete: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    };
-    apiBase: () => string;
-  };
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
+type LgApiRequired = NonNullable<ReturnType<typeof lgmdm>['api']> & {
+  client: NonNullable<NonNullable<ReturnType<typeof lgmdm>['api']>['client']>;
+  apiBase: NonNullable<NonNullable<ReturnType<typeof lgmdm>['api']>['apiBase']>;
 };
+function lgApi(): LgApiRequired {
+  const a = lgmdm().api;
+  if (!a?.client || !a.apiBase) throw new Error('[file-handling] api bridge no disponible');
+  return a as LgApiRequired;
+}
 
 // Helper para acceder a `window.LGMDM.reference` con tipo seguro
 const getReference = (): { updateButtonState?: () => void } => {
@@ -75,17 +51,6 @@ const getLibrary = (): { saveLocalFile?: (f: File, opts: { kind: string }) => Pr
   return (lg.library as { saveLocalFile?: (f: File, opts: { kind: string }) => Promise<unknown> }) || {};
 };
 
-function genUUID(): string {
-  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-    return window.crypto.randomUUID();
-  }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
-
 function setPreviewStatus(msg: string): void {
   const ui = lgmdm().ui;
   if (typeof ui?.showStatus === 'function') {
@@ -94,12 +59,12 @@ function setPreviewStatus(msg: string): void {
 }
 
 function drawWaveform(buf: AudioBuffer): void {
-  const draw = (window as unknown as { drawWaveform?: (b: AudioBuffer) => void }).drawWaveform;
+  const draw = (window as { drawWaveform?: (b: AudioBuffer) => void }).drawWaveform;
   if (typeof draw === 'function') draw(buf);
 }
 
 // HMR-safe guard
-if ((window.LGMDM as Record<string, unknown> | undefined)?.fileHandlingBound) {
+if (lgmdm().fileHandlingBound) {
   // Re-init: salimos, los listeners anteriores ya están (o fueron abortados por el teardown previo).
   // En HMR, el módulo se re-ejecuta; los listeners viejos se garbage-colectan junto al módulo viejo.
 }
@@ -223,7 +188,7 @@ function setFile(f: File, libraryId: string | null = null): void {
   // F3 — Auto-análisis server-side al cargar archivo. Alimenta meters
   // (peak/RMS/LUFS/TRUE_PEAK/CORR) y spectrum bars en el console vía
   // el bridge analysis-updated → LGMDM.metrics.
-  const w = window as unknown as { requestAnalysis?: (opts: { clear: boolean }) => Promise<unknown> };
+  const w = window as { requestAnalysis?: (opts: { clear: boolean }) => Promise<unknown> };
   if (typeof w.requestAnalysis === 'function') {
     void w.requestAnalysis({ clear: false }).catch(() => {});
   }
@@ -242,9 +207,7 @@ async function refreshLibraryList(): Promise<void> {
   // Evitamos promesas rechazadas si el contenedor legacy no existe.
   if (!listEl) return;
 
-  const lg = lgmdm();
-  const api = lg.api;
-  if (!api) return;
+  const api = lgApi();
 
   try {
     const res = await api.client.get(`${api.apiBase()}/library`);
@@ -254,7 +217,7 @@ async function refreshLibraryList(): Promise<void> {
   } catch (e) {
     console.debug('[librería] error al listar:', e);
     if (listEl) {
-      const safe = lg.ui?.escapeHtml ? lg.ui.escapeHtml(e instanceof Error ? e.message : String(e)) : 'Error desconocido';
+      const safe = escapeHtml(e instanceof Error ? e.message : String(e));
       listEl.innerHTML = `
         <div class="empty-state" role="status">
           <div class="empty-state-icon" aria-hidden="true">⚠</div>
@@ -363,8 +326,7 @@ function renderLibraryList(files: Array<{ id: string; original_filename: string;
 }
 
 async function uploadCurrentFileToLibrary(f: File): Promise<void> {
-  const api = lgmdm().api;
-  if (!api) return;
+  const api = lgApi();
   try {
     const fd = new FormData();
     fd.append('file', f);
@@ -377,8 +339,7 @@ async function uploadCurrentFileToLibrary(f: File): Promise<void> {
 }
 
 async function useLibraryFile(fileId: string, filename: string): Promise<void> {
-  const api = lgmdm().api;
-  if (!api) return;
+  const api = lgApi();
   try {
     setPreviewStatus('Trayendo archivo de la librería…');
     const res = await api.client.get(`${api.apiBase()}/library/${fileId}/download`);
@@ -393,8 +354,7 @@ async function useLibraryFile(fileId: string, filename: string): Promise<void> {
 }
 
 async function deleteLibraryFile(fileId: string): Promise<void> {
-  const api = lgmdm().api;
-  if (!api) return;
+  const api = lgApi();
   try {
     // FIX K4: client.delete lanza ApiError en !ok (incluido 404). Toleramos 404
     // (librería ya borrada) re-capturando el error y revisando .status.
@@ -420,7 +380,7 @@ document.getElementById('btnRefreshLibrary')?.addEventListener('click', () => {
 // La librería es protegida: cargarla únicamente cuando exista sesión.
 // Si el módulo se inicializa antes del login, esperamos al evento de auth.
 function loadLibraryWhenAuthenticated(): void {
-  if (!!lgmdm().api?.authToken?.()) {
+  if (lgmdm().api?.hasSession?.()) {
     void refreshLibraryList();
   }
 }
@@ -546,8 +506,7 @@ const library = (wLGMDM as Record<string, unknown>).library = ((wLGMDM as Record
 if (typeof (library as { saveLocalFile?: unknown }).saveLocalFile !== 'function') {
   (library as { saveLocalFile: (f: File, opts: { kind: string }) => Promise<unknown> }).saveLocalFile = async function saveLocalFile(file: File, options: { kind: string } = { kind: 'track' }): Promise<unknown> {
     if (!(file instanceof File)) throw new TypeError('saveLocalFile requiere un File');
-    const api = lgmdm().api;
-    if (!api) throw new Error('API bridge no inicializada');
+    const api = lgApi();
     const form = new FormData();
     form.append('file', file);
     const response = await api.client.post(`${api.apiBase()}/library/upload`, { body: form });
@@ -563,4 +522,4 @@ if (typeof (library as { saveLocalFile?: unknown }).saveLocalFile !== 'function'
 }
 
 // Marcar como inicializado (HMR-safe)
-(window.LGMDM as Record<string, unknown>).fileHandlingBound = true;
+lgmdm().fileHandlingBound = true;
