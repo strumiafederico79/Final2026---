@@ -28,8 +28,10 @@
         (no se usan en código activo).
 
    Themes soportados:
-      • dark / light (data-theme + .theme-dark/.theme-light) — los únicos
-         alcanzables desde switcher.ts (Ctrl+T / botón TEMA).
+      • dark / light + 3 presets cyberpunk (neon-tokyo, acid-terminal,
+         synth-sunset): los 5 son alcanzables desde switcher.ts — el botón
+         TEMA (y Ctrl+T) cicla dark → neon-tokyo → acid-terminal →
+         synth-sunset → light.
 
    Carga:
      index.html → tokens.css → reset → themes.css → themes-professional.css
@@ -79,6 +81,104 @@
 /* ─────────────────────────────────────────────────────────────
    Theme presets
    ───────────────────────────────────────────────────────────── */
+
+/* ── CYBERPUNK PRESETS (3) — ciclables desde el botón TEMA / Ctrl+T ── */
+
+/* 1. Neon Tokyo — lluvia de neón: magenta + cyan sobre índigo casi negro.
+      muted #a297c9 sobre bg #0a0812 ≈ 7.4:1 (AA). */
+:root[data-theme="neon-tokyo"], .theme-neon-tokyo {
+  --ui-bg: #0a0812;
+  --ui-surface: #120e22;
+  --ui-surface-2: #1a1433;
+  --ui-surface-3: #241c45;
+  --ui-panel: rgba(255,46,196,.05);
+  --ui-panel-strong: rgba(255,46,196,.09);
+  --ui-border: rgba(255,46,196,.22);
+  --ui-border-2: rgba(46,242,255,.20);
+  --ui-border-strong: rgba(255,46,196,.55);
+  --ui-text: #f6f2ff;
+  --ui-text-soft: #d5ccec;
+  --ui-muted: #a297c9;
+  --ui-faint: #8a7eb8;
+  --ui-accent: #ff2ec4;
+  --ui-accent-2: #2ef2ff;
+  --ui-good: #2dffa6;
+  --ui-warn: #ffd23f;
+  --ui-warn-2: #ff9f1c;
+  --ui-warn-glow: rgba(255, 210, 63, 0.25);
+  --ui-danger: #ff3b5c;
+  --ui-accent-ghost: rgba(255,46,196,.14);
+  --ui-accent2-ghost: rgba(46,242,255,.13);
+  --ui-surface-ghost: rgba(255,46,196,.05);
+  --ui-shadow: 0 16px 45px rgba(255,46,196,.18), 0 0 30px rgba(46,242,255,.08);
+  --ui-heading-warm: #ff7ad9;
+  --ui-text-warm: #ffe9fb;
+  --ui-text-on-accent: #19000f;
+}
+
+/* 2. Acid Terminal — hacker tóxico: verde ácido + rosa neón sobre negro verdoso.
+      muted #8fbf9d sobre bg #050a08 ≈ 9.7:1 (AA). */
+:root[data-theme="acid-terminal"], .theme-acid-terminal {
+  --ui-bg: #050a08;
+  --ui-surface: #0a1210;
+  --ui-surface-2: #0f1a17;
+  --ui-surface-3: #16241f;
+  --ui-panel: rgba(57,255,20,.05);
+  --ui-panel-strong: rgba(57,255,20,.09);
+  --ui-border: rgba(57,255,20,.20);
+  --ui-border-2: rgba(255,0,160,.20);
+  --ui-border-strong: rgba(57,255,20,.52);
+  --ui-text: #ecffef;
+  --ui-text-soft: #c3eccc;
+  --ui-muted: #8fbf9d;
+  --ui-faint: #77a887;
+  --ui-accent: #39ff14;
+  --ui-accent-2: #ff00a0;
+  --ui-good: #00ff9d;
+  --ui-warn: #ffe600;
+  --ui-warn-2: #ffaa00;
+  --ui-warn-glow: rgba(255, 230, 0, 0.25);
+  --ui-danger: #ff2a6d;
+  --ui-accent-ghost: rgba(57,255,20,.13);
+  --ui-accent2-ghost: rgba(255,0,160,.13);
+  --ui-surface-ghost: rgba(57,255,20,.05);
+  --ui-shadow: 0 16px 45px rgba(0,0,0,.6), 0 0 28px rgba(57,255,20,.10);
+  --ui-heading-warm: #b6ff3d;
+  --ui-text-warm: #f0ffe2;
+  --ui-text-on-accent: #001a05;
+}
+
+/* 3. Synth Sunset — synthwave/outrun: naranja de atardecer + violeta eléctrico
+      sobre púrpura profundo. muted #b3a1d8 sobre bg #140a26 ≈ 8.2:1 (AA). */
+:root[data-theme="synth-sunset"], .theme-synth-sunset {
+  --ui-bg: #140a26;
+  --ui-surface: #1b1038;
+  --ui-surface-2: #241649;
+  --ui-surface-3: #2f1e5e;
+  --ui-panel: rgba(255,107,44,.05);
+  --ui-panel-strong: rgba(255,107,44,.09);
+  --ui-border: rgba(255,107,44,.24);
+  --ui-border-2: rgba(180,76,255,.24);
+  --ui-border-strong: rgba(255,120,40,.55);
+  --ui-text: #fbf3ff;
+  --ui-text-soft: #ded0f5;
+  --ui-muted: #b3a1d8;
+  --ui-faint: #9a86c4;
+  --ui-accent: #ff6b2c;
+  --ui-accent-2: #b44cff;
+  --ui-good: #4dffa6;
+  --ui-warn: #ffd166;
+  --ui-warn-2: #ff9f1c;
+  --ui-warn-glow: rgba(255, 209, 102, 0.25);
+  --ui-danger: #ff4d6d;
+  --ui-accent-ghost: rgba(255,107,44,.14);
+  --ui-accent2-ghost: rgba(180,76,255,.15);
+  --ui-surface-ghost: rgba(180,76,255,.06);
+  --ui-shadow: 0 16px 45px rgba(0,0,0,.55), 0 0 30px rgba(180,76,255,.12);
+  --ui-heading-warm: #ffab6b;
+  --ui-text-warm: #ffeede;
+  --ui-text-on-accent: #1f0a00;
+}
 
 /* Legacy utility themes remain usable, but inherit the new semantic system. */
 :root[data-theme="dark"], .theme-dark {

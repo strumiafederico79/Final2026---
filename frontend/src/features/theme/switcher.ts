@@ -1,7 +1,11 @@
 import { lgmdm } from '../../core/lgmdm';
-// Theme switcher — toggles between light/dark and persists the choice.
+// Theme switcher — cycles through the available themes and persists the choice.
 // Exposes `window.toggleTheme()` so the keyboard-shortcuts module can bind
-// `Ctrl+T` (and `Ctrl+Shift+D` for dark) to the same controller.
+// `Ctrl+T` to the same controller.
+//
+// Orden del ciclo: dark → neon-tokyo → acid-terminal → synth-sunset → light.
+// Los 3 presets cyberpunk viven en css/base/themes-professional.css
+// (selectores :root[data-theme="…"] + .theme-…).
 //
 // Aligned with aporte/js/00-theme-manager.js storage key `lgmdm-theme`
 // (instead of the older `theme` key) so cross-app navigation keeps the theme.
@@ -9,12 +13,35 @@ import { lgmdm } from '../../core/lgmdm';
 const STORAGE_KEY = 'lgmdm-theme';
 const LEGACY_STORAGE_KEY = 'theme';
 
-type Theme = 'light' | 'dark';
+type Theme = 'light' | 'dark' | 'neon-tokyo' | 'acid-terminal' | 'synth-sunset';
+
+// Ciclo del botón TEMA (y de Ctrl+T). El orden importa: es el orden de
+// recorrido al hacer clic repetidamente.
+const THEME_CYCLE: readonly Theme[] = [
+  'dark',
+  'neon-tokyo',
+  'acid-terminal',
+  'synth-sunset',
+  'light',
+];
+
+// Nombre visible de cada tema (aria-label + tooltip del botón).
+const THEME_LABELS: Record<Theme, string> = {
+  dark: 'oscuro',
+  'neon-tokyo': 'Neon Tokyo',
+  'acid-terminal': 'Acid Terminal',
+  'synth-sunset': 'Synth Sunset',
+  light: 'claro',
+};
+
+function isTheme(value: unknown): value is Theme {
+  return typeof value === 'string' && (THEME_CYCLE as readonly string[]).includes(value);
+}
 
 function readTheme(): Theme {
   try {
     const stored = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (stored === 'light' || stored === 'dark') return stored;
+    if (isTheme(stored)) return stored;
   } catch (e) {
     console.warn('[theme] No se pudo leer el tema guardado:', e);
   }
@@ -35,11 +62,15 @@ function writeTheme(theme: Theme): void {
 function applyTheme(theme: Theme): void {
   const html = document.documentElement;
   html.setAttribute('data-theme', theme);
-  // Estado visible del selector: aria-pressed + tooltip con el tema vigente.
+  // Estado visible del selector: tema vigente en aria-label + tooltip.
+  // (Antes era aria-pressed; con 5 temas el clic ya no es un toggle de 2
+  // estados sino un ciclo, así que aria-pressed queda mal — se remueve.)
   const btn = document.getElementById('theme-switcher-btn');
   if (btn) {
-    btn.setAttribute('aria-pressed', String(theme === 'light'));
-    btn.title = `Tema ${theme === 'light' ? 'claro' : 'oscuro'} — clic para cambiar`;
+    const label = THEME_LABELS[theme];
+    btn.setAttribute('aria-label', `Tema ${label} — clic para cambiar`);
+    btn.title = `Tema ${label} — clic para cambiar`;
+    btn.removeAttribute('aria-pressed');
   }
   // Notify other modules (theme manager, chassis skin, etc.).
   window.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
@@ -54,8 +85,10 @@ export function setTheme(theme: Theme): void {
   writeTheme(theme);
 }
 
+/** Avanza al siguiente tema del ciclo (botón TEMA / Ctrl+T). */
 export function toggleTheme(): Theme {
-  const next: Theme = currentTheme === 'light' ? 'dark' : 'light';
+  const idx = THEME_CYCLE.indexOf(currentTheme);
+  const next: Theme = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
   setTheme(next);
   return next;
 }
@@ -76,7 +109,7 @@ export function initThemeSwitcher(): void {
 
   // Re-apply the theme if it was changed in another tab/window.
   window.addEventListener('storage', (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY && (e.newValue === 'light' || e.newValue === 'dark')) {
+    if (e.key === STORAGE_KEY && isTheme(e.newValue)) {
       currentTheme = e.newValue;
       applyTheme(currentTheme);
     }
