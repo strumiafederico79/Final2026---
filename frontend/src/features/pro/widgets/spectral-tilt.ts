@@ -1,10 +1,14 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // spectral-tilt.ts — pro widget
 
 import {
   clamp,
+  fitCanvas,
   freqFromX,
   getPrefersReducedMotion,
   logFreq,
+  setupCanvasResize,
   xFromFreq,
   yFromDb,
 } from '../../../core/utils';
@@ -21,8 +25,7 @@ interface ThemePalette {
 }
 
 function resolvePalette(): ThemePalette | null {
-  const w = window as Window & { LGMDM?: { themeColors?: () => ThemePalette | null } };
-  const tc = w.LGMDM?.themeColors?.();
+  const tc = lgmdm().themeColors?.();
   if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
@@ -100,7 +103,6 @@ export class SpectralTiltWidget {
   private _running = false;
   private _destroyed = false;
   private _hover: HoverState | null = null;
-  private _ro: ResizeObserver | null = null;
   private _ac: AbortController | null = null;
   private _beforeUnload: (() => void) | null = null;
   private _draggingPivot = false; // FIX cleanup: este campo SÍ se usa (líneas 241, 247) — el comentario 'vestigial' era incorrecto.
@@ -122,24 +124,17 @@ export class SpectralTiltWidget {
     this._bindResize(signal);
     this._bind(signal);
     this._updateAria();
-    this._render(); // static frame always
-    this._running = true;
-    if (!getPrefersReducedMotion()) {
-      this._tick(performance.now());
-    }
+    this._render(); // static frame always — sin loop: update()/resize repintan
+    this._running = false;
 
     this._beforeUnload = () => { try { this.teardown(); } catch (_) { /* noop */ } };
     window.addEventListener('beforeunload', this._beforeUnload, { once: true, signal });
   }
 
   private _bindResize(signal: AbortSignal): void {
-    if (typeof ResizeObserver === 'undefined' || !this.canvas) return;
-    this._ro = new ResizeObserver(() => this._size());
-    this._ro.observe(this.canvas);
-    signal.addEventListener('abort', () => {
-      try { this._ro?.disconnect(); } catch (_) { /* noop */ }
-      this._ro = null;
-    });
+    if (!this.canvas) return;
+    const cleanup = setupCanvasResize(this.canvas, () => { this._size(); this._render(); }, { setStyle: false });
+    signal.addEventListener('abort', () => cleanup(), { once: true });
   }
 
   private _size(): void {
@@ -148,9 +143,7 @@ export class SpectralTiltWidget {
     this.cssWidth = Math.max(rect.width, 320);
     this.cssHeight = Math.max(rect.height, 180);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.cssWidth * this.dpr);
-    this.canvas.height = Math.floor(this.cssHeight * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    fitCanvas(this.canvas, this.cssWidth, this.cssHeight, this.dpr, 'css');
   }
 
   private _bind(signal: AbortSignal): void {
@@ -269,7 +262,6 @@ export class SpectralTiltWidget {
     if (this._rafId) { cancelAnimationFrame(this._rafId); this._rafId = 0; }
     try { this._ac?.abort(); } catch (_) { /* noop */ }
     this._ac = null;
-    this._ro = null;
     this._beforeUnload = null;
     this._hover = null;
     this.canvas = null;
@@ -438,31 +430,13 @@ export class SpectralTiltWidget {
 }
 
 // ── LGMDM namespace registration ───────────────────────────────
-interface ProInsertRack {
-  create?: (spec: { id: string; title: string; endpoint?: string; widget: unknown }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface ProFeaturesNs {
-  widgets?: Record<string, unknown>;
-  spectralTiltWidget?: typeof SpectralTiltWidget;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNs;
-  proInsertRack?: ProInsertRack;
-}
 
-function ensureLgmdm(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {} as LgmdmGlobal;
-  return w.LGMDM;
-}
 
 function registerInRack(): void {
   try {
-    const rack = ensureLgmdm().proInsertRack;
+    const rack = lgmdm().proInsertRack;
     if (!rack || typeof rack.create !== 'function' || !rack.CATALOG || !rack.CATALOG['spectral-tilt']) return;
     const inst = rack.create({
       id: 'spectral-tilt',
@@ -483,8 +457,8 @@ function bootstrap(): void {
   if (_registered) return;
   _registered = true;
   try {
-    const ns = ensureLgmdm();
-    ns.proFeatures = ns.proFeatures || ({} as ProFeaturesNs);
+    const ns = lgmdm();
+    ns.proFeatures = ns.proFeatures || {};
     ns.proFeatures.widgets = ns.proFeatures.widgets || {};
     ns.proFeatures.widgets['spectral-tilt'] = SpectralTiltWidget;
     // Legacy camelCase key — 34-premium-suite reads `proFeatures.spectralTiltWidget`.

@@ -1,3 +1,5 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // phantom-sub.ts — pro widget
 
 type HarmonicMode = 'octave' | 'fifth' | 'rich';
@@ -21,24 +23,7 @@ interface BoundListener {
   fn: EventListenerOrEventListenerObject;
 }
 
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: {
-    phantomSubWidget?: typeof PhantomSubWidget;
-    widgets?: Record<string, unknown>;
-  };
-  proInsertRack?: ProInsertRack;
-}
 
 const HARMONIC_MODES: ReadonlyArray<{ value: HarmonicMode; label: string }> = [
   { value: 'octave', label: 'Octave' },
@@ -86,7 +71,7 @@ export class PhantomSubWidget {
     const card = document.createElement('div');
     card.className = 'pro-meter-card phantom-sub-widget';
     card.dataset.insertId = 'phantom-sub';
-    card.dataset.endpoint = '/phantom-sub';
+    card.dataset.endpoint = '/dsp/phantom-sub';
     card.innerHTML = `
       <div class="pro-flex-between-center">
         <strong>🔊 Phantom Sub</strong>
@@ -204,8 +189,7 @@ export class PhantomSubWidget {
 // `premium-suite.ts` looks up the class by name on `LGMDM.proFeatures`
 // (PRO_FEATURES['phantom-sub'].cls === 'phantomSubWidget'). We also expose
 // it on the typed `proFeatures.widgets` map under the catalog key.
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.phantomSubWidget = PhantomSubWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

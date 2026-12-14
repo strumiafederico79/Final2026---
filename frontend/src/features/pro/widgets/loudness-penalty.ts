@@ -1,7 +1,9 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // loudness-penalty.ts — pro widget
 
-import { apiUrl, type ApiError } from '../../../core/api';
-import { getPrefersReducedMotion } from '../../../core/utils';
+import { apiUrl, buildFormAuthHeaders as buildAuthHeaders, type ApiError } from '../../../core/api';
+import { getPrefersReducedMotion, fitCanvas, setupCanvasResize } from '../../../core/utils';
 
 // ── Theme palette (themeColors() global with CSS-var fallback) ──
 interface ThemePalette {
@@ -15,8 +17,7 @@ interface ThemePalette {
 }
 
 function readPalette(): ThemePalette | null {
-  const tc = (window as Window & { LGMDM?: { themeColors?: () => ThemePalette | null } })
-    .LGMDM?.themeColors?.();
+  const tc = lgmdm().themeColors?.();
   if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
@@ -65,44 +66,9 @@ export interface LoudnessPenaltyState {
 export type LoudnessPenaltyInitOptions = Partial<LoudnessPenaltyState>;
 
 // ── Rack typing (minimal slice) ───────────────────────────────
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface ProFeaturesNS {
-  loudnessPenaltyWidget?: unknown;
-  widgets?: Record<string, unknown>;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNS;
-  proInsertRack?: ProInsertRack;
-  api?: {
-    authHeaders?: (extra?: HeadersInit, method?: string) => Record<string, string>;
-  };
-}
 
-function lg(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
-
-function buildAuthHeaders(method: 'POST'): Record<string, string> {
-  const api = lg().api;
-  const headers: Record<string, string> =
-    api && api.authHeaders ? api.authHeaders({}, method) : {};
-  delete headers['Content-Type'];
-  delete headers['content-type'];
-  return headers;
-}
 
 // ── Widget ────────────────────────────────────────────────────
 /**
@@ -267,9 +233,13 @@ export class LoudnessPenaltyWidget {
     this.cssWidth = Math.max(rect.width, 320);
     this.cssHeight = Math.max(rect.height, 200);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.cssWidth * this.dpr);
-    this.canvas.height = Math.floor(this.cssHeight * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    fitCanvas(this.canvas, this.cssWidth, this.cssHeight, this.dpr, 'css');
+  }
+
+  private _bindResize(signal: AbortSignal): void {
+    if (!this.canvas) return;
+    const cleanup = setupCanvasResize(this.canvas, () => { this._size(); this._render(); }, { setStyle: false });
+    signal.addEventListener('abort', () => cleanup(), { once: true });
   }
 
   private _bindMouse(): void {
@@ -313,20 +283,15 @@ export class LoudnessPenaltyWidget {
       },
       { signal },
     );
+    this._bindResize(signal);
   }
 
   private _startRaf(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
-    if (getPrefersReducedMotion()) {
-      // Static single frame; further repaints driven by interaction/update.
-      this._render();
-      return;
-    }
-    const loop = (): void => {
-      this.rafId = requestAnimationFrame(loop);
-      this._render();
-    };
-    this.rafId = requestAnimationFrame(loop);
+    this.rafId = null;
+    // Sin animación temporal: _render depende de state, y update()/resize()/
+    // interacción ya repintan. El loop infinito a 60fps solo gastaba CPU.
+    this._render();
   }
 
   private _render(): void {
@@ -381,7 +346,7 @@ export class LoudnessPenaltyWidget {
       ctx.fillText(p.name, x + 10, y + 8, bw - 20);
 
       ctx.fillStyle = color;
-      ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+      ctx.font = '700 16px system-ui, -apple-system, sans-serif';
       const penaltyStr = `${p.penalty_db > 0 ? '+' : ''}${p.penalty_db.toFixed(1)} dB`;
       ctx.fillText(penaltyStr, x + 10, y + 26);
 
@@ -459,8 +424,7 @@ export class LoudnessPenaltyWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.loudnessPenaltyWidget = LoudnessPenaltyWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

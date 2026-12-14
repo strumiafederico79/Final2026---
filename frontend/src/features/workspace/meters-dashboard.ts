@@ -1,3 +1,4 @@
+import { lg } from '../../core/lgmdm';
 // features/workspace/meters-dashboard.ts — Dashboard, medidores principales.
 // Port de /root/nuevito/frontend/upstream-frontend/dist/js/10-meters-dashboard.js
 // (PRODUCTION reference, no del aporte experimental).
@@ -6,34 +7,12 @@
 // (sigue el patrón del dist: 10-meters-dashboard.js + 44-timeline-meters.js).
 //
 
-import { metricsStore } from '../../core/metrics-store';
+import { metricsStore, type MetricsEvent } from '../../core/metrics-store';
+import { clamp01 } from '../../core/utils';
 
-interface MetricsShape {
-  subscribe?: (cb: (data: { metrics: Record<string, unknown> }) => void) => () => void;
-  publish?: (data: Record<string, unknown>, opts: { source: string }) => void;
-}
 
-interface ApiShape {
-  apiBase: () => string;
-  apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-  client: {
-    get: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    post: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    put: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    patch: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    delete: (endpoint: string, options?: RequestInit) => Promise<Response>;
-  };
-  authToken?: () => string;
-}
 
-interface UiShape {
-  bindOnce: (el: HTMLElement | Window | Document, type: string, fn: EventListener, key: string) => boolean;
-}
 
-interface StateShape {
-  // U-4: metersRafId/metersSourceNode/metersAudioCtx removed — dead state.
-  // The live-meters RAF + AudioContext are owned by timeline-meters.ts.
-}
 
 declare global {
   interface Window {
@@ -42,12 +21,16 @@ declare global {
   }
 }
 
-const lg = () => (window.LGMDM = window.LGMDM || {}) as Record<string, unknown> & {
-  metrics?: MetricsShape;
-  api?: ApiShape;
-  ui?: UiShape;
-  state?: StateShape;
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
+type LgApiRequired = NonNullable<ReturnType<typeof lg>['api']> & {
+  client: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['client']>;
+  apiBase: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['apiBase']>;
 };
+function lgApi(): LgApiRequired {
+  const a = lg().api;
+  if (!a?.client || !a.apiBase) throw new Error('[meters-dashboard] api bridge no disponible');
+  return a as LgApiRequired;
+}
 
 // ── Bind sliders → previewController.request() ────────────────────────
 
@@ -92,6 +75,7 @@ const previewTriggerIds = [
 
 const controller = new AbortController();
 const { signal } = controller;
+let unsubscribeMetrics: (() => void) | null = null;
 const bind = lg().ui?.bindOnce;
 
 previewTriggerIds.forEach((id) => {
@@ -146,47 +130,61 @@ function paintSystemStats(stats: Record<string, unknown>): void {
 
 function startDashboardPolling(): void {
   stopDashboard();
-  const api = lg().api;
+  const api = lgApi();
   if (!api) return;
-  dashboardPollTimer = window.setInterval(async () => {
+  let pollFailures = 0;
+  let delayMs = 5000;
+  // Single-flight con setTimeout recursivo (antes setInterval+async: un poll
+  // lento/reintentado se solapaba con el siguiente y martillaba un backend
+  // caído). Backoff exponencial hasta 30s entre fallos; corta tras 12.
+  const schedule = (): void => {
+    dashboardPollTimer = window.setTimeout(() => { void poll(); }, delayMs);
+  };
+  const poll = async (): Promise<void> => {
     try {
       // FIX K4: client.get lanza ApiError en !ok (incluido 401/403). Revisamos
       // .status en el error para detener el polling si la sesión expiró.
       const res = await api.client.get(`${api.apiBase()}/dashboard`);
       if (res.ok) {
+        pollFailures = 0;
+        delayMs = 5000;
         const stats = await res.json() as Record<string, unknown>;
         paintSystemStats(stats);
       }
     } catch (e) {
       const status = (e as { status?: number }).status;
       if (status === 401 || status === 403) { stopDashboard(); return; }
-      /* otros errores: ignorar */
+      pollFailures++;
+      if (pollFailures >= 12) { stopDashboard(); return; }
+      delayMs = Math.min(30_000, delayMs * 2);
     }
-  }, 5000);
+    schedule();
+  };
+  schedule();
 }
 
 function stopDashboard(): void {
   if (dashboardPollTimer) {
-    clearInterval(dashboardPollTimer);
+    clearTimeout(dashboardPollTimer);
     dashboardPollTimer = null;
   }
 }
 
 function startDashboard(): void {
   stopDashboard();
-  if (!lg().api?.authToken?.()) return;
+  if (!lg().api?.hasSession?.()) return;
   startDashboardPolling();
 }
 
 bind?.(window, 'lgmdm:authenticated', startDashboard as EventListener, 'dashboard-authenticated');
+bind?.(window, 'lgmdm:logged-out', stopDashboard as EventListener, 'dashboard-logged-out');
 startDashboard();
 
 // ── Metrics Store → meters principales ───────────────────────────────
 
 (function subscribeToMetrics(): void {
-  const store = (window.LGMDM?.metrics as MetricsShape | undefined) || metricsStore;
+  const store = lg().metrics || metricsStore;
   if (!store?.subscribe) return;
-  const clamp01 = window.clamp01 || ((v: number) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0)));
 
   function fill(id: string, value: unknown, floor: number, ceiling = 0): void {
     const el = document.getElementById(id);
@@ -207,7 +205,7 @@ startDashboard();
     el.textContent = Number.isFinite(n) ? `${n.toFixed(1)}${suffix}` : `-∞${suffix}`;
   }
 
-  function update(payload: { metrics: Record<string, unknown> }): void {
+  function update(payload: MetricsEvent): void {
     const m = payload.metrics || {};
     const peak = Number(m.peak_db);
     const rms = Number(m.rms_db);
@@ -359,7 +357,7 @@ startDashboard();
     }
   }
 
-  store.subscribe(update);
+  unsubscribeMetrics = store.subscribe(update);
 
   window.addEventListener('analysis-updated', (evt) => {
     const data = (evt as CustomEvent).detail;
@@ -375,8 +373,13 @@ function teardownLiveMeters(): void {
   // U-4: the old live-meters teardown (cancelAnimationFrame, src.stop(),
   // ctx.close()) was dead — metersRafId/metersSourceNode/metersAudioCtx were
   // never assigned (only `|| null` inits + `= null` here). Real cleanup of the
-  // live-meters RAF/AudioContext lives in timeline-meters.ts. Kept as a no-op
-  // to preserve the public meters.teardownLiveMeters API + beforeunload call.
+  // live-meters RAF/AudioContext lives in timeline-meters.ts. This module's
+  // own subscription to the metrics store DOES get released here so HMR /
+  // SPA reloads don't stack duplicate meter updates.
+  if (unsubscribeMetrics) {
+    unsubscribeMetrics();
+    unsubscribeMetrics = null;
+  }
 }
 
 // ── API pública ───────────────────────────────────────────────────────

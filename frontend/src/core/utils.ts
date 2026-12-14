@@ -1,6 +1,7 @@
 // utils.ts — math + canvas helpers
 // `safeApiBase()` reads API_BASE from ./api-config; prefersReducedMotion is cached.
 import { API_BASE } from './api-config';
+import { lgmdm } from './lgmdm';
 
 // ── Math helpers ─────────────────────────────────────────────
 
@@ -16,6 +17,37 @@ export function clamp(n: number, lo: number, hi: number): number {
 /** Clamp específico para rango [0, 1]. */
 export function clamp01(v: number): number {
   return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
+}
+
+/**
+ * UUID v4. `crypto.randomUUID()` sólo existe en contextos seguros
+ * (HTTPS o localhost); servir por HTTP+IP rompe esa función, así que
+ * caemos a una generación manual. Única implementación: los módulos que
+ * antes la copiaban (state, mixer-engine, reference-mastering,
+ * file-handling) importan de acá.
+ */
+export function genUUID(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+/** Formatea un valor dB como `+3.0 dB` / `-2.5 dB`; `—` si no es finito. */
+export function formatDbValue(value: unknown, digits = 1): string {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
+  return `${n >= 0 ? '+' : ''}${n.toFixed(digits)} dB`;
+}
+
+/** Convierte un umbral lineal (0..1) a dB con formato `formatDbValue`. */
+export function formatLinearThresholdToDb(value: unknown, digits = 1): string {
+  const db = 20 * Math.log10(Math.max(Number(value), 1e-9));
+  return `${db >= 0 ? '+' : ''}${db.toFixed(digits)} dB`;
 }
 
 /** Escala logarítmica para frecuencia audible (Hz → log10). */
@@ -116,6 +148,74 @@ export function prefersReducedMotion(): boolean {
   return reducedMotionCache;
 }
 
+// ── Canvas fit único (backing store + transform) ──────────────────
+
+/**
+ * `fitCanvas(canvas, cssW, cssH, dpr, mode)` — ÚNICO camino de sizing para
+ * todos los canvas del frontend (widgets, visual suite, premium, helpers).
+ *
+ * - Asigna el backing store (canvas.width/height) SOLO si cambió el tamaño
+ *   en píxeles de dispositivo (reasignarlo borra el canvas y realoja).
+ * - `mode`: 'css' deja el transform en escala DPR (se dibuja en px CSS),
+ *   'device' identidad (se dibuja en px de dispositivo), 'none' no toca
+ *   el transform (el consumidor lo maneja).
+ * - No toca style.width/height: el layout lo manda el CSS (tokens --canvas-*).
+ * Devuelve las dimensiones del backing store resultantes.
+ */
+export function fitCanvas(
+  canvas: HTMLCanvasElement,
+  cssW: number,
+  cssH: number,
+  dpr: number,
+  mode: 'css' | 'device' | 'none' = 'css',
+): { width: number; height: number; changed: boolean } {
+  const bw = Math.max(1, Math.floor(cssW * dpr));
+  const bh = Math.max(1, Math.floor(cssH * dpr));
+  const changed = canvas.width !== bw || canvas.height !== bh;
+  if (changed) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  if (mode !== 'none') {
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.setTransform(mode === 'css' ? dpr : 1, 0, 0, mode === 'css' ? dpr : 1, 0, 0);
+  }
+  return { width: bw, height: bh, changed };
+}
+
+/**
+ * Medidor por frame compartido: `prime()` lee todos los rects ANTES de que
+ * el frame escriba DOM/canvas; `measure()` reutiliza esas lecturas durante
+ * el frame y mide en vivo fuera de uno. Evita reflows por read→write→read.
+ */
+export interface FrameMeasurer {
+  prime(entries: ReadonlyArray<readonly [id: string, canvas: HTMLCanvasElement]>): void;
+  measure(canvas: HTMLCanvasElement, id: string): { width: number; height: number };
+  end(): void;
+}
+
+export function createFrameMeasurer(): FrameMeasurer {
+  let cache: Map<string, { width: number; height: number }> | null = null;
+  return {
+    prime(entries) {
+      cache = new Map();
+      for (const [id, canvas] of entries) {
+        const r = canvas.getBoundingClientRect();
+        cache.set(id, { width: r.width, height: r.height });
+      }
+    },
+    measure(canvas, id) {
+      const hit = cache?.get(id);
+      if (hit) return hit;
+      const r = canvas.getBoundingClientRect();
+      return { width: r.width, height: r.height };
+    },
+    end() {
+      cache = null;
+    },
+  };
+}
+
 // ── Canvas resize (DPR-aware ResizeObserver) ──────────────────
 
 /**
@@ -132,7 +232,12 @@ export function prefersReducedMotion(): boolean {
 export function setupCanvasResize(
   canvas: HTMLCanvasElement | null,
   onResize: (w: number, h: number, dpr: number) => void,
+  opts?: { setStyle?: boolean },
 ): () => void {
+  // setStyle:false para canvas cuyo tamaño manda el CSS (tokens/responsive):
+  // el default escribe style.width/height inline y clavaría el tamaño al
+  // primer rect medido, ignorando breakpoints posteriores.
+  const setStyle = opts?.setStyle !== false;
   if (!canvas || typeof ResizeObserver === 'undefined') return () => {};
 
   const ac = new AbortController();
@@ -146,12 +251,11 @@ export function setupCanvasResize(
     const w = Math.max(1, Math.floor(rect.width));
     const h = Math.max(1, Math.floor(rect.height));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
-    const ctx = canvas.getContext('2d');
-    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fitCanvas(canvas, w, h, dpr, 'css');
+    if (setStyle) {
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+    }
     try {
       onResize(w, h, dpr);
     } catch {
@@ -192,6 +296,9 @@ export function setupCanvasResize(
 const utilsNamespace = Object.freeze({
   clamp,
   clamp01,
+  genUUID,
+  formatDbValue,
+  formatLinearThresholdToDb,
   logFreq,
   xFromFreq,
   freqFromX,
@@ -202,13 +309,7 @@ const utilsNamespace = Object.freeze({
   setupCanvasResize,
 });
 
-interface LgmdmUtilsGlobal {
-  utils?: typeof utilsNamespace;
-}
-
-const lg = (window as Window & { LGMDM?: LgmdmUtilsGlobal }).LGMDM || {};
-(window as Window & { LGMDM?: LgmdmUtilsGlobal }).LGMDM = lg;
-lg.utils = utilsNamespace;
+lgmdm().utils = utilsNamespace;
 
 // ── Bare global aliases (legacy compat, type-safe) ───────────
 

@@ -195,19 +195,25 @@ def create_preview_router(
             if not succeeded and output_path and os.path.exists(output_path):
                 preview_renderer.remove_render(output_path)
 
-    @router.get("/progress/{source_id}", response_class=JSONResponse, dependencies=[Depends(current_user_dependency)])
-    async def get_progress(source_id: str):
+    @router.get("/progress/{source_id}", response_class=JSONResponse)
+    async def get_progress(
+        source_id: str,
+        current_user: dict = Depends(current_user_dependency),
+    ):
         """Obtener el progreso de una preview.
 
-        F10.2 (resuelto): consulta el job store real del ``PreviewRenderer``
-        (``self._progress``, un ``mp.Manager().dict()`` que el worker ``spawn``
-        actualiza vía ``_progress_cb`` con ``percent``/``stage``/``done``) y el
-        meta JSON del snapshot para devolver ``status``/``progress``/
-        ``duration_sec`` reales. La función no recibe ``current_user`` por
-        parámetro (la firma se conserva), pero el endpoint sigue protegido por
-        ``Depends(current_user_dependency)`` a nivel de ruta y el ``source_id``
-        es UUID-hex de 32 chars, lo que hace inviable el brute-force IDOR.
+        F10.2 + FIX B3 (ownership): consulta el job store real del
+        ``PreviewRenderer`` (``self._progress``, un ``mp.Manager().dict()``
+        que el worker ``spawn`` actualiza vía ``_progress_cb``) y el meta
+        JSON del snapshot para devolver ``status``/``progress``/``duration_sec``
+        reales. Además valida ownership vía ``get_source`` (mismo chequeo que
+        ``/meters``): un source_id ajeno devuelve 404 genérico, sin revelar
+        si el snapshot existe.
         """
+        try:
+            preview_renderer.get_source(source_id, str(current_user["id"]))
+        except PreviewSnapshotError:
+            raise HTTPException(404, "Preview no encontrada") from None
         if not _is_valid_source_id(source_id):
             raise HTTPException(404, "Preview no encontrada")
         meta_path = preview_renderer.snapshots_dir / f"{source_id}.json"

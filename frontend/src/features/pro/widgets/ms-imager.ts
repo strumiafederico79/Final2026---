@@ -1,6 +1,8 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // ms-imager.ts — pro widget
 
-import { getPrefersReducedMotion } from '../../../core/utils';
+import { getPrefersReducedMotion, fitCanvas } from '../../../core/utils';
 
 interface MsImagerData {
   width: number;
@@ -26,32 +28,10 @@ interface ThemeColors {
   bg?: string;
 }
 
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: {
-    msImagerWidget?: typeof MsImagerWidget;
-    widgets?: Record<string, unknown>;
-  };
-  proInsertRack?: ProInsertRack;
-  themeColors?: () => ThemeColors | null;
-}
 
 function readThemeColors(): ThemeColors | null {
-  const lg = (window as Window & { LGMDM?: LgmdmGlobal }).LGMDM;
-  if (lg && typeof lg.themeColors === 'function') {
-    const tc = lg.themeColors();
-    if (tc) return tc;
-  }
+  const tc = lgmdm().themeColors?.();  if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
   return {
@@ -114,13 +94,11 @@ export class MsImagerWidget {
     const side = Math.max(Math.min(rect.width, rect.height), 240);
     this.cssSize = side;
     this._dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.floor(side * this._dpr);
-    canvas.height = Math.floor(side * this._dpr);
+    fitCanvas(canvas, side, side, this._dpr, 'css');
     canvas.style.width = `${side}px`;
     canvas.style.height = `${side}px`;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
       this.ctx = ctx;
     }
     canvas.setAttribute('tabindex', '0');
@@ -165,11 +143,9 @@ export class MsImagerWidget {
     const rect = this.canvas.getBoundingClientRect();
     const side = Math.max(Math.min(rect.width, rect.height), 240);
     this.cssSize = side;
-    this.canvas.width = Math.floor(side * this._dpr);
-    this.canvas.height = Math.floor(side * this._dpr);
+    fitCanvas(this.canvas, side, side, this._dpr, 'css');
     this.canvas.style.width = `${side}px`;
     this.canvas.style.height = `${side}px`;
-    if (this.ctx) this.ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
     this._render();
   }
 
@@ -183,9 +159,9 @@ export class MsImagerWidget {
       width: typeof d.width === 'number' ? d.width : 1.0,
       correlation: typeof d.correlation === 'number' ? d.correlation : 0.5,
     };
-    // Bajo prefers-reduced-motion no hay rAF loop: renderizamos una vez
-    // sincrónicamente para reflejar el nuevo dato.
-    if (getPrefersReducedMotion()) this._render();
+    // Sin loop rAF: cada update() repinta sincrónicamente (antes el loop
+    // infinito a 60fps era el único camino fuera de reduced-motion).
+    this._render();
   }
 
   resize(): void {
@@ -209,19 +185,9 @@ export class MsImagerWidget {
   }
 
   private _startTick(): void {
-    const tick = (): void => {
-      if (this._destroyed) return;
-      this._raf = 0;
-      try {
-        this.onTick();
-      } catch (err) {
-        console.error(`[ms-imager] onTick error:`, err);
-      }
-      if (!this._destroyed) {
-        this._raf = requestAnimationFrame(tick);
-      }
-    };
-    this._raf = requestAnimationFrame(tick);
+    // Render estático único: onTick solo dibuja desde this.data, que cambia
+    // vía update() (que ya repinta). Nada de loop infinito a 60fps.
+    this.onTick();
   }
 
   private _render(): void {
@@ -297,7 +263,7 @@ export class MsImagerWidget {
     ctx.fill();
 
     ctx.fillStyle = COLOR_TEXT;
-    ctx.font = '700 26px system-ui, -apple-system, sans-serif';
+    ctx.font = '700 20px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(corr.toFixed(2), cx, sz * 0.42);
@@ -326,7 +292,7 @@ export class MsImagerWidget {
       ctx.stroke();
       if (i % 5 === 0) {
         ctx.fillStyle = COLOR_MUTED;
-        ctx.font = '9px system-ui, -apple-system, sans-serif';
+        ctx.font = '10px system-ui, -apple-system, sans-serif';
         ctx.fillText((i / 5).toFixed(1), tx, tickY + 16);
       }
     }
@@ -362,8 +328,7 @@ export class MsImagerWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.msImagerWidget = MsImagerWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

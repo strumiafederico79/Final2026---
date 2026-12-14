@@ -1,3 +1,5 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // resonance-tamer.ts — pro widget
 
 import { getPrefersReducedMotion } from '../../../core/utils';
@@ -22,24 +24,7 @@ interface BoundListener {
   fn: EventListenerOrEventListenerObject;
 }
 
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: {
-    resonanceTamerWidget?: typeof ResonanceTamerWidget;
-    widgets?: Record<string, unknown>;
-  };
-  proInsertRack?: ProInsertRack;
-}
 
 /** Type guard: true iff `v` is a finite number (narrows `unknown` → `number`). */
 function isFiniteNumber(v: unknown): v is number {
@@ -84,7 +69,7 @@ export class ResonanceTamerWidget {
     const card = document.createElement('div');
     card.className = 'pro-meter-card resonance-tamer-widget';
     card.dataset.insertId = 'resonance-tamer';
-    card.dataset.endpoint = '/resonance-tamer';
+    card.dataset.endpoint = '/dsp/resonance-tamer';
     card.innerHTML = `
       <div class="pro-flex-between-center">
         <strong>🎯 Resonance Tamer</strong>
@@ -248,8 +233,7 @@ export class ResonanceTamerWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.resonanceTamerWidget = ResonanceTamerWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

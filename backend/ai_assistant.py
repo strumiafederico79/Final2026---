@@ -16,16 +16,25 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# Carga opcional de un archivo .env (backend/.env) si python-dotenv está instalado.
+# Carga opcional de un archivo .env si python-dotenv está instalado.
+# Se busca backend/.env explícito (al lado de este archivo) antes que el .env
+# del cwd: si el server se lanza desde la raíz del repo, load_dotenv() a secas
+# puede no encontrar el .env de backend/ y la clave queda en None en silencio.
 try:
     from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
     load_dotenv()
 except ImportError:
     pass
 
 # Acepta GEMINI_API_KEY o GOOGLE_API_KEY (los mismos nombres que usan los SDKs oficiales).
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-AI_MODEL = os.environ.get("AI_ASSISTANT_MODEL", "gemini-2.5-flash")
+# OJO (verificado 2026-12-11): "gemini-2.5-flash" devuelve HTTP 404
+# ("This model ... is no longer available to new users") para las claves
+# nuevas, y esa era la causa de que el asistente cayera SIEMPRE al fallback
+# heurístico y sugiriera los mismos parámetros para cualquier track.
+# "gemini-3.5-flash" responde 200 con esta misma clave en chat y auto-master.
+AI_MODEL = os.environ.get("AI_ASSISTANT_MODEL", "gemini-3.5-flash")
 MAX_HISTORY_MESSAGES = 20  # últimos N mensajes de la conversación que se reenvían
 
 # Se habla directo con la API REST de Gemini (sin SDK oficial): tanto
@@ -42,21 +51,40 @@ _client_lock = threading.Lock()
 def _get_client():
     """Valida (de forma perezosa) que haya una API key configurada y cachea el
     resultado. Ya no instancia ningún SDK: las llamadas van por REST directo,
-    ver `_gemini_generate_content`."""
-    global _client, _client_error
+    ver `_gemini_generate_content`.
+
+    La clave se re-lee del entorno en cada llamada y el error NO se cachea
+    para siempre: antes, un primer check sin clave (p.ej. status al arrancar
+    el server antes de cargar .env) dejaba _client_error seteado y el
+    asistente quedaba deshabilitado hasta reiniciar, aun con la clave puesta."""
+    global _client, _client_error, GEMINI_API_KEY
     with _client_lock:
         if _client is not None:
             return _client
-        if _client_error is not None:
-            return None
+        GEMINI_API_KEY = (
+            os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+            or GEMINI_API_KEY
+        )
         if not GEMINI_API_KEY:
             _client_error = (
                 "Falta configurar la variable de entorno GEMINI_API_KEY en el backend."
             )
             logger.warning(_client_error)
             return None
+        _client_error = None
         _client = True
         return _client
+
+
+def _redact_secret(text) -> str:
+    """Saca la API key de un texto de error antes de loguearlo.
+
+    httpx incluye la URL completa (con ?key=...) en str(excepción): sin esto,
+    la clave de Gemini terminaba en claro en los logs del backend."""
+    s = str(text)
+    if GEMINI_API_KEY:
+        s = s.replace(GEMINI_API_KEY, "***")
+    return re.sub(r"key=[^&\s'\"]+", "key=***", s)
 
 
 def is_available() -> bool:
@@ -107,7 +135,7 @@ async def _gemini_generate_content(system_prompt: str, contents: list,
                 await asyncio.sleep(wait_time)
                 continue
             else:
-                logger.error(f"Timeout en Gemini después de {max_retries} intentos: {e}")
+                logger.error(f"Timeout en Gemini después de {max_retries} intentos: {_redact_secret(e)}")
                 return None
         except httpx.HTTPStatusError as e:
             # FIX ruff F841: last_error se guardaba pero nunca se usaba.
@@ -118,10 +146,18 @@ async def _gemini_generate_content(system_prompt: str, contents: list,
                     logger.warning(f"Error 5xx en Gemini (intento {attempt}/{max_retries}): {e.response.status_code}. Esperando {wait_time}s...")
                     await asyncio.sleep(wait_time)
                     continue
-            logger.error(f"Error llamando a la API REST de Gemini: {e}")
+            # Incluir el cuerpo de la respuesta de Google (sin la clave):
+            # es lo único que dice POR QUÉ falló (404 modelo muerto/deprecado,
+            # 400 request inválido, 403 clave restringida...). Antes solo se
+            # logueaba str(e) y la falla quedaba invisible tras el fallback.
+            body = _redact_secret(e.response.text[:400]) if e.response is not None else ""
+            logger.error(
+                f"Error llamando a la API REST de Gemini: HTTP {e.response.status_code} "
+                f"modelo={AI_MODEL} body={body!r}"
+            )
             return None
         except Exception as e:
-            logger.error(f"Error inesperado en Gemini: {e}")
+            logger.error(f"Error inesperado en Gemini: {_redact_secret(e)}")
             return None
 
         # Si llegamos acá sin exception, procesamos la respuesta
@@ -314,7 +350,8 @@ async def chat(user_message: str, history: Optional[list] = None,
                analysis: Optional[dict] = None, preset: Optional[str] = None,
                platform: Optional[str] = None) -> dict:
     """Envía un mensaje al asistente de IA y devuelve un dict:
-    {"reply": str, "suggested_params": dict, "suggestion_summary": Optional[str]}
+    {"reply": str, "suggested_params": dict, "suggestion_summary": Optional[str],
+     "suggestion_explanation": Optional[str]}
 
     `suggested_params` viene vacío ({}) cuando el modelo no propuso ningún ajuste \
     aplicable (p.ej. preguntas teóricas) — el frontend solo debe mostrar el botón \
@@ -330,6 +367,10 @@ async def chat(user_message: str, history: Optional[list] = None,
             "reply": fallback["reply"],
             "suggested_params": fallback["suggested_params"],
             "suggestion_summary": fallback["suggestion_summary"],
+            # P3-3: esta rama era la única salida de chat() sin la clave
+            # (las otras dos ya la devuelven; el FE la lee siempre).
+            "suggestion_explanation": fallback.get("suggestion_explanation"),
+            "source": "fallback",
         }
 
     if not user_message or not user_message.strip():
@@ -384,6 +425,7 @@ async def chat(user_message: str, history: Optional[list] = None,
             "suggested_params": fallback["suggested_params"],
             "suggestion_summary": fallback["suggestion_summary"],
             "suggestion_explanation": fallback.get("suggestion_explanation"),
+            "source": "fallback",
         }
 
     reply_text = str(data.get("reply") or "").strip() or (
@@ -419,6 +461,7 @@ async def chat(user_message: str, history: Optional[list] = None,
     return {
         "reply": reply_text,
         "suggested_params": suggested,
+        "source": "gemini",
         "suggestion_summary": (str(data.get("suggestion_summary") or "").strip() or None),
         "suggestion_explanation": (str(data.get("reasoning") or "").strip() or None),
     }
@@ -1613,7 +1656,7 @@ async def decide_mastering(analysis: Optional[dict], platform_options: list,
         logger.warning(f"Auto-mastering sin IA disponible ({get_unavailable_reason()}), usando heurística.")
         params = _fallback_custom_params(analysis)
         result = {
-            **params, "platform": (platform_options[0] if platform_options else None),
+            **params, "platform": (platform_options[0] if platform_options else None), "source": "fallback",
             "reasoning": (
                 "No se pudo consultar a la IA, así que se calcularon los parámetros con una "
                 "heurística de respaldo en base al rango dinámico, loudness y balance espectral del track."
@@ -1672,8 +1715,14 @@ async def decide_mastering(analysis: Optional[dict], platform_options: list,
         # — silenciosamente caía al heurístico de respaldo). Subido a 8192
         # para dejar margen real tanto al pensamiento dinámico como al JSON
         # completo (~90 campos + reasoning).
+        # ACTUALIZACIÓN (2026-12-11, verificado en vivo): con el modelo actual
+        # (gemini-3.5-flash) 8192 tampoco alcanzó en algunos tracks — el
+        # thinking dinámico se comió el presupuesto, el JSON salió cortado a
+        # los ~486 chars y se cayó al heurístico otra vez. Subido a 16384:
+        # con ese margen, dos tracks bien distintos (oscuro/tranquilo vs
+        # brillante/comprimido) devolvieron parámetros y reasoning propios.
         raw = await _gemini_generate_content(
-            system_prompt, contents, max_output_tokens=8192,
+            system_prompt, contents, max_output_tokens=16384,
             thinking_budget=-1, temperature=0.3,
         )
         data = _extract_json_object(raw) if raw else None
@@ -1685,7 +1734,7 @@ async def decide_mastering(analysis: Optional[dict], platform_options: list,
     if not data:
         params = _fallback_custom_params(analysis)
         result = {
-            **params, "platform": (platform_options[0] if platform_options else None),
+            **params, "platform": (platform_options[0] if platform_options else None), "source": "fallback",
             "reasoning": (
                 "La IA no devolvió una respuesta válida, así que se calcularon los parámetros "
                 "con una heurística de respaldo en base al análisis del track."
@@ -1722,6 +1771,7 @@ async def decide_mastering(analysis: Optional[dict], platform_options: list,
         "El asistente calculó estos parámetros según el análisis técnico del track."
     )
 
+    result["source"] = "gemini"
     return _apply_optimization(result, audio, sr, pre_analysis=analysis)
 
 

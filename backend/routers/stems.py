@@ -19,6 +19,16 @@ def create_router(**dependencies):
     global jobs, read_and_validate, run_stems_job, validate_audio_file
     global _get_input_duration, UPLOAD_DIR
 
+    # FIX A1: asignar los globals del módulo (los handlers los usan desnudos).
+    # Antes solo se hacía setattr sobre el router → NameError al primer uso
+    # en /stems/*. Mismo patrón que routers/mixer.py y streaming.py.
+    jobs = dependencies["jobs"]
+    read_and_validate = dependencies["read_and_validate"]
+    run_stems_job = dependencies["run_stems_job"]
+    validate_audio_file = dependencies["validate_audio_file"]
+    _get_input_duration = dependencies["_get_input_duration"]
+    UPLOAD_DIR = dependencies["UPLOAD_DIR"]
+
     # Attach dependencies as router attributes for backwards compatibility
     for key, val in dependencies.items():
         setattr(router, key, val)

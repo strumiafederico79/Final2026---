@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // undo-redo.ts — history panel
 // Exposes window.LGMDM.undo.{manager, undoLastChange, redoLastChange, toggleHistoryPanel}.
 import { getPrefersReducedMotion } from '../../core/utils';
@@ -183,26 +184,10 @@ function isManagerLike(v: unknown): v is UndoRedoManager {
 }
 
 // ── Bridge to window.LGMDM (legacy compat) ───────────────────────
-// Same pattern as master-console.ts / utils.ts: read window.LGMDM, create
-// if missing, attach the `undo` slice. Typed via a local LgmdmUndoGlobal
-// view so access to `lgmdm().undo.*` / `lgmdm().undoBound` is type-checked.
-interface LgmdmUndoNamespace {
-  manager?: UndoRedoManager;
-  undoLastChange?: () => void;
-  redoLastChange?: () => void;
-  toggleHistoryPanel?: () => void;
-}
+// Accesor único core/lgmdm: slice `undo` central + índice legacy.
 
-interface LgmdmUndoGlobal {
-  undo?: LgmdmUndoNamespace;
-  undoBound?: boolean;
-  sliderIdToParam?: Record<string, string>;
-}
 
-function lgmdm(): LgmdmUndoGlobal {
-  const w = window as Window & { LGMDM?: LgmdmUndoGlobal };
-  return w.LGMDM ?? (w.LGMDM = {});
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 
 // ── Module state (single live instance) ─────────────────────────
 
@@ -256,7 +241,7 @@ export function applyMasteringState(state: MasteringState): void {
     }
   } else {
     // Fallback: actualizar sliders directamente desde el mapa global
-    const sliderMap = lgmdm().sliderIdToParam ?? {};
+    const sliderMap: Record<string, string> = lgmdm().sliderIdToParam ?? {};
     for (const [sliderId, paramKey] of Object.entries(sliderMap)) {
       try {
         const val = state[paramKey];
@@ -610,14 +595,6 @@ export function teardownUndoRedo(): void {
 
   // Reset the idempotency flag so a subsequent init can rebuild.
   lgmdm().undoBound = false;
-}
-
-// ── Typed getter for the singleton ──────────────────────────────
-
-/** Typed accessor for the live UndoRedoManager singleton (the same
- *  instance exposed on `window.LGMDM.undo.manager`). */
-export function getUndoRedoManager(): UndoRedoManager {
-  return manager;
 }
 
 // ── Populá window.LGMDM.undo con la API pública ──────────────────

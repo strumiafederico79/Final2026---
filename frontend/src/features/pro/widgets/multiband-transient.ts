@@ -1,3 +1,5 @@
+import { lg, lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // multiband-transient.ts — pro widget
 
 import { clamp01, getPrefersReducedMotion } from '../../../core/utils';
@@ -56,35 +58,8 @@ export interface MultibandTransientInitOptions {
 }
 
 // ── Rack + LGMDM typing (minimal slice) ───────────────────────
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface LgmdmUi {
-  showToast?: (msg: string, kind: string, ms?: number) => void;
-}
-interface ProFeaturesNS {
-  multibandTransientWidget?: unknown;
-  widgets?: Record<string, unknown>;
-}
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNS;
-  proInsertRack?: ProInsertRack;
-  ui?: LgmdmUi;
-}
 
-function lg(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
 
 // ── Widget ────────────────────────────────────────────────────
 export class MultibandTransientWidget {
@@ -247,10 +222,10 @@ export class MultibandTransientWidget {
     return `
       <div style="display:flex;flex-direction:column;gap:.75rem;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;">
-          <strong class="pro-card-title" style="font-size:.78rem;">
+          <strong class="pro-card-title" style="font-size:var(--text-sm);">
             ⚡ Multiband Transient Designer
           </strong>
-          <span style="font-size:.6rem;color:var(--ui-muted,#9ba6c4);">
+          <span style="font-size:var(--text-2xs);color:var(--ui-muted,#9ba6c4);">
             Per-band envelope shaping · 3 bandas
           </span>
         </div>
@@ -262,11 +237,11 @@ export class MultibandTransientWidget {
 
         <div class="pro-control-row" style="display:grid;grid-template-columns:140px 1fr 90px;
                                             align-items:center;gap:.8rem;margin:.4rem 0 0;">
-          <label for="mtw-amount-${u}" style="font-size:.72rem;color:var(--ui-muted,#9ba6c4);">Amount</label>
+          <label for="mtw-amount-${u}" style="font-size:var(--text-sm);color:var(--ui-muted,#9ba6c4);">Amount</label>
           <input type="range" id="mtw-amount-${u}" min="0" max="100" step="1" value="${amountPct}"
                  style="width:100%;" aria-label="Amount">
           <output id="mtw-amount-val-${u}"
-                  style="text-align:right;color:#bdf8ff;font-size:.72rem;">
+                  style="text-align:right;color:#bdf8ff;font-size:var(--text-sm);">
             ${amountPct}%
           </output>
         </div>
@@ -517,8 +492,7 @@ export class MultibandTransientWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.multibandTransientWidget = MultibandTransientWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

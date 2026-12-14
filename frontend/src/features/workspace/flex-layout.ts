@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // flex-layout.ts — sidebar resize + collapse
 
 import { bindOnce } from '../../core/ui';
@@ -87,10 +88,9 @@ let flexController: AbortController | null = null;
 
 function initFlexLayout(): void {
   // FIX M1/M3: idempotency flag on window.LGMDM (survives HMR) + AbortController.
-  const w = window as Window & { LGMDM?: { flexLayoutBound?: boolean } };
-  if (!w.LGMDM) w.LGMDM = {};
-  if (w.LGMDM.flexLayoutBound) return;
-  w.LGMDM.flexLayoutBound = true;
+  const w = lgmdm();
+  if (w.flexLayoutBound) return;
+  w.flexLayoutBound = true;
   if (flexController) flexController.abort();
   flexController = new AbortController();
   const signal = flexController.signal;
@@ -102,7 +102,7 @@ function initFlexLayout(): void {
   collapseBtn = document.getElementById('sidebarCollapseBtn');
   uncollapseBtn = document.getElementById('sidebarUncollapseBtn');
   if (!layoutRoot || !sidebar || !content || !handle) {
-    if (w.LGMDM) w.LGMDM.flexLayoutBound = false;
+    w.flexLayoutBound = false;
     return;
   }
 
@@ -170,8 +170,7 @@ function initFlexLayout(): void {
 export function teardownFlexLayout(): void {
   if (flexController) { flexController.abort(); flexController = null; }
   layoutRoot = sidebar = handle = collapseBtn = uncollapseBtn = null;
-  const w = window as Window & { LGMDM?: { flexLayoutBound?: boolean } };
-  if (w.LGMDM) w.LGMDM.flexLayoutBound = false;
+  lgmdm().flexLayoutBound = false;
 }
 window.addEventListener('beforeunload', teardownFlexLayout, { once: true });
 

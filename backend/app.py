@@ -3,6 +3,7 @@ import json
 import logging
 import math
 import os
+import secrets
 import time
 import uuid
 import warnings
@@ -129,6 +130,8 @@ try:
         eq_parametric_band,
         get_platform_target,
         get_preset,
+        iterative_eq_matching,
+        match_crest_factor,
         measure_lufs_integrated,
         mix_advice,
         normalize_by_lufs,
@@ -183,6 +186,8 @@ except ImportError:
         eq_parametric_band,
         get_platform_target,
         get_preset,
+        iterative_eq_matching,
+        match_crest_factor,
         measure_lufs_integrated,
         mix_advice,
         normalize_by_lufs,
@@ -219,6 +224,39 @@ except ImportError:
         STEMS_DIR,
         UPLOAD_DIR,
     )
+    # FIX A5: el tercer fallback repetía la lista SIN todo `mastering`
+    # (y sin PreviewRenderer) — si también fallaba el 2º except, el
+    # arranque explotaba recién en create_job_runners con NameError.
+    # Debe espejar al segundo bloque excepto por los imports relativos.
+    from mastering import (
+        MASTERING_PRESETS,
+        PLATFORM_LOUDNESS_TARGETS,
+        _crop_preview,
+        analyze_audio,
+        apply_mastering_chain,
+        apply_matching_fir,
+        apply_ms_matching_fir,
+        build_matching_fir,
+        compute_lufs_corrected_gain,
+        compute_ms_eq_curves,
+        compute_reference_eq_curve,
+        compute_reference_eq_curve_ddsp,
+        derive_mb_chain_params_from_reference,
+        eq_high_pass,
+        eq_parametric_band,
+        get_platform_target,
+        get_preset,
+        iterative_eq_matching,
+        match_crest_factor,
+        measure_lufs_integrated,
+        mix_advice,
+        normalize_by_lufs,
+        process_audio,
+        process_audio_with_reference,
+        spectral_energy_at_bands,
+        spectral_energy_at_bands_multires,
+        spectrum_analysis_fft,
+    )
     from mixer import (
         MixParams,
         StemParams,
@@ -229,6 +267,7 @@ except ImportError:
         process_stem,
     )
     from pitch_correction import PitchCorrectionProcessor
+    from preview_service import PreviewRenderer
     from stem_analysis import analyze_stems_full
     from stem_separation import separate_stems, separate_vocals_hq
     from streaming_engine import iter_mastering_chunks, master_stream_to_pcm16
@@ -277,6 +316,8 @@ def verify_ws_token(token: Optional[str]) -> bool:
     misma validación (JWT válido + usuario approved) que ya usaba
     /ws/mix-stream de forma ad-hoc.
     """
+    if os.getenv("AUTH_DISABLED", "1").strip().lower() in ("1", "true", "yes", "on"):
+        return True
     if not token:
         return False
     try:
@@ -345,6 +386,20 @@ install_jwt_redaction()
 # D-3: START_TIME global para uptime en /health (set en startup del lifespan)
 START_TIME = time.time()
 
+async def _preview_cleanup_loop() -> None:
+    """FIX M6: barrido periódico (1 h) de snapshots/renders/meters vencidos.
+
+    cleanup() existía pero nadie lo llamaba: el directorio de previews
+    crecía sin límite. Se ejecuta al arrancar y después cada hora, en un
+    thread aparte para no bloquear el event loop."""
+    while True:
+        await asyncio.sleep(3600)
+        try:
+            await asyncio.to_thread(preview_renderer.cleanup)
+        except Exception:
+            logger.exception("Preview cleanup periódico falló")
+
+
 # D-3: lifespan — graceful shutdown: registrar arranque, luego en shutdown
 # esperar (máx 30s) a los jobs activos antes de cerrar el proceso.
 @asynccontextmanager
@@ -353,7 +408,18 @@ async def lifespan(app: FastAPI):
     START_TIME = time.time()
     app.state.START_TIME = START_TIME
     logger.info("LGMDM startup: registrando START_TIME=%.3f", START_TIME)
+    # FIX B5: el chequeo de secrets vivía en @app.on_event("startup")
+    # (deprecado); ahora se invoca desde el lifespan, que es el mecanismo
+    # soportado y ya coexistía con on_event (shutdown duplicado).
+    _check_production_secrets()
+    # FIX M6: barrido inicial de previews vencidos + loop horario.
+    try:
+        await asyncio.to_thread(preview_renderer.cleanup)
+    except Exception:
+        logger.exception("Preview cleanup inicial falló")
+    _cleanup_task = asyncio.create_task(_preview_cleanup_loop())
     yield
+    _cleanup_task.cancel()
     # D-3: shutdown — esperar jobs activos (máx 30s) antes de morir
     logger.info("LGMDM shutdown: esperando jobs activos (timeout 30s) ...")
     try:
@@ -367,6 +433,8 @@ async def lifespan(app: FastAPI):
                 logger.warning("LGMDM shutdown: job %s no finalizó en 30s (%s)", job.get("job_id", "?"), type(exc).__name__)
     except Exception:
         logger.exception("LGMDM shutdown: error al esperar jobs activos")
+    # FIX B5: cierre de recursos que vivía en @app.on_event("shutdown").
+    _shutdown_runtime_resources()
     logger.info("LGMDM Graceful shutdown complete")
 
 app = FastAPI(title="Audio Mastering API", version="7.0.1", lifespan=lifespan)
@@ -410,6 +478,47 @@ class MaxFileSizeMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 app.add_middleware(MaxFileSizeMiddleware)
+
+# ── CSRF double-submit (P3-4) ───────────────────────────────────────────────
+# El FE manda `X-CSRF-Token` (core/api.ts) pero el backend NUNCA lo validaba
+# ni emitía token alguno (0 matches de "csrf" en backend/). Ahora:
+#  - Si el request trae AMBOS (cookie lgmdm_csrf + header x-csrf-token) en un
+#    método no-seguro, deben coincidir (compare_digest) o 403. Un form
+#    cross-site clásico no puede setear el header → queda bloqueado.
+#  - Si falta cualquiera de los dos, se deja pasar: la auth real es Bearer
+#    por header (no cookie), los clientes/tests sin cookie no se rompen y
+#    el handshake WS (scope no-http, fuera de BaseHTTPMiddleware) no se toca.
+#  - La cookie se emite (una sola vez, no rota) en respuestas a requests con
+#    Authorization o a rutas /auth/*, para que el FE pueda leerla y mandarla.
+#    No-httpOnly a propósito: el double-submit necesita que JS la lea.
+class CsrfMiddleware(BaseHTTPMiddleware):
+    _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+    _COOKIE = "lgmdm_csrf"
+
+    async def dispatch(self, request, call_next):
+        if request.method in self._SAFE_METHODS:
+            return await call_next(request)
+        header = request.headers.get("x-csrf-token")
+        cookie = request.cookies.get(self._COOKIE)
+        if header and cookie and not secrets.compare_digest(header, cookie):
+            logger.warning("CSRF token mismatch en %s %s", request.method, request.url.path)
+            return JSONResponse(status_code=403, content={"detail": "CSRF token inválido"})
+        response = await call_next(request)
+        if not cookie and (
+            request.headers.get("authorization") or request.url.path.startswith("/auth/")
+        ):
+            response.set_cookie(
+                self._COOKIE,
+                secrets.token_hex(16),
+                path="/",
+                samesite="lax",
+                httponly=False,
+                secure=request.url.scheme == "https",
+            )
+        return response
+
+
+app.add_middleware(CsrfMiddleware)
 
 # ── Security HTTP headers (B-S1) ───────────────────────────────────────────
 # Endurece toda respuesta con headers de seguridad estándar. Se registra
@@ -486,10 +595,8 @@ async def _cors_aware_500_handler(request: Request, exc: Exception):
 # Crear admin si no existe
 bootstrap_admin()
 
-UPLOAD_DIR    = UPLOAD_DIR
-PROCESSED_DIR = PROCESSED_DIR
-STEMS_DIR     = STEMS_DIR   # subcarpeta por job_id con los 4 WAV de stems
-PROCESSED_TTL  = PROCESSED_TTL
+# FIX B5: eliminadas las auto-asignaciones no-op (UPLOAD_DIR = UPLOAD_DIR, etc.);
+# los nombres ya vienen importados de config.py más arriba.
 
 # Librería persistente de archivos originales (a diferencia de UPLOAD_DIR, NO
 # tiene TTL ni se toca en cleanup_old() — vive hasta que el usuario borra un
@@ -516,7 +623,6 @@ os.makedirs(STEM_LIBRARY_DIR, exist_ok=True)
 jobs = JobService()
 audio_service = AudioService(upload_dir=UPLOAD_DIR)
 
-@app.on_event("startup")
 def _check_production_secrets():
     """Arranque: falla si JWT_SECRET fue generado automáticamente (no configurado)."""
     try:
@@ -534,7 +640,6 @@ def _check_production_secrets():
         )
 
 
-@app.on_event("shutdown")
 def _shutdown_runtime_resources():
     """Cierra recursos persistentes antes de terminar el proceso."""
     try:

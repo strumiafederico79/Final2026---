@@ -189,7 +189,7 @@ def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source
             raise HTTPException(500, "No se pudo analizar el track para el mastering automático.") from exc
 
         decision = _fix_ai_decision_params(decision)
-        params = {k: v for k, v in decision.items() if k not in ("platform", "reasoning")}
+        params = {k: v for k, v in decision.items() if k not in ("platform", "reasoning", "source")}
         params["output_format"] = output_format
         params["output_bit_depth"] = output_bit_depth
         if decision.get("platform"):

@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // insert-rack.ts — pro insert rack orchestrator
 
 import { byId } from '../../core/dom';
@@ -50,29 +51,11 @@ interface RackPersistedState {
 /** Payload de un insert (blob de audio o JSON de métricas). */
 type InsertPayload = Blob | Record<string, unknown> | null;
 
-/** Slice de `window.LGMDM` que este módulo consume. */
-interface LgmdmStateSlice {
-  selectedFile?: File | null;
-  reference?: { file?: File | null } | null;
-}
 
-interface LgmdmUiSlice {
-  showToast?: (
-    message: unknown,
-    type?: 'error' | 'success' | 'warning' | 'info',
-    duration?: number,
-  ) => HTMLDivElement;
-}
-
-interface LgmdmGlobal {
-  state?: LgmdmStateSlice;
-  ui?: LgmdmUiSlice;
-  proInsertRack?: ProInsertRackApi;
-}
 
 /** API pública expuesta en `window.LGMDM.proInsertRack`. */
 export interface ProInsertRackApi {
-  create: (spec: InsertSpec) => ProInsertBase | null;
+  create(spec: InsertSpec): ProInsertBase | null;
   remove: (id: string) => boolean;
   CATALOG: Catalog;
   registry: Record<string, ProInsertBase>;
@@ -90,9 +73,7 @@ export interface ProInsertRackApi {
 
 // ── Helpers ───────────────────────────────────────────────────
 
-function lgmdm(): LgmdmGlobal {
-  return (window as Window & { LGMDM?: LgmdmGlobal }).LGMDM || {};
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 
 interface WindowWithAbPlayer {
   setupABPlayer?: (blob: Blob) => Promise<void>;
@@ -166,7 +147,8 @@ function loadState(): RackPersistedState | null {
       out.position = obj.position as { left: number; top: number };
     }
     return out;
-  } catch {
+  } catch (e) {
+    console.warn('[insert-rack] Estado persistido ilegible, se descarta:', e);
     return null;
   }
 }
@@ -174,8 +156,8 @@ function loadState(): RackPersistedState | null {
 function saveState(s: RackPersistedState): void {
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(s));
-  } catch {
-    /* ignore */
+  } catch (e) {
+    console.warn('[insert-rack] No se pudo persistir el estado del rack:', e);
   }
 }
 
@@ -468,7 +450,9 @@ function buildShell(): HTMLElement {
 
 // ── Mount ─────────────────────────────────────────────────────
 function mount(rootEl: HTMLElement | null = null): HTMLElement | null {
-  let root = rootEl || byId<HTMLElement>('proInsertRack');
+  // Probe, not a lookup: the shell is created by buildShell() below when
+  // absent. document.getElementById avoids the byId "not found" debug-promoted noise.
+  let root = rootEl || document.getElementById('proInsertRack');
   if (!root) {
     root = buildShell();
     document.body.appendChild(root);
@@ -981,7 +965,7 @@ function renderChainOutput(blob: Blob, originalName: string, results: ChainResul
     </div>
     <audio controls preload="metadata" src="${chainUrl}" data-chain-audio></audio>
     <div class="chain-output-actions">
-      <a class="btn btn-primary" href="${chainUrl}" download="chain_${(originalName || 'master').replace(/\.[^/.]+$/, '')}.wav">Descargar Master</a>
+      <a class="btn btn-primary" href="${chainUrl}" download="chain_${escapeHtml((originalName || 'master').replace(/\.[^/.]+$/, ''))}.wav">Descargar Master</a>
       <button class="btn btn-secondary" type="button" id="chainABBtn">Comparar con original</button>
     </div>
   `;
@@ -1161,7 +1145,7 @@ export const proInsertRack: ProInsertRackApi = {
     if (root) resetAll(root);
   },
   open: () => {
-    const root = byId<HTMLElement>('proInsertRack');
+    const root = byId<HTMLElement>('proInsertRack') ?? ensureMounted();
     if (root) {
       root.dataset.hidden = 'false';
       const headerBtn = byId<HTMLElement>('btnToggleInsertRack');
@@ -1179,7 +1163,7 @@ export const proInsertRack: ProInsertRackApi = {
     }
   },
   toggle: () => {
-    const root = byId<HTMLElement>('proInsertRack');
+    const root = byId<HTMLElement>('proInsertRack') ?? ensureMounted();
     if (root) {
       const isHidden = root.dataset.hidden === 'true';
       root.dataset.hidden = isHidden ? 'false' : 'true';
@@ -1209,25 +1193,35 @@ g.proInsertRack = proInsertRack;
 // se desmonta antes de re-registrar). El flag era cosmético → eliminado
 // (mismo criterio que FIX M-NEW-1/M-NEW-2).
 
-// ── Auto-mount (idempotente) ──────────────────────────────────
-if (document.readyState === 'loading') {
-  document.addEventListener(
-    'DOMContentLoaded',
-    () => {
-      try {
-        mount();
-      } catch (err) {
-        console.debug('[pir] auto-mount failed', err);
-      }
-    },
-    { once: true, signal: rackController.signal },
-  );
-} else {
+// ── Mount diferido ─────────────────────────────────────────────
+// El shell (~119 nodos + listeners de drag) no se construye al boot: se
+// monta en el primer toggle del header o en idle (fallback 1500ms) para
+// que el estado persistido visible aparezca igual. open()/toggle()
+// públicos también montan si falta (ensureMounted, hoisted).
+let rackMounted = false;
+function ensureMounted(): HTMLElement | null {
+  if (rackMounted) return document.getElementById('proInsertRack');
   try {
-    mount();
+    const root = mount();
+    rackMounted = root !== null;
+    return root;
   } catch (err) {
-    console.debug('[pir] auto-mount failed', err);
+    console.debug('[pir] mount failed', err);
+    return null;
   }
+}
+const headerStub = document.getElementById('btnToggleInsertRack');
+headerStub?.addEventListener('click', () => {
+  if (!rackMounted) {
+    ensureMounted();
+    proInsertRack.toggle();
+  }
+}, { once: true, signal: rackController.signal });
+const mountIdle = (): void => { ensureMounted(); };
+if (typeof window.requestIdleCallback === 'function') {
+  window.requestIdleCallback(mountIdle, { timeout: 1500 });
+} else {
+  setTimeout(mountIdle, 1500);
 }
 
 // ── Cleanup al descargar la página ────────────────────────────

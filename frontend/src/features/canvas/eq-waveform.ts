@@ -1,10 +1,11 @@
+import { lg } from '../../core/lgmdm';
 // features/canvas/eq-waveform.ts — Curva de EQ, waveform, loudness meter.
 //
 // Carga tras `core/state.ts` (necesita themeColors) y `workspace/sliders-ui.ts`
 // (los sliders de EQ disparan el redraw).
 //
 
-import { setupCanvasResize } from '../../core/utils';
+import { setupCanvasResize, fitCanvas } from '../../core/utils';
 // FIX bug runtime: importar core/dom explícitamente. eq-waveform se carga en
 // línea 32 del entrypoint, ANTES que mixer-engine (línea 56) que era el primero
 // en importar core/dom. Sin este import, window.LGMDM.dom.requireById no está
@@ -45,11 +46,7 @@ interface ThemeColors {
 
 // (window.setupCanvasResize ya está declarado en core/utils.ts)
 
-const lg = () => (window.LGMDM = window.LGMDM || {}) as unknown as Record<string, unknown> & {
-  themeColors?: () => ThemeColors;
-  dom?: { requireById: (id: string, owner?: string) => HTMLElement };
-  ui?: { getContent?: () => HTMLElement };
-};
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
 
 // ── Web Worker singleton ──────────────────────────────────────────────
 
@@ -358,7 +355,7 @@ function drawEQCurveOnCanvas(
   const xOfFreq = (f: number): number => padL + ((Math.log10(f) - Math.log10(20)) / (Math.log10(20000) - Math.log10(20))) * plotW;
 
   // Grid horizontal (dB)
-  ctx.font = '9px monospace';
+  ctx.font = '10px monospace';
   for (const db of [-18, -12, -6, 0, 6, 12, 18]) {
     const y = yOf(db);
     ctx.beginPath();
@@ -383,7 +380,7 @@ function drawEQCurveOnCanvas(
     ctx.stroke();
     const lbl = f >= 1000 ? f / 1000 + 'k' : String(f);
     ctx.fillStyle = mutedC;
-    ctx.font = '8px monospace';
+    ctx.font = '10px monospace';
     ctx.fillText(lbl, x - 8, H - 4);
   }
 
@@ -417,15 +414,14 @@ function drawEQCurveOnCanvas(
 function drawEQCurve(): void {
   const canvas = document.getElementById('eqCurveCanvas') as HTMLCanvasElement | null;
   if (!canvas) return;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = canvas.clientWidth || 280;
   const H = 140;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
+  fitCanvas(canvas, W, H, dpr, 'none');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const theme = lg().themeColors?.() || ({ surface2: '#000', border: '#222', accent: '#8b6cff', muted: '#666', get: () => '' } as unknown as ThemeColors);
+  const theme: ThemeColors = lg().themeColors?.() || { surface2: '#000', border: '#222', accent: '#8b6cff', muted: '#666', get: () => '' };
   const { surface2: bg, border: borderC, accent: accentC, muted: mutedC } = theme;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
@@ -480,20 +476,37 @@ const eqSliderIds = [
 const controller = new AbortController();
 const { signal } = controller;
 
-eqSliderIds.forEach((id) => {
-  document.getElementById(id)?.addEventListener('input', scheduleEQCurve, { signal });
-});
-document.getElementById('s-lp-bypass')?.addEventListener('change', scheduleEQCurve, { signal });
+// Delegación en document (2 listeners vs ~23): funciona aunque los sliders
+// se inyecten tarde (fragmento lazy de pasoCadena) y cubre applyPresetToUI.
+const eqSliderIdSet = new Set(eqSliderIds);
+document.addEventListener('input', (e) => {
+  const t = e.target as HTMLInputElement | null;
+  if (t && eqSliderIdSet.has(t.id)) scheduleEQCurve();
+}, { signal });
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLElement | null;
+  if (t && t.id === 's-lp-bypass') scheduleEQCurve();
+}, { signal });
 
-drawEQCurve();
-
-// F5.5 — ResizeObserver DPR-aware para eqCurveCanvas.
-const _eqCanvas = document.getElementById('eqCurveCanvas') as HTMLCanvasElement | null;
+// Dibujo inicial + ResizeObserver diferidos a idle: drawEQCurve spawnea el
+// Worker de la curva EQ, y el canvas vive en un paneo oculto al boot.
+// Los listeners de sliders (arriba) disparan el dibujo apenas haya input.
+// El try/catch sigue: un slider faltante no debe abortar la evaluación.
 let _eqResizeCleanup: (() => void) | null = null;
-if (_eqCanvas && typeof window.setupCanvasResize === 'function') {
-  _eqResizeCleanup = window.setupCanvasResize(_eqCanvas, () => {
-    drawEQCurve();
-  });
+const initEqDraw = (): void => {
+  try { drawEQCurve(); } catch (err) { console.error('[eq-waveform] initial draw failed:', err); }
+  const canvas = document.getElementById('eqCurveCanvas') as HTMLCanvasElement | null;
+  if (canvas && !_eqResizeCleanup && typeof window.setupCanvasResize === 'function') {
+    _eqResizeCleanup = window.setupCanvasResize(canvas, () => {
+      drawEQCurve();
+    });
+  }
+};
+window.addEventListener('lgmdm:cadena-injected', () => initEqDraw(), { once: true });
+if (typeof window.requestIdleCallback === 'function') {
+  window.requestIdleCallback(initEqDraw, { timeout: 1000 });
+} else {
+  setTimeout(initEqDraw, 0);
 }
 
 // ── Waveform ───────────────────────────────────────────────────────────
@@ -507,15 +520,14 @@ function renderWaveformToCanvas(
   alpha: number = 1
 ): void {
   if (!canvas) return;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = canvas.clientWidth || 600;
   const H = 100;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
+  fitCanvas(canvas, W, H, dpr, 'none');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const theme = lg().themeColors?.() || ({ surface2: '#000', border: '#222', accent: '#8b6cff', muted: '#666', get: () => '' } as unknown as ThemeColors);
+  const theme: ThemeColors = lg().themeColors?.() || { surface2: '#000', border: '#222', accent: '#8b6cff', muted: '#666', get: () => '' };
   ctx.fillStyle = theme.surface2;
   ctx.fillRect(0, 0, W, H);
   const data = audioBuffer.getChannelData(0);

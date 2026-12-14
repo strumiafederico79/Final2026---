@@ -3,6 +3,7 @@
 // Reused by goniometer, waterfall, aurora and multiband visualizers.
 
 import { audioEngine } from './audio-engine';
+import { lgmdm } from './lgmdm';
 
 export interface BandSpec {
   id: 'lowMid' | 'highMid' | 'air';
@@ -38,35 +39,7 @@ interface AudioTap {
   ready: boolean;
 }
 
-// External providers — set by the mixer/A-B modules when they boot.
-// We keep these loose-typed because the mixer module isn't ported yet.
-interface MixerEngineLike {
-  previewEngine?: {
-    masterGain?: GainNode | null;
-    playing?: boolean;
-  };
-}
-
-interface AbModuleLike {
-  getGainNode?: () => GainNode | null;
-  isPlaying?: () => boolean;
-  setMode?: (mode: string) => void;
-}
-
-interface AppGlobals {
-  mixerEngine?: MixerEngineLike;
-  ab?: AbModuleLike;
-  state?: {
-    audio?: { tap?: AudioTap | null };
-  };
-}
-
-function appGlobals(): AppGlobals {
-  // FIX M1: reassign window.LGMDM if missing so the bridge isn't lost.
-  const w = window as unknown as { LGMDM?: AppGlobals };
-  if (!w.LGMDM) w.LGMDM = {} as AppGlobals;
-  return w.LGMDM;
-}
+// Mixer/A-B/state se leen del accesor único core/lgmdm (antes: AppGlobals local).
 
 const tap: AudioTap = {
   ctx: null, source: null, splitter: null, masterOut: null,
@@ -89,7 +62,7 @@ function safeDisconnect(node: AnyNode): void {
 }
 
 export function ensureAudioTap(candidate?: AudioNode | HTMLAudioElement): AudioTap | null {
-  const g = appGlobals();
+  const g = lgmdm();
   const mixerMaster = g.mixerEngine?.previewEngine?.masterGain ?? null;
   const isNode = !!candidate && typeof (candidate as AudioNode).connect === 'function';
   const isAudioEl = !!candidate && (candidate as HTMLElement).tagName === 'AUDIO';
@@ -242,10 +215,9 @@ export function ensureAudioTap(candidate?: AudioNode | HTMLAudioElement): AudioT
     ready: true,
   });
 
-  const app = appGlobals();
-  app.state = app.state || {};
-  app.state.audio = app.state.audio || {};
-  app.state.audio.tap = tap;
+  const lgState = lgmdm().state ?? (lgmdm().state = {} as NonNullable<ReturnType<typeof lgmdm>['state']>);
+  lgState.audio = lgState.audio || {};
+  lgState.audio.tap = tap;
   return tap;
 }
 
@@ -271,8 +243,8 @@ export function teardownAudioTap(): void {
     analyserWaterfall: null, analyserAurora: null,
     bandAnalysers: [], bandFilters: [],
   });
-  const app = appGlobals();
-  if (app.state?.audio?.tap === tap) app.state.audio.tap = null;
+  const lgState = lgmdm().state;
+  if (lgState?.audio?.tap === tap) lgState.audio.tap = null;
 }
 
 export function getTap(): AudioTap {
@@ -289,14 +261,7 @@ export const audioTap = Object.freeze({
 // Bridge to window.LGMDM.proFeatures.audioTap — consumed by master-console
 // (ensureScopeTap) and premium-suite. Must be assigned so the global namespace
 // resolves the tap (the ESM export alone isn't enough for @ts-nocheck consumers).
-interface LgmdmProFeatures {
-  proFeatures?: { audioTap?: typeof audioTap };
-}
-function lgmdm(): LgmdmProFeatures {
-  const w = window as Window & { LGMDM?: LgmdmProFeatures };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
+// Accesor único en core/lgmdm.ts (proFeatures vía índice legacy).
 const g = lgmdm();
 g.proFeatures = g.proFeatures || {};
 g.proFeatures.audioTap = audioTap;

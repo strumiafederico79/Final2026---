@@ -31,11 +31,11 @@ def _annotation_from_default(default: Any) -> Any:
 def _build_preview_params_model() -> type[BaseModel]:
     """Infer PreviewParams from the process_audio signature.
 
-    The DSP stack is imported lazily here so that simply importing
-    ``preview_contracts`` (e.g. from the preview router) does not pull
-    SciPy, Numba or Torch into the parent process. They are loaded the
-    first time the model is built, which happens only inside the render
-    subprocess, never in the FastAPI main loop."""
+    FIX B4: el modelo se construye LAZY (ver get_preview_params_model):
+    importar este módulo ya no ejecuta esto. Ojo con la promesa anterior:
+    la primera validación de un PreviewRequest SÍ construye el modelo en
+    el proceso principal (ahí valida el router) — pero en la práctica no
+    agrega costo, porque app.py ya importa mastering en el arranque."""
     try:
         from backend.mastering import process_audio
     except ImportError:  # pragma: no cover - direct uvicorn app:app
@@ -72,9 +72,26 @@ def _build_preview_params_model() -> type[BaseModel]:
     )
 
 
-# Construimos el modelo en import-time. El import perezoso dentro de la
-# factoría mantiene la carga del stack DSP fuera de FastAPI.
-PreviewParams = _build_preview_params_model()
+_PreviewParamsModel: Optional[type[BaseModel]] = None
+
+
+def get_preview_params_model() -> type[BaseModel]:
+    """Construye (una sola vez, cacheado) y devuelve el modelo PreviewParams.
+
+    Recién en el primer uso se importa mastering para introspeccionar la
+    firma de process_audio — importar este módulo no toca el stack DSP."""
+    global _PreviewParamsModel
+    if _PreviewParamsModel is None:
+        _PreviewParamsModel = _build_preview_params_model()
+    return _PreviewParamsModel
+
+
+def __getattr__(name: str):
+    # PEP 562: `from preview_contracts import PreviewParams` sigue funcionando
+    # y dispara la construcción lazy recién en ese momento.
+    if name == "PreviewParams":
+        return get_preview_params_model()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class PreviewRequest(BaseModel):
@@ -82,7 +99,17 @@ class PreviewRequest(BaseModel):
 
     preview_source_id: str = Field(min_length=16, max_length=128)
     preview_duration_sec: int = Field(default=25, ge=1, le=25)
-    params: PreviewParams
+    # FIX B4: el tipo concreto es PreviewParams (lazy, ver arriba); el
+    # validador before lo materializa en el primer uso. Se anota Any para
+    # que definir esta clase NO requiera construir el modelo en import-time.
+    params: Any
+
+    @field_validator("params", mode="before")
+    @classmethod
+    def _validate_params(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            return get_preview_params_model()(**value)
+        return value
 
     @field_validator("preview_source_id")
     @classmethod

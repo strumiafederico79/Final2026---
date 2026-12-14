@@ -10,6 +10,11 @@
   box-sizing: border-box;
 }
 
+body {
+  font-size: var(--text-base);
+  line-height: 1.45;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;

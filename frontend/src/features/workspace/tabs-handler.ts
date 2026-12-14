@@ -1,27 +1,17 @@
+import { lgmdm } from '../../core/lgmdm';
 // tabs-handler.ts — sidebar tab navigation
 
 import { bindOnce } from '../../core/ui';
 import { storage } from '../../core/storage';
+import { ensureCadenaFragment } from './cadena-fragment';
 
 interface TabState {
   activeTab: string;
 }
 
-interface LgmdmTabs {
-  select?: (tabName: string) => void;
-  getActive?: () => string;
-  state?: TabState;
-}
 
-interface LgmdmGlobal {
-  tabs?: LgmdmTabs;
-  previewController?: { teardown?: () => void };
-  mixerUI?: { activate?: () => void; deactivate?: () => void };
-}
 
-function lgmdm(): LgmdmGlobal {
-  return (window as Window & { LGMDM?: LgmdmGlobal }).LGMDM || {};
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 
 const PANE_MAP: Record<string, string> = {
   'pane-mastering-ref': 'archivo',
@@ -44,8 +34,27 @@ const VALID_TABS = ['pane-mastering-ref', 'pane-archivo', 'pane-cadena', 'pane-s
 
 const TAB_STATE: TabState = { activeTab: 'pane-mastering-ref' };
 
+// Mixer lazy: engine+UI se importan recién al entrar a la pestaña (o en
+// preload por hover/focus). Orden estricto: mixer-ui necesita que
+// LGMDM.mixerEngine ya exista (engine primero, ui después).
+let mixerLoadPromise: Promise<void> | null = null;
+function loadMixerTab(): Promise<void> {
+  mixerLoadPromise ??= (async () => {
+    await import('../audio/mixer-engine');
+    await import('../audio/mixer-ui');
+    const activate = lgmdm().mixerUI?.activate;
+    if (typeof activate === 'function') {
+      try { activate(); } catch { /* ignore */ }
+    }
+  })().catch((err) => { mixerLoadPromise = null; throw err; });
+  return mixerLoadPromise;
+}
+
 function selectTabInternal(tabName: string): void {
   const normalized = VALID_TABS.includes(tabName) ? tabName : 'pane-mastering-ref';
+  if (normalized === 'pane-cadena' || normalized === 'pane-salida') {
+    void ensureCadenaFragment().catch(() => {});
+  }
   // No teardown of the preview when going to the Mixer: activateMixerMode
   // manages its own previewEngine. Calling teardown here would destroy the
   // mixer's engine before it can use it (race Mixer ↔ preview).
@@ -91,6 +100,7 @@ function selectTabInternal(tabName: string): void {
   }
 
   if (normalized === 'pane-mixer') {
+    void loadMixerTab().catch((err) => console.error('[tabs] mixer load failed:', err));
     const activate = lgmdm().mixerUI?.activate;
     if (typeof activate === 'function') {
       try { activate(); } catch { /* ignore */ }
@@ -131,10 +141,9 @@ let controller: AbortController | null = null;
 let boundTabs: HTMLElement[] = [];
 function initTabs(): void {
   // FIX M1/M3: idempotency flag on window.LGMDM (survives HMR).
-  const w = window as Window & { LGMDM?: { tabsHandlerBound?: boolean } };
-  if (!w.LGMDM) w.LGMDM = {};
-  if (w.LGMDM.tabsHandlerBound) return;
-  w.LGMDM.tabsHandlerBound = true;
+  const lg = lgmdm();
+  if (lg.tabsHandlerBound) return;
+  lg.tabsHandlerBound = true;
   if (controller) controller.abort();
   controller = new AbortController();
   const signal = controller.signal;
@@ -145,6 +154,16 @@ function initTabs(): void {
     tab.addEventListener('click', () => {
       if (tab.dataset.pane) selectTab(tab.dataset.pane);
     }, { signal });
+    if (tab.dataset.pane === 'pane-mixer') {
+      const preloadMixer = (): void => { void loadMixerTab().catch(() => { /* selectTabInternal reintenta al click */ }); };
+      tab.addEventListener('pointerenter', preloadMixer, { once: true, signal });
+      tab.addEventListener('focus', preloadMixer, { once: true, signal });
+    }
+    if (tab.dataset.pane === 'pane-cadena' || tab.dataset.pane === 'pane-salida') {
+      const preloadCadena = (): void => { void ensureCadenaFragment().catch(() => {}); };
+      tab.addEventListener('pointerenter', preloadCadena, { once: true, signal });
+      tab.addEventListener('focus', preloadCadena, { once: true, signal });
+    }
     tab.addEventListener('keydown', (rawE) => {
       const e = rawE as KeyboardEvent;
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
@@ -177,8 +196,7 @@ function initTabs(): void {
 export function teardownTabsHandler(): void {
   if (controller) { controller.abort(); controller = null; }
   boundTabs = [];
-  const w = window as Window & { LGMDM?: { tabsHandlerBound?: boolean } };
-  if (w.LGMDM) w.LGMDM.tabsHandlerBound = false;
+  lgmdm().tabsHandlerBound = false;
 }
 window.addEventListener('beforeunload', teardownTabsHandler, { once: true });
 

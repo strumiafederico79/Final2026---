@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
 // entrypoint for index.html — main mastering console.
 import './../../css/base/reset.css';
-import './../../css/base/tokens.css';
-import './../../css/base/themes.css';
+// tokens.css y themes.css NO se importan: viven en public/css/base/ y se
+// enlazan desde index.html (<link>), para que el minificador de CSS no
+// pueda descartar sus definiciones :root (ver vite.config.ts).
 import './../../css/base/themes-professional.css';
 import './../../css/layout/layout-shell.css';
 import './../../css/layout/responsive.css';
@@ -22,14 +23,17 @@ import './../../css/components/content-area.css';
 import './../../css/components/workflow.css';
 import './../../css/components/ai-panel.css';
 import './../../css/components/toast.css';
-import './../../css/components/auth.css';
+// auth.css NO se importa acá: solo lo usa login.html (entrypoints/login.ts).
+// Importarlo en la consola principal lo metía en el chunk compartido (~6.5KB).
 import './../../css/skin/themes-professional-skin.css';
 import './../../css/widgets/chain-family-tabs.css';
 import './../../css/widgets/pro-insert-rack.css';
-import './../../css/widgets/pro-widgets-v2.css';
+// pro-widgets-v2.css: lo importa premium-suite.ts (chunk lazy) — solo se usa
+// cuando la suite/widgets están cargados.
 
-import { validateSession, getSession } from '../features/auth/session';
-import { TOKEN_KEY, USER_KEY } from '../core/api';
+import { validateSession, getSession, validateSessionDetailed } from '../features/auth/session';
+import { USER_KEY } from '../core/api';
+import { lg } from '../core/lgmdm';
 import '../core/compat'; // browser compat check (wall si Chrome<108/Firefox<108/Opera<94) — must load FIRST
 import '../core/dom'; // mounts window.LGMDM.dom
 import '../core/state'; // mounts window.LGMDM.state (single source of truth) — must load BEFORE file-handling
@@ -45,8 +49,10 @@ import '../features/workspace/lufs-normalize'; // btnNormalizeLufs → /master/n
 import '../features/workspace/pitch-correction'; // btnPitchCorrection modal → /pitch-correct
 import '../features/ai/assistant'; // AI panel: /ai/status, /ai/chat, /analysis request
 // Canvas / audio pipeline.
-import '../features/audio/mixer-engine'; // exposes window.LGMDM.mixerEngine (audioTap reads masterGain)
-import '../features/audio/mixer-ui'; // Mixer UI: channels, faders, EQ, library, drag&drop (requires mixer-engine)
+// Mixer (engine+UI): CARGA DIFERIDA — solo se carga en la pestaña Mixer
+// (loader en workspace/tabs-handler.ts, preload en hover/focus de la tab).
+// Antes eager siempre (~78KB de fuente) para una pestaña no-default.
+// audio-tap/master-console leen LGMDM.mixerEngine con ?. (null-safe).
 import '../features/theme/switcher';
 import '../features/ui/toast';
 import '../features/presets/save'; // exposes window.saveCurrentPreset
@@ -59,7 +65,7 @@ import '../features/pro/upgrades'; // mini-metrics bar + undo manager patches
 import '../features/editor/undo-redo'; // Ctrl+Z / Ctrl+H history panel
 // WS9 TODO: /ws/master-stream (routers/streaming.py:195) es backend-only — sin
 // consumer frontend (verificado: grep "master-stream" frontend/src → 0 matches;
-// solo aparece en API.md:169). El preview en vivo usa /preview + /preview/meters
+// no existe API.md en el repo). El preview en vivo usa /preview + /preview/meters
 // polling (preview-controller.ts) en lugar de este WS. No implementar consumer
 // acá sin antes decidir si el endpoint se mantiene o se remueve del backend.
 import '../features/canvas/visualizer-helpers'; // exposes window.LGMDM.ab (audioTap reads getGainNode) + visualizers
@@ -80,9 +86,11 @@ import '../features/library/reference-picker'; // exposes window.LGMDM.reference
 // 34-premium-suite.js which will be ported in Fase E.
 import '../features/tabs';
 
-// Premium suite — 22 pro modules (compliance + 21 pro tabs). Exposes the 4
-// tab renderers (_lgmdmRenderComplianceTab etc.) that features/tabs/ delegates to.
-import '../features/pro/premium-suite';
+// Premium suite + widgets: CARGA DIFERIDA (ver loader abajo, tras insert-rack).
+// Antes: import eager de premium-suite + 14 widgets (~372KB de fuente, ~179KB
+// minificados, 31% del chunk inicial) para una feature que solo se abre con
+// el botón #btnOpenPremiumSuite. El rack queda eager porque monta visible por
+// default en la consola.
 
 // Pro Insert Rack — floating rack with drag-reorder for the premium DSP
 // inserts. Must load BEFORE the pro widget modules (features/pro/widgets/*)
@@ -91,23 +99,50 @@ import '../features/pro/premium-suite';
 // (`create` / `remove` / `CATALOG` / `registry` / `teardown`).
 import '../features/pro/insert-rack';
 
-// Pro widgets — register on `window.LGMDM.proFeatures` (consumed by
-// premium-suite.setupProFeatures) and on the proInsertRack. Must load
-// AFTER `features/pro/insert-rack` so the rack CATALOG exists.
-import '../features/pro/widgets/phantom-sub';
-import '../features/pro/widgets/iso-compensation';
-import '../features/pro/widgets/resonance-tamer';
-import '../features/pro/widgets/ms-imager';
-import '../features/pro/widgets/cross-demask';
-import '../features/pro/widgets/loudness-penalty';
-import '../features/pro/widgets/loudness-war';
-import '../features/pro/widgets/multiband-transient';
-import '../features/pro/widgets/phase-rotation';
-import '../features/pro/widgets/saturation';
-import '../features/pro/widgets/reference-match';
-import '../features/pro/widgets/reverb';
-import '../features/pro/widgets/dr-meter';
-import '../features/pro/widgets/spectral-tilt';
+// Pro widgets — se registran en `window.LGMDM.proFeatures` (consumido por
+// premium-suite.setupProFeatures) y en el proInsertRack. Cargan DIFERIDO junto
+// con premium-suite (abajo), siempre DESPUÉS de insert-rack (eager, ya cargado)
+// para que exista el CATALOG del rack cuando se registran.
+let premiumLoadPromise: Promise<void> | null = null;
+let premiumLoaded = false;
+function loadPremiumSuite(): Promise<void> {
+  premiumLoadPromise ??= (async () => {
+    await import('../features/pro/premium-suite');
+    await Promise.all([
+      import('../features/pro/widgets/phantom-sub'),
+      import('../features/pro/widgets/iso-compensation'),
+      import('../features/pro/widgets/resonance-tamer'),
+      import('../features/pro/widgets/ms-imager'),
+      import('../features/pro/widgets/cross-demask'),
+      import('../features/pro/widgets/loudness-penalty'),
+      import('../features/pro/widgets/loudness-war'),
+      import('../features/pro/widgets/multiband-transient'),
+      import('../features/pro/widgets/phase-rotation'),
+      import('../features/pro/widgets/saturation'),
+      import('../features/pro/widgets/reference-match'),
+      import('../features/pro/widgets/reverb'),
+      import('../features/pro/widgets/dr-meter'),
+      import('../features/pro/widgets/spectral-tilt'),
+    ]);
+    premiumLoaded = true;
+  })();
+  return premiumLoadPromise;
+}
+const premiumBtn = document.getElementById('btnOpenPremiumSuite');
+if (premiumBtn) {
+  const preload = (): void => {
+    void loadPremiumSuite().catch((err) => console.error('[premium] preload failed:', err));
+  };
+  premiumBtn.addEventListener('pointerenter', preload, { once: true });
+  premiumBtn.addEventListener('focus', preload, { once: true });
+  premiumBtn.addEventListener('click', async () => {
+    // Si el preload ya terminó, el handler propio de premium-suite
+    // (registrado al importar) abre la suite en este mismo click.
+    if (premiumLoaded) return;
+    await loadPremiumSuite();
+    (lg().premium as { open?: () => void } | undefined)?.open?.();
+  });
+}
 
 // Keyboard shortcuts (only loaded on the main console).
 import '../core/keyboard-shortcuts';
@@ -133,7 +168,6 @@ const _mockAuth = import.meta.env.DEV && (() => {
         console.warn('[mockauth] ?mockauth=1 ignorado fuera de hosts confiables (no localhost / *.local / LAN privada).');
         return false;
       }
-      sessionStorage.setItem(TOKEN_KEY, 'mock-token');
       sessionStorage.setItem(USER_KEY, JSON.stringify({ id: 'mock', email: 'mock@local', name: 'Mock', role: 'viewer', status: 'approved' }));
       return true;
     }
@@ -144,15 +178,17 @@ const _mockAuth = import.meta.env.DEV && (() => {
 async function boot(): Promise<void> {
   // WT1: skip validation in mockauth mode (session injected above).
   if (_mockAuth) return;
-  const ok = await validateSession();
-  if (!ok) {
-    // Not authenticated — send to login. validateSession already cleared the
-    // session on 401/403. On network failure, getSession() may still return a
-    // cached session, so we redirect to let the login page retry validation.
-    if (!getSession()) {
-      window.location.replace('login.html');
-      return;
-    }
+
+  // Login activo: sin sesión válida, a login.html (antes estaba desactivado
+  // y la consola quedaba abierta sin usuario — los endpoints con sesión
+  // real (ticket WS, panel admin, descargas autenticadas) fallaban callados).
+  const status = await validateSessionDetailed();
+  if (status === 'unauthorized') {
+    window.location.replace('login.html');
+  } else if (status === 'unreachable') {
+    // Backend caído/red: NO redirigir — se conserva la sesión cacheada y el
+    // usuario puede reintentar recargando (mismo criterio que validateSession).
+    console.warn('[auth] backend no responde todavía; no se redirige a login');
   }
 }
 

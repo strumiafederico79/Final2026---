@@ -1,40 +1,36 @@
+import { lg } from '../../core/lgmdm';
 // features/workspace/pitch-correction.ts — Pitch Correction UI modal.
 //
-interface StateShape {
-  selectedFile?: File | null;
-  _previewLibraryId?: string | null;
-}
 
-interface ApiShape {
-  apiBase: () => string;
-  apiFetch: <T>(endpoint: string, options?: RequestInit) => Promise<T>;
-  client: {
-    get: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    post: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    put: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    patch: (endpoint: string, options?: RequestInit) => Promise<Response>;
-    delete: (endpoint: string, options?: RequestInit) => Promise<Response>;
-  };
-  authToken?: () => string;
-}
+import { escapeHtml as escapeHtmlCore } from '../../core/ui';
 
-interface UiShape {
-  openModal?: (opts: Record<string, unknown>) => void;
-  closeModal?: (el: HTMLElement) => void;
-  escapeHtml?: (s: unknown) => string;
-  showToast?: (msg: string, kind: string, ms?: number) => void;
-}
+
 
 const OVERLAY_ID = 'pitchCorrectionOverlay';
 const PC_PANEL_ID = 'pitchCorrectionPanel';
 const PC_MODES = ['OFF', 'LIGHT', 'MEDIUM', 'STRONG'] as const;
 type PcMode = typeof PC_MODES[number];
-
-const lg = () => (window.LGMDM = window.LGMDM || {}) as Record<string, unknown> & {
-  state?: StateShape;
-  api?: ApiShape;
-  ui?: UiShape;
+// FIX 6: el backend aplica `cents = corrections * 100` (corrections en
+// semitonos). Mapeo modo UI → corrections según las etiquetas del modal
+// (LIGHT=±20¢ · MEDIUM=±50¢ · STRONG=±100¢). Antes nunca se mandaba
+// `corrections` → cents=0 → corrección siempre no-op.
+const PC_MODE_CORRECTIONS: Record<PcMode, number | null> = {
+  OFF: null,
+  LIGHT: 0.2,
+  MEDIUM: 0.5,
+  STRONG: 1.0,
 };
+
+// lg() desde el accesor único core/lgmdm (antes: definición local duplicada).
+type LgApiRequired = NonNullable<ReturnType<typeof lg>['api']> & {
+  client: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['client']>;
+  apiBase: NonNullable<NonNullable<ReturnType<typeof lg>['api']>['apiBase']>;
+};
+function lgApi(): LgApiRequired {
+  const a = lg().api;
+  if (!a?.client || !a.apiBase) throw new Error('[pitch-correction] api bridge no disponible');
+  return a as LgApiRequired;
+}
 
 function createOverlayHtml(): string {
   return `
@@ -42,39 +38,39 @@ function createOverlayHtml(): string {
       <div id="${PC_PANEL_ID}" class="admin-box" style="width:min(520px, 94vw); max-height:88vh; overflow-y:auto; background:linear-gradient(145deg, #111625, #191c32); border:1px solid rgba(125,232,255,0.25); border-radius:18px; padding:1.5rem; box-shadow:0 24px 60px rgba(0,0,0,0.6); box-sizing:border-box; color:var(--ui-text, #f1f5f9);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.2rem; padding-bottom:0.75rem; border-bottom:1px solid rgba(255,255,255,0.08);">
           <div style="display:flex; align-items:center; gap:0.5rem;">
-            <span style="font-size:1.2rem;">🎵</span>
-            <h3 style="margin:0; font-size:1.1rem; font-weight:700; color:var(--ui-text, #f1f5f9);">Pitch Correction</h3>
+            <span style="font-size:var(--text-xl);">🎵</span>
+            <h3 style="margin:0; font-size:var(--text-lg); font-weight:700; color:var(--ui-text, #f1f5f9);">Pitch Correction</h3>
           </div>
-          <button id="pitchCorrectionClose" type="button" aria-label="Cerrar modal" style="width:30px; height:30px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.05); color:var(--ui-muted, #94a3b8); cursor:pointer; font-size:1rem; display:flex; align-items:center; justify-content:center;">✕</button>
+          <button id="pitchCorrectionClose" type="button" aria-label="Cerrar modal" style="width:30px; height:30px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.05); color:var(--ui-muted, #94a3b8); cursor:pointer; font-size:var(--text-lg); display:flex; align-items:center; justify-content:center;">✕</button>
         </div>
 
         <div style="margin-bottom:1rem;">
-          <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Audio Input</label>
-          <div id="pitchCorrectionCurrentFileNotice" style="font-size:0.8rem; color:var(--ui-accent, #52f2bd); margin-bottom:0.4rem;">Pista actual en consola</div>
-          <input type="file" id="pitchCorrectionFile" accept="audio/*" style="display:block; width:100%; box-sizing:border-box; font-size:0.8rem; padding:0.4rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9);">
-          <div style="font-size:0.72rem; color:var(--ui-muted, #94a3b8); margin:0.4rem 0 0.25rem;">O seleccionar de biblioteca de stems:</div>
-          <select id="pitchCorrectionLibrary" style="width:100%; box-sizing:border-box; padding:0.5rem; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9); font-size:0.82rem;">
+          <label style="display:block; font-size:var(--text-sm); font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Audio Input</label>
+          <div id="pitchCorrectionCurrentFileNotice" style="font-size:var(--text-base); color:var(--ui-accent, #52f2bd); margin-bottom:0.4rem;">Pista actual en consola</div>
+          <input type="file" id="pitchCorrectionFile" accept="audio/*" style="display:block; width:100%; box-sizing:border-box; font-size:var(--text-base); padding:0.4rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9);">
+          <div style="font-size:var(--text-sm); color:var(--ui-muted, #94a3b8); margin:0.4rem 0 0.25rem;">O seleccionar de biblioteca de stems:</div>
+          <select id="pitchCorrectionLibrary" style="width:100%; box-sizing:border-box; padding:0.5rem; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9); font-size:var(--text-base);">
             <option value="">— No seleccionada —</option>
           </select>
         </div>
 
         <div style="margin-bottom:1rem;">
-          <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Intensidad de Corrección (Mode)</label>
+          <label style="display:block; font-size:var(--text-sm); font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Intensidad de Corrección (Mode)</label>
           <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.4rem;" id="pitchModeGroup">
             ${PC_MODES.map((m) => `
-              <button type="button" class="pc-mode-btn" data-mode="${m}" ${m === 'MEDIUM' ? 'data-selected="true"' : ''} style="padding:0.5rem; background:${m === 'MEDIUM' ? 'rgba(92,232,255,0.15)' : 'rgba(255,255,255,0.04)'}; border:2px solid ${m === 'MEDIUM' ? 'var(--ui-accent, #42e8ff)' : 'rgba(255,255,255,0.1)'}; border-radius:8px; color:${m === 'MEDIUM' ? '#fff' : 'var(--ui-muted, #94a3b8)'}; cursor:pointer; font-weight:700; font-size:0.78rem;">
+              <button type="button" class="pc-mode-btn" data-mode="${m}" ${m === 'MEDIUM' ? 'data-selected="true"' : ''} style="padding:0.5rem; background:${m === 'MEDIUM' ? 'rgba(92,232,255,0.15)' : 'rgba(255,255,255,0.04)'}; border:2px solid ${m === 'MEDIUM' ? 'var(--ui-accent, #42e8ff)' : 'rgba(255,255,255,0.1)'}; border-radius:8px; color:${m === 'MEDIUM' ? '#fff' : 'var(--ui-muted, #94a3b8)'}; cursor:pointer; font-weight:700; font-size:var(--text-sm);">
                 ${m}
               </button>
             `).join('')}
           </div>
-          <div style="font-size:0.7rem; color:var(--ui-muted, #94a3b8); margin-top:0.35rem;">
+          <div style="font-size:var(--text-xs); color:var(--ui-muted, #94a3b8); margin-top:0.35rem;">
             OFF=desactivado · LIGHT=±20¢ · MEDIUM=±50¢ · STRONG=±100¢
           </div>
         </div>
 
         <div style="margin-bottom:1rem;">
-          <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Escala / Tonalidad</label>
-          <select id="pitchCorrectionScale" style="width:100%; box-sizing:border-box; padding:0.5rem; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9); font-size:0.82rem;">
+          <label style="display:block; font-size:var(--text-sm); font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Escala / Tonalidad</label>
+          <select id="pitchCorrectionScale" style="width:100%; box-sizing:border-box; padding:0.5rem; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9); font-size:var(--text-base);">
             <option value="">— Auto-detect —</option>
             <option value="C_major">C Major</option>
             <option value="G_major">G Major</option>
@@ -90,36 +86,36 @@ function createOverlayHtml(): string {
 
         <div style="margin-bottom:1rem;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
-            <label style="font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em;">Glide Time</label>
-            <span id="pitchCorrectionGlideVal" style="font-size:0.8rem; font-weight:700; color:var(--ui-accent, #42e8ff);">50ms</span>
+            <label style="font-size:var(--text-sm); font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em;">Glide Time</label>
+            <span id="pitchCorrectionGlideVal" style="font-size:var(--text-base); font-weight:700; color:var(--ui-accent, #42e8ff);">50ms</span>
           </div>
           <input type="range" id="pitchCorrectionGlide" min="0" max="200" value="50" style="width:100%;">
-          <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:var(--ui-muted, #94a3b8); margin-top:0.2rem;">
+          <div style="display:flex; justify-content:space-between; font-size:var(--text-xs); color:var(--ui-muted, #94a3b8); margin-top:0.2rem;">
             <span>0ms (rápido)</span>
             <span>200ms (suave)</span>
           </div>
         </div>
 
         <div style="margin-bottom:1.2rem;">
-          <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Formato de Salida</label>
-          <select id="pitchCorrectionFormat" style="width:100%; box-sizing:border-box; padding:0.5rem; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9); font-size:0.82rem;">
+          <label style="display:block; font-size:var(--text-sm); font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Formato de Salida</label>
+          <select id="pitchCorrectionFormat" style="width:100%; box-sizing:border-box; padding:0.5rem; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9); font-size:var(--text-base);">
             <option value="wav">WAV (24-bit PCM HQ)</option>
             <option value="flac">FLAC</option>
             <option value="mp3">MP3 (320kbps)</option>
           </select>
         </div>
 
-        <button id="pitchCorrectionApply" type="button" style="width:100%; padding:0.75rem 1rem; border-radius:var(--radius); border:1px solid var(--ui-border-strong); background:var(--ui-accent); color:var(--ui-text-on-accent, #071018); font-weight:800; font-size:0.95rem; cursor:pointer;">
+        <button id="pitchCorrectionApply" type="button" style="width:100%; padding:0.75rem 1rem; border-radius:var(--radius); border:1px solid var(--ui-border-strong); background:var(--ui-accent); color:var(--ui-text-on-accent, #071018); font-weight:800; font-size:var(--text-lg); cursor:pointer;">
           ✓ Aplicar Pitch Correction
         </button>
 
-        <div id="pitchCorrectionStatus" role="status" aria-live="polite" style="margin-top:0.8rem; font-size:0.82rem; text-align:center; min-height:1.2rem;"></div>
+        <div id="pitchCorrectionStatus" role="status" aria-live="polite" style="margin-top:0.8rem; font-size:var(--text-base); text-align:center; min-height:1.2rem;"></div>
 
         <div id="pitchCorrectionProgress" style="display:none; margin-top:0.6rem;">
           <div style="height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden;">
             <div id="pitchCorrectionProgressBar" style="width:100%; height:100%; background:linear-gradient(90deg, #42d9ff, #52f2bd); animation:pcPulse 1.2s infinite ease-in-out;"></div>
           </div>
-          <div style="font-size:0.72rem; color:var(--ui-muted, #94a3b8); text-align:center; margin:0.3rem;">Procesando en servidor…</div>
+          <div style="font-size:var(--text-sm); color:var(--ui-muted, #94a3b8); text-align:center; margin:0.3rem;">Procesando en servidor…</div>
         </div>
       </div>
     </div>
@@ -187,7 +183,7 @@ function showPitchCorrectionPanel(): void {
 
   lg().ui?.openModal?.({
     modalEl: overlay,
-    openerEl: document.getElementById('btnPitchCorrection') || document.activeElement,
+    openerEl: (document.getElementById('btnPitchCorrection') || document.activeElement) as HTMLElement | null,
     closeOnBackdrop: true,
     trapFocus: true,
     closeOnEscape: true,
@@ -219,14 +215,14 @@ function hidePitchCorrectionPanel(): void {
 async function loadPitchCorrectionLibrary(): Promise<void> {
   const select = document.getElementById('pitchCorrectionLibrary') as HTMLSelectElement | null;
   if (!select) return;
-  const api = lg().api;
+  const api = lgApi();
   if (!api) return;
   try {
     const r = await api.client.get(`${api.apiBase()}/library`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json() as { files?: Array<{ id: string; original_filename?: string; filename?: string }> };
     if (Array.isArray(data.files)) {
-      const esc = lg().ui?.escapeHtml || ((s: unknown) => String(s));
+      const esc = lg().ui?.escapeHtml || escapeHtmlCore;
       select.innerHTML = '<option value="">— No seleccionada —</option>' +
         data.files.slice(0, 30).map((item) => {
           const id = esc(item.id);
@@ -266,14 +262,24 @@ async function applyPitchCorrection(): Promise<void> {
     return;
   }
 
+  // FIX 6: modo OFF = sin corrección (no se encola un job vacío de 0¢).
+  const corrections = PC_MODE_CORRECTIONS[mode];
+  if (corrections === null) {
+    if (statusEl) {
+      statusEl.textContent = 'ℹ️ Modo OFF: sin corrección de pitch. Elegí LIGHT, MEDIUM o STRONG.';
+      statusEl.style.color = 'var(--ui-accent, #42e8ff)';
+    }
+    return;
+  }
+
   // FIX K10: el backend declara `mode` y `scale` como Query (mastering.py:386-387),
   // no Form. Antes se mandaban como FormData → descartados (siempre mode="auto").
   // Además `glide_time_ms` y `output_format` no están declarados → también
   // descartados. Los movemos a query / los sacamos.
-  const token = lg().api?.authToken?.() || '';
-  const apiBase = lg().api?.apiBase() || (window.safeApiBase?.() ?? '');
+  const apiBase = lg().api?.apiBase?.() || (window.safeApiBase?.() ?? '');
   const qp = new URLSearchParams();
   if (mode) qp.set('mode', mode);
+  qp.set('corrections', String(corrections)); // FIX 6: sin esto el backend usaba 0¢
   if (scale) qp.set('scale', scale);
   const query = qp.toString();
   const pitchUrl = `${apiBase}/pitch-correct${query ? '?' + query : ''}`;
@@ -291,7 +297,7 @@ async function applyPitchCorrection(): Promise<void> {
     // the previous raw `fetch()` that bypassed the bridge AND read a
     // never-initialized `_csrfToken` global. Same pattern as
     // `submitMasterSync` in mastering-actions.ts:200.
-    const api = lg().api;
+    const api = lgApi();
     if (!api) throw new Error('API bridge no inicializada (window.LGMDM.api)');
     const response = await api.client.post(pitchUrl, { body: formData });
 
@@ -333,7 +339,7 @@ async function applyPitchCorrection(): Promise<void> {
           await new Promise<void>((r) => setTimeout(r, pollIntervalMs));
           const pollRes = await fetch(downloadUrl, {
             method: 'GET',
-            headers: { 'Authorization': `Bearer ${token}` },
+            credentials: 'include',
           });
           if (pollRes.status === 200) {
             // Listo: descargar el .wav

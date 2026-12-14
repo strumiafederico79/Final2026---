@@ -12,6 +12,8 @@ os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
 
 import hashlib
 import json
+import logging
+import threading
 import multiprocessing as mp
 import re
 import shutil
@@ -31,6 +33,8 @@ if mp.current_process().name != "MainProcess":
     os.environ.setdefault("NUMBA_DISABLE_JIT", "1")
     os.environ.setdefault("LGMDM_DISABLE_NUMBA", "1")
 
+
+_log = logging.getLogger("lgmdm.preview_service")
 
 SOURCE_ID_PATTERN = re.compile(r"^[a-f0-9]{16,128}$")
 
@@ -102,6 +106,19 @@ class PreviewRenderer:
         # — un callback Python normal no se puede pasar a otro proceso.
         self._progress_manager = mp.Manager()
         self._progress = self._progress_manager.dict()
+        # FIX M6: un lock por source_id para serializar renders concurrentes
+        # del mismo snapshot (compartían clave de progreso y meters_path:
+        # el último en escribir pisaba al otro en silencio).
+        self._source_locks: dict[str, threading.Lock] = {}
+        self._source_locks_guard = threading.Lock()
+
+    def _lock_for_source(self, source_id: str) -> threading.Lock:
+        with self._source_locks_guard:
+            lock = self._source_locks.get(source_id)
+            if lock is None:
+                lock = threading.Lock()
+                self._source_locks[source_id] = lock
+            return lock
 
     def cleanup(self) -> None:
         cutoff = time.time() - self.ttl_sec
@@ -127,12 +144,6 @@ class PreviewRenderer:
     def _full_source_path(self, source_id: str) -> Path:
         return self.snapshots_dir / f"{source_id}.full.wav"
 
-    def get_full_source_path(self, source_id: str) -> Optional[str]:
-        """Returns the path to the full (un-cropped) uploaded file, or None."""
-        if not _is_valid_source_id(source_id):
-            return None
-        path = self._full_source_path(source_id)
-        return str(path) if path.exists() else None
 
     def create_snapshot(self, input_path: str, owner_id: str) -> dict[str, Any]:
         if not os.path.exists(input_path):
@@ -154,8 +165,10 @@ class PreviewRenderer:
         try:
             full_path = self._full_source_path(source_id)
             shutil.copy2(input_path, full_path)
-        except Exception:
-            pass  # No es crítico — el master puede caer al flow de upload normal
+        except Exception as exc:
+            # FIX M6: no es crítico (el master cae al flow de upload normal)
+            # pero ya no es silencioso — queda en el log para diagnóstico.
+            _log.warning("create_snapshot: no se pudo copiar el archivo completo a %s (%s); se usará el flujo de upload normal", full_path, exc)
 
         # Recortar el audio del snapshot a la duración configurada del preview (25s)
         # para que cada snapshot pese y dure exactamente 25s, evitando sobrecargar
@@ -324,7 +337,7 @@ class PreviewRenderer:
             for key in ("peak_db", "rms_db", "lufs", "stereo_correlation"):
                 if key in post and key not in chain_meters:
                     chain_meters[key] = post[key]
-        tmp_meters = meters_path + ".tmp"
+        tmp_meters = f"{meters_path}.{os.getpid()}.tmp"
         with open(tmp_meters, "w", encoding="utf-8") as handle:
             json.dump(_json_safe(chain_meters), handle, ensure_ascii=False)
         os.replace(tmp_meters, meters_path)
@@ -335,6 +348,26 @@ class PreviewRenderer:
         logger.info("render worker done output=%s", output_path)
 
     def render_cancellable(
+        self,
+        source_path: str,
+        params: dict[str, Any],
+        cancel_check: Optional[Callable[[], bool]] = None,
+    ) -> str:
+        """FIX M6: serializa renders del mismo source_id con un lock por
+        snapshot y limpia el progreso stale al iniciar. Antes, dos renders
+        concurrentes del mismo snapshot compartían la clave de progreso en
+        ``self._progress`` y el mismo ``meters_path``, pisándose sin aviso.
+        El lock se adquiere por source_id: snapshots distintos siguen
+        renderizando en paralelo."""
+        source_id = Path(source_path).stem
+        with self._lock_for_source(source_id):
+            try:
+                self._progress.pop(source_id, None)
+            except Exception:
+                pass
+            return self._render_cancellable_inner(source_path, params, cancel_check)
+
+    def _render_cancellable_inner(
         self,
         source_path: str,
         params: dict[str, Any],

@@ -1,6 +1,8 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // dr-meter.ts — pro widget
 
-import { clamp, getPrefersReducedMotion } from '../../../core/utils';
+import { clamp, getPrefersReducedMotion, fitCanvas } from '../../../core/utils';
 
 const DR_MIN = 2;
 const DR_MAX = 20;
@@ -251,6 +253,10 @@ export class DrMeterWidget {
       this._current.lra = this._target.lra;
       this._drawGauge(this._current.dr);
       this._drawLraGauge(this._current.lra);
+    } else {
+      // Nuevo target: relanzar la animación de easing (el tick se detiene
+      // solo al converger, ver _startRaf).
+      this._startRaf();
     }
   }
 
@@ -270,12 +276,7 @@ export class DrMeterWidget {
       const cssW = c.clientWidth || c.width;
       const cssH = c.clientHeight || c.height;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (c.width !== Math.floor(cssW * dpr) || c.height !== Math.floor(cssH * dpr)) {
-        c.width = Math.max(1, Math.floor(cssW * dpr));
-        c.height = Math.max(1, Math.floor(cssH * dpr));
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.scale(dpr, dpr);
-      }
+      fitCanvas(c, cssW, cssH, dpr, 'css');
     });
   }
 
@@ -314,6 +315,15 @@ export class DrMeterWidget {
       const ease = 0.18;
       this._current.dr += (this._target.dr - this._current.dr) * ease;
       this._current.lra += (this._target.lra - this._current.lra) * ease;
+      // Detener al converger (snap final): el loop infinito a 60fps quedaba
+      // redibujando gauges idénticos. _applyData relanza vía _startRaf().
+      if (Math.abs(this._target.dr - this._current.dr) < 0.01 && Math.abs(this._target.lra - this._current.lra) < 0.01) {
+        this._current.dr = this._target.dr;
+        this._current.lra = this._target.lra;
+        this._drawGauge(this._current.dr);
+        this._drawLraGauge(this._current.lra);
+        return;
+      }
       this._drawGauge(this._current.dr);
       this._drawLraGauge(this._current.lra);
       this.rafId = requestAnimationFrame(tick);
@@ -411,7 +421,7 @@ export class DrMeterWidget {
     ctx.strokeStyle = 'rgba(220,251,255,.55)';
     ctx.lineWidth = 1.5;
     ctx.fillStyle = 'rgba(220,251,255,.75)';
-    ctx.font = `${Math.max(9, cssW * 0.028)}px monospace`;
+    ctx.font = `${Math.max(10, cssW * 0.028)}px monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let v = DR_MIN; v <= DR_MAX; v += 2) {
@@ -496,7 +506,7 @@ export class DrMeterWidget {
     ctx.strokeStyle = 'rgba(220,251,255,.5)';
     ctx.lineWidth = 1;
     ctx.fillStyle = 'rgba(220,251,255,.7)';
-    ctx.font = `${Math.max(8, cssW * 0.034)}px monospace`;
+    ctx.font = `${Math.max(10, cssW * 0.034)}px monospace`;
     ctx.textAlign = 'center';
     for (let v = LRA_MIN; v <= LRA_MAX; v += 4) {
       const ang = lraToAngle(v);
@@ -541,31 +551,13 @@ export class DrMeterWidget {
 }
 
 // ── LGMDM namespace registration ───────────────────────────────
-interface ProInsertRack {
-  create?: (spec: { id: string; title: string; endpoint?: string; widget: unknown }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface ProFeaturesNs {
-  widgets?: Record<string, unknown>;
-  drMeterWidget?: typeof DrMeterWidget;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNs;
-  proInsertRack?: ProInsertRack;
-}
 
-function ensureLgmdm(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {} as LgmdmGlobal;
-  return w.LGMDM;
-}
 
 function registerInRack(): void {
   try {
-    const rack = ensureLgmdm().proInsertRack;
+    const rack = lgmdm().proInsertRack;
     if (!rack || typeof rack.create !== 'function' || !rack.CATALOG || !rack.CATALOG['dr-meter']) return;
     const inst = rack.create({
       id: 'dr-meter',
@@ -586,8 +578,8 @@ function bootstrap(): void {
   if (_registered) return;
   _registered = true;
   try {
-    const ns = ensureLgmdm();
-    ns.proFeatures = ns.proFeatures || ({} as ProFeaturesNs);
+    const ns = lgmdm();
+    ns.proFeatures = ns.proFeatures || {};
     ns.proFeatures.widgets = ns.proFeatures.widgets || {};
     ns.proFeatures.widgets['dr-meter'] = DrMeterWidget;
     // Legacy camelCase key — 34-premium-suite reads `proFeatures.drMeterWidget`.

@@ -1,4 +1,5 @@
 // modal-helper.ts — accessible modal helper
+import { lgmdm } from './lgmdm';
 
 export interface ModalOptions {
   /** HTMLElement overlay del modal (required). */
@@ -209,19 +210,9 @@ export function teardownModals(): void {
 }
 
 // ── Expose on the LGMDM namespace for legacy widgets ─────────────
-interface LgmdmGlobal {
-  ui?: {
-    openModal?: typeof openModal;
-    closeModal?: typeof closeModal;
-    isModalOpen?: typeof isModalOpen;
-    closeAllModals?: typeof closeAllModals;
-    teardownModals?: typeof teardownModals;
-    [key: string]: unknown;
-  };
-}
-
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const lg = win.LGMDM ?? (win.LGMDM = {});
+// Accesor único en core/lgmdm.ts; las props de modal viajan por el índice
+// `[key: string]: unknown` del slice ui.
+const lg = lgmdm();
 const ui = lg.ui ?? (lg.ui = {});
 ui.openModal = openModal;
 ui.closeModal = closeModal;

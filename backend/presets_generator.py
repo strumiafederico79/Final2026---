@@ -228,50 +228,6 @@ ROCK_OVERRIDE = {
     "limiter_ceiling": 0.912, "limiter_release_ms": 70.0,
 }
 
-METAL_OVERRIDE = {
-    "label": "Metal",
-    "target_lufs": -8.5,
-    "high_shelf_gain_db": 2.4,
-    "high_shelf_freq_hz": 7000.0,
-    "eq1_freq": 90.0, "eq1_gain": 1.6, "eq1_q": 1.0,
-    "eq2_freq": 300.0, "eq2_gain": -2.4, "eq2_q": 1.3,
-    "eq3_freq": 2500.0, "eq3_gain": 2.4, "eq3_q": 1.1,
-    "eq4_freq": 8000.0, "eq4_gain": 1.6, "eq4_q": 0.8,
-    "comp_threshold_db": -5.7, "comp_ratio": 2.6, "comp_attack_ms": 9.0, "comp_release_ms": 110.0, "comp_makeup_db": 1.6,
-    "transient_attack": 0.16, "transient_sustain": 0.0,
-    "mb_bypass": False,
-    "mb_low_crossover": 180.0, "mb_high_crossover": 3500.0,
-    "mb_low_threshold_db": -5.2, "mb_low_ratio": 2.2, "mb_low_attack_ms": 20.0, "mb_low_release_ms": 140.0, "mb_low_makeup_db": 0.4,
-    "mb_mid_threshold_db": -4.7, "mb_mid_ratio": 2.0, "mb_mid_attack_ms": 12.0, "mb_mid_release_ms": 100.0, "mb_mid_makeup_db": 0.6,
-    "mb_high_threshold_db": -4.0, "mb_high_ratio": 1.8, "mb_high_attack_ms": 6.0, "mb_high_release_ms": 70.0, "mb_high_makeup_db": 0.4,
-    "saturation_drive": 0.2, "saturation_mode": "tube", "saturation_mix": 0.28,
-    "stereo_width_amount": 1.0,
-    "reverb_size": 0.18, "reverb_wet": 0.02,
-    "limiter_ceiling": 0.912, "limiter_release_ms": 55.0,
-}
-
-TRAP_OVERRIDE = {
-    "label": "Trap",
-    "target_lufs": -7.5,
-    "high_shelf_gain_db": 2.0,
-    "high_shelf_freq_hz": 10000.0,
-    "eq1_freq": 60.0, "eq1_gain": 2.4, "eq1_q": 0.9,
-    "eq2_freq": 250.0, "eq2_gain": -1.6, "eq2_q": 1.2,
-    "eq3_freq": 3500.0, "eq3_gain": 2.0, "eq3_q": 1.0,
-    "eq4_freq": 10000.0, "eq4_gain": 2.0, "eq4_q": 0.8,
-    "comp_threshold_db": -6.7, "comp_ratio": 2.8, "comp_attack_ms": 6.0, "comp_release_ms": 100.0, "comp_makeup_db": 1.6,
-    "transient_attack": 0.2, "transient_sustain": -0.08,
-    "mb_bypass": False,
-    "mb_low_crossover": 100.0, "mb_high_crossover": 4500.0,
-    "mb_low_threshold_db": -6.4, "mb_low_ratio": 2.6, "mb_low_attack_ms": 15.0, "mb_low_release_ms": 170.0, "mb_low_makeup_db": 0.8,
-    "mb_mid_threshold_db": -4.2, "mb_mid_ratio": 1.9, "mb_mid_attack_ms": 10.0, "mb_mid_release_ms": 100.0, "mb_mid_makeup_db": 0.4,
-    "mb_high_threshold_db": -3.5, "mb_high_ratio": 1.7, "mb_high_attack_ms": 5.0, "mb_high_release_ms": 60.0, "mb_high_makeup_db": 0.3,
-    "saturation_drive": 0.1, "saturation_mode": "tape", "saturation_mix": 0.18,
-    "stereo_width_amount": 1.08,
-    "use_stereo_enhancer": True, "enhancer_bass_mono_freq": 100.0, "haas_delay_ms": 3.0,
-    "reverb_size": 0.18, "reverb_wet": 0.0,
-    "limiter_ceiling": 0.912, "limiter_release_ms": 45.0,
-}
 
 RAP_OVERRIDE = {
     "label": "Rap / Hip-Hop",
@@ -340,86 +296,6 @@ POP_OVERRIDE = {
     "limiter_ceiling": 0.912, "limiter_release_ms": 75.0,
 }
 
-CD_OVERRIDE = {
-    "label": "CD / Audiófilo",
-    "target_lufs": -16.0,
-    "high_shelf_gain_db": 0.6,
-    "high_shelf_freq_hz": 8000.0,
-    "eq1_freq": 100.0, "eq1_gain": 0.0, "eq1_q": 1.0,
-    "eq2_freq": 500.0, "eq2_gain": 0.0, "eq2_q": 1.0,
-    "eq3_freq": 2000.0, "eq3_gain": 0.3, "eq3_q": 1.0,
-    "eq4_freq": 9000.0, "eq4_gain": 0.3, "eq4_q": 0.9,
-    "comp_threshold_db": -1.7, "comp_ratio": 1.4, "comp_attack_ms": 22.0, "comp_release_ms": 190.0, "comp_makeup_db": 0.0,
-    "transient_attack": 0.0, "transient_sustain": 0.0,
-    "mb_bypass": True,
-    "saturation_drive": 0.0, "saturation_mix": 0.0,
-    "reverb_wet": 0.02,
-    "limiter_ceiling": 0.891, "limiter_release_ms": 110.0,
-}
-
-EDM_OVERRIDE = {
-    "label": "EDM / House",
-    "target_lufs": -7.0,
-    "high_shelf_gain_db": 2.2,
-    "high_shelf_freq_hz": 9000.0,
-    "eq1_freq": 75.0, "eq1_gain": 2.0, "eq1_q": 0.9,
-    "eq2_freq": 280.0, "eq2_gain": -1.4, "eq2_q": 1.2,
-    "eq3_freq": 3200.0, "eq3_gain": 1.8, "eq3_q": 1.0,
-    "eq4_freq": 9500.0, "eq4_gain": 1.8, "eq4_q": 0.8,
-    "comp_threshold_db": -6.2, "comp_ratio": 2.4, "comp_attack_ms": 7.0, "comp_release_ms": 105.0, "comp_makeup_db": 1.4,
-    "transient_attack": 0.15, "transient_sustain": 0.0,
-    "mb_bypass": False,
-    "mb_low_crossover": 100.0, "mb_high_crossover": 4500.0,
-    "mb_low_threshold_db": -5.9, "mb_low_ratio": 2.3, "mb_low_attack_ms": 16.0, "mb_low_release_ms": 150.0, "mb_low_makeup_db": 0.5,
-    "mb_mid_threshold_db": -4.5, "mb_mid_ratio": 2.0, "mb_mid_attack_ms": 10.0, "mb_mid_release_ms": 100.0, "mb_mid_makeup_db": 0.4,
-    "mb_high_threshold_db": -3.8, "mb_high_ratio": 1.7, "mb_high_attack_ms": 5.0, "mb_high_release_ms": 70.0, "mb_high_makeup_db": 0.3,
-    "saturation_drive": 0.14, "saturation_mode": "tube", "saturation_mix": 0.26,
-    "side_gain_db": 0.4, "stereo_width_amount": 1.1,
-    "use_stereo_enhancer": True, "enhancer_bass_mono_freq": 105.0, "haas_delay_ms": 2.0,
-    "reverb_size": 0.2, "reverb_wet": 0.04,
-    "limiter_ceiling": 0.912, "limiter_release_ms": 60.0,
-}
-
-AMBIENT_OVERRIDE = {
-    "label": "Ambient / Chill",
-    "target_lufs": -15.0,
-    "high_shelf_gain_db": 0.8,
-    "high_shelf_freq_hz": 10000.0,
-    "eq1_freq": 90.0, "eq1_gain": 0.4, "eq1_q": 1.0,
-    "eq2_freq": 400.0, "eq2_gain": -0.6, "eq2_q": 1.0,
-    "eq3_freq": 2500.0, "eq3_gain": 0.6, "eq3_q": 1.0,
-    "eq4_freq": 10000.0, "eq4_gain": 1.0, "eq4_q": 0.8,
-    "comp_threshold_db": -2.4, "comp_ratio": 1.4, "comp_attack_ms": 25.0, "comp_release_ms": 210.0, "comp_makeup_db": 0.3,
-    "transient_attack": 0.0, "transient_sustain": 0.1,
-    "mb_bypass": False,
-    "mb_low_crossover": 170.0, "mb_high_crossover": 4200.0,
-    "mb_low_threshold_db": -1.9, "mb_low_ratio": 1.3, "mb_low_attack_ms": 32.0, "mb_low_release_ms": 220.0, "mb_low_makeup_db": 0.0,
-    "mb_mid_threshold_db": -1.7, "mb_mid_ratio": 1.3, "mb_mid_attack_ms": 24.0, "mb_mid_release_ms": 190.0, "mb_mid_makeup_db": 0.0,
-    "mb_high_threshold_db": -1.4, "mb_high_ratio": 1.25, "mb_high_attack_ms": 14.0, "mb_high_release_ms": 140.0, "mb_high_makeup_db": 0.0,
-    "saturation_drive": 0.05, "saturation_mix": 0.12,
-    "side_gain_db": 0.6, "stereo_width_amount": 1.15,
-    "use_stereo_enhancer": True, "enhancer_bass_mono_freq": 100.0, "haas_delay_ms": 6.0,
-    "reverb_size": 0.55, "reverb_wet": 0.14,
-    "limiter_ceiling": 0.867, "limiter_release_ms": 180.0,
-}
-
-PODCAST_OVERRIDE = {
-    "label": "Podcast / Voz",
-    "use_lufs_normalize": True,
-    "target_lufs": -16.0,
-    "hp_cutoff": 80.0,
-    "high_shelf_gain_db": 1.0,
-    "eq1_freq": 120.0, "eq1_gain": -1.0, "eq1_q": 1.0,
-    "eq2_freq": 350.0, "eq2_gain": -1.5, "eq2_q": 1.2,
-    "eq3_freq": 3200.0, "eq3_gain": 2.0, "eq3_q": 1.1,
-    "eq4_freq": 8000.0, "eq4_gain": 1.0, "eq4_q": 0.9,
-    "comp_threshold_db": -5.2, "comp_ratio": 2.6, "comp_attack_ms": 8.0, "comp_release_ms": 120.0, "comp_makeup_db": 1.5,
-    "transient_attack": 0.0, "transient_sustain": 0.0,
-    "mb_bypass": True,
-    "saturation_drive": 0.0, "saturation_mix": 0.0,
-    "reverb_wet": 0.0,
-    "limiter_ceiling": 0.891, "limiter_release_ms": 90.0,
-}
 
 # Presets profesionales LGMDM — catálogo compacto de 6 perfiles.
 # Todos parten del mismo preset base completo y aplican overrides de género.

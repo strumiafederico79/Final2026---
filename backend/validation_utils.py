@@ -48,16 +48,8 @@ def validate_audio_file(filename: str) -> None:
 # Magic bytes de los formatos permitidos. Un .wav malformado o .exe renombrado
 # a .wav pasaba la validación de extensión pero corrompía el DSP. Ahora se
 # verifica el header al abrir el archivo (en _validate_audio_magic_bytes).
-_AUDIO_MAGIC = {
-    b"RIFF": "wav",      # RIFF + WAVE (verificar en bytes 8-12 también)
-    b"fLaC": "flac",
-    b"\xff\xd8\xff": "jpg",  # accidental — JPEG pasa por error
-    b"OggS": "ogg",
-    b"ID3": "mp3",       # tag ID3 al inicio
-    b"\xff\xfb": "mp3",  # frame header MPEG sin ID3
-    b"FORM": "aiff",
-}
-
+# (B6: se eliminó el dict _AUDIO_MAGIC sin uso; la verificación real
+# vive en _validate_audio_magic_bytes más abajo.)
 
 def _validate_audio_magic_bytes(file_path: str, filename: str) -> None:
     """Verifica que el header del archivo coincida con la extensión declarada.
@@ -92,7 +84,9 @@ def _validate_audio_magic_bytes(file_path: str, filename: str) -> None:
             raise HTTPException(400, "El archivo no es un OGG válido (header OggS ausente).")
     # MP3 — puede tener ID3 o frame MPEG directo
     elif ext == ".mp3":
-        if not (head[:3] == b"ID3" or (head[0] == 0xFF and (head[1] & 0xE0) == 0xE0)):
+        # FIX B2: `head[0]`/`head[1]` con head de <2 bytes → IndexError (500).
+        # El chequeo de largo primero cortocircuita y cae al 400 de abajo.
+        if not (head[:3] == b"ID3" or (len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0)):
             raise HTTPException(400, "El archivo no es un MP3 válido (header ID3 o MPEG frame ausente).")
 
 
@@ -123,8 +117,3 @@ def coerce_ws_chain_params(params: dict) -> dict:
     return out
 
 
-def read_and_validate_upload(file, max_file_size: int = MAX_FILE_SIZE) -> bytes:
-    data = file.read()
-    if len(data) > max_file_size:
-        raise HTTPException(413, f"Archivo demasiado grande. Máximo: {max_file_size // 1024 // 1024} MB")
-    return data

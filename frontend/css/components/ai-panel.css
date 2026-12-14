@@ -11,7 +11,7 @@
         border: 1px solid color-mix(in srgb, var(--ui-warm) 45%, transparent);
         background: linear-gradient(135deg, color-mix(in srgb, var(--ui-warm) 22%, transparent), rgba(160, 128, 208, 0.18));
         color: var(--ui-text);
-        font-size: var(--space-5);
+        font-size: var(--text-xl);
         display: flex;
         align-items: center;
         justify-content: center;

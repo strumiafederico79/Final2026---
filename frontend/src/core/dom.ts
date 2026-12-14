@@ -1,55 +1,8 @@
-// DOM utilities — CSS vars, touch detection, resize observers, element lookup.
-
-export function readVarPx(variable: string): number {
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue(variable)
-    .trim();
-
-  if (value.endsWith('px')) {
-    return parseFloat(value);
-  }
-
-  // Handle em, rem, percentages
-  if (value.endsWith('em')) {
-    const fontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    return fontSize * parseFloat(value);
-  }
-
-  if (value.endsWith('rem')) {
-    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    return rootFontSize * parseFloat(value);
-  }
-
-  if (value.endsWith('%')) {
-    // For percentage values, we need a reference element
-    return 0;
-  }
-
-  // Fallback for non-pixel values
-  return 0;
-}
-
-export function setVar(name: string, value: string): void {
-  document.documentElement.style.setProperty(name, value);
-}
-
-export function getVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-export function isTouchDevice(): boolean {
-  return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-}
-
-export function addResizeObserver(target: Element, callback: ResizeObserverCallback): ResizeObserver {
-  const observer = new ResizeObserver(callback);
-  observer.observe(target);
-  return observer;
-}
-
-export function removeResizeObserver(observer: ResizeObserver, target: Element): void {
-  observer.unobserve(target);
-}
+// DOM utilities — element lookup.
+import { lgmdm } from './lgmdm';
+// (Los helpers de CSS vars/touch/ResizeObserver que vivían acá no tenían
+// ningún consumidor en el repo — eliminados en la limpieza §15 de la
+// auditoría de código 2026-12-11.)
 
 // ── Element lookup helpers (ported from aporte/js/00-api.js) ────
 const domCache = new Map<string, HTMLElement>();
@@ -95,21 +48,7 @@ export function requireById<T extends HTMLElement = HTMLElement>(id: string, own
   return node;
 }
 
-// Bridge to window.LGMDM.dom (legacy compat).
-interface LgmdmDom {
-  cachedEl?: <T extends HTMLElement = HTMLElement>(id: string) => T | null;
-  invalidateCachedEl?: (...ids: string[]) => void;
-  byId?: <T extends HTMLElement = HTMLElement>(id: string) => T | null;
-  requireById?: <T extends HTMLElement = HTMLElement>(id: string, owner?: string) => T;
-}
-
-function lgmdm(): { dom?: LgmdmDom } {
-  // FIX M1: reassign window.LGMDM if missing so the bridge isn't lost.
-  const w = window as Window & { LGMDM?: { dom?: LgmdmDom } };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
-
+// Bridge a window.LGMDM.dom — accesor único en core/lgmdm.ts.
 const g = lgmdm();
 g.dom = g.dom || {};
 g.dom.cachedEl = cachedEl;

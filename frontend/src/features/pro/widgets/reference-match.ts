@@ -1,12 +1,15 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // reference-match.ts — pro widget
 
-import { TOKEN_KEY } from '../../../core/api';
 import {
   clamp,
+  fitCanvas,
   freqFromX,
   getPrefersReducedMotion,
   logFreq,
   safeApiBase,
+  setupCanvasResize,
   xFromFreq,
   yFromDb,
 } from '../../../core/utils';
@@ -23,8 +26,7 @@ interface ThemePalette {
 }
 
 function resolvePalette(): ThemePalette | null {
-  const w = window as Window & { LGMDM?: { themeColors?: () => ThemePalette | null } };
-  const tc = w.LGMDM?.themeColors?.();
+  const tc = lgmdm().themeColors?.();
   if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
@@ -88,10 +90,8 @@ interface PlotRect {
   width: number; height: number;
 }
 
-// ── Auth helper (manual fetch preserves 404 → DSP_UNAVAILABLE) ──
-function getAuthToken(): string {
-  try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
-}
+// Auth: cookie HttpOnly vía credentials:'include' (CRIT-X2); el fetch
+// manual preserva el 404 → DSP_UNAVAILABLE.
 
 // ── Widget ─────────────────────────────────────────────────────
 export class ReferenceMatchWidget {
@@ -109,7 +109,6 @@ export class ReferenceMatchWidget {
   private _running = false;
   private _destroyed = false;
   private _hover: HoverState | null = null;
-  private _ro: ResizeObserver | null = null;
   private _ac: AbortController | null = null;
   private _beforeUnload: (() => void) | null = null;
 
@@ -132,24 +131,17 @@ export class ReferenceMatchWidget {
     this._size();
     this._bindResize(signal);
     this._bind(signal);
-    this._render(); // static frame always (so reduced-motion users see the curve)
-    this._running = true;
-    if (!getPrefersReducedMotion()) {
-      this._tick(performance.now());
-    }
+    this._render(); // static frame always — sin loop: update()/resize repintan
+    this._running = false;
 
     this._beforeUnload = () => { try { this.teardown(); } catch (_) { /* noop */ } };
     window.addEventListener('beforeunload', this._beforeUnload, { once: true, signal });
   }
 
   private _bindResize(signal: AbortSignal): void {
-    if (typeof ResizeObserver === 'undefined' || !this.canvas) return;
-    this._ro = new ResizeObserver(() => this._size());
-    this._ro.observe(this.canvas);
-    signal.addEventListener('abort', () => {
-      try { this._ro?.disconnect(); } catch (_) { /* noop */ }
-      this._ro = null;
-    });
+    if (!this.canvas) return;
+    const cleanup = setupCanvasResize(this.canvas, () => { this._size(); this._render(); }, { setStyle: false });
+    signal.addEventListener('abort', () => cleanup(), { once: true });
   }
 
   private _size(): void {
@@ -158,9 +150,7 @@ export class ReferenceMatchWidget {
     this.cssWidth = Math.max(rect.width, 320);
     this.cssHeight = Math.max(rect.height, 200);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.cssWidth * this.dpr);
-    this.canvas.height = Math.floor(this.cssHeight * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    fitCanvas(this.canvas, this.cssWidth, this.cssHeight, this.dpr, 'css');
   }
 
   private _bind(signal: AbortSignal): void {
@@ -216,7 +206,6 @@ export class ReferenceMatchWidget {
     if (this._rafId) { cancelAnimationFrame(this._rafId); this._rafId = 0; }
     try { this._ac?.abort(); } catch (_) { /* noop */ }
     this._ac = null;
-    this._ro = null;
     this._beforeUnload = null;
     this._hover = null;
     this.canvas = null;
@@ -441,17 +430,13 @@ export class ReferenceMatchWidget {
     // Manual fetch (mirrors apiPostDsp) so 404 → DSP_UNAVAILABLE survives.
     // The typed `apiFetch`/`client.post` throw on !ok, which would mask 404.
     const apiBase = safeApiBase();
-    const token = getAuthToken();
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    const res = await fetch(`${apiBase}/match-eq`, {
+    const res = await fetch(`${apiBase}/dsp/match-eq`, {
       method: 'POST',
-      headers,
+      credentials: 'include',
       body: fd,
     });
     if (res.status === 404) {
-      const err = new Error('DSP endpoint /match-eq no disponible en este despliegue — se habilitará pronto') as Error & { code: string };
+      const err = new Error('DSP endpoint /dsp/match-eq no disponible en este despliegue — se habilitará pronto') as Error & { code: string };
       err.code = 'DSP_UNAVAILABLE';
       throw err;
     }
@@ -467,31 +452,13 @@ export class ReferenceMatchWidget {
 }
 
 // ── LGMDM namespace registration ───────────────────────────────
-interface ProInsertRack {
-  create?: (spec: { id: string; title: string; endpoint?: string; widget: unknown }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface ProFeaturesNs {
-  widgets?: Record<string, unknown>;
-  referenceMatchWidget?: typeof ReferenceMatchWidget;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNs;
-  proInsertRack?: ProInsertRack;
-}
 
-function ensureLgmdm(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {} as LgmdmGlobal;
-  return w.LGMDM;
-}
 
 function registerInRack(): void {
   try {
-    const rack = ensureLgmdm().proInsertRack;
+    const rack = lgmdm().proInsertRack;
     if (!rack || typeof rack.create !== 'function' || !rack.CATALOG || !rack.CATALOG['match-eq']) return;
     const inst = rack.create({
       id: 'match-eq',
@@ -512,8 +479,8 @@ function bootstrap(): void {
   if (_registered) return;
   _registered = true;
   try {
-    const ns = ensureLgmdm();
-    ns.proFeatures = ns.proFeatures || ({} as ProFeaturesNs);
+    const ns = lgmdm();
+    ns.proFeatures = ns.proFeatures || {};
     ns.proFeatures.widgets = ns.proFeatures.widgets || {};
     ns.proFeatures.widgets['reference-match'] = ReferenceMatchWidget;
     // Legacy camelCase key — 34-premium-suite reads `proFeatures.referenceMatchWidget`.

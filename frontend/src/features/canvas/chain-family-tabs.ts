@@ -1,7 +1,9 @@
+import { lgmdm } from '../../core/lgmdm';
 // chain-family-tabs.ts — chain family tabstrip
 
 import { storage } from '../../core/storage';
 import { prefersReducedMotion } from '../../core/utils';
+import { ensureCadenaFragment } from '../workspace/cadena-fragment';
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -390,18 +392,32 @@ export function isChainR2Active(): boolean {
 }
 
 // ── Auto-init (mirrors the aporte's DOMContentLoaded behaviour) ──
+// Diferido a idle: el escaneo/agrupado de .process-card-body no bloquea el
+// primer paint (el paneo Cadena no es el default visible al boot).
+const scheduleChainFamilyInit = (): void => {
+  const initOnce = (): void => {
+    void ensureCadenaFragment()
+      .then(() => buildChainFamilyTabs())
+      .catch(() => buildChainFamilyTabs());
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(initOnce, { timeout: 1000 });
+  } else {
+    setTimeout(initOnce, 0);
+  }
+};
 
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') {
     document.addEventListener(
       'DOMContentLoaded',
       () => {
-        buildChainFamilyTabs();
+        scheduleChainFamilyInit();
       },
       { once: true, signal: ensureController().signal },
     );
   } else {
-    buildChainFamilyTabs();
+    scheduleChainFamilyInit();
   }
 }
 
@@ -427,11 +443,6 @@ const api: ChainFamilyTabs = {
   isR2Active: isChainR2Active,
 };
 
-interface LgmdmChainFamilyTabs {
-  chainFamilyTabs?: ChainFamilyTabs;
-}
 
-const lg =
-  (window as Window & { LGMDM?: LgmdmChainFamilyTabs }).LGMDM || {};
-(window as Window & { LGMDM?: LgmdmChainFamilyTabs }).LGMDM = lg;
+const lg = lgmdm();
 lg.chainFamilyTabs = api;

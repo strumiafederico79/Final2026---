@@ -36,6 +36,7 @@
     // Umbral >100 respetado: flag deshabilitado hasta migración dedicada.
     "noUncheckedIndexedAccess": false,
     "outDir": "./dist",
+    "noEmit": true,
     "rootDir": "./src",
     "declaration": false,
     "lib": ["ES2022", "DOM", "DOM.Iterable"]

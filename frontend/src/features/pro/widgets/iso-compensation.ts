@@ -1,3 +1,5 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // iso-compensation.ts — pro widget
 
 interface IsoCompensationState {
@@ -19,24 +21,7 @@ interface BoundListener {
   fn: EventListenerOrEventListenerObject;
 }
 
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: {
-    isoCompensationWidget?: typeof IsoCompensationWidget;
-    widgets?: Record<string, unknown>;
-  };
-  proInsertRack?: ProInsertRack;
-}
 
 const PHON_PRESETS: ReadonlyArray<{ value: number; label: string }> = [
   { value: 40, label: '40 phon (silencio)' },
@@ -86,7 +71,7 @@ export class IsoCompensationWidget {
     const card = document.createElement('div');
     card.className = 'pro-meter-card iso-compensation-widget';
     card.dataset.insertId = 'iso-compensation';
-    card.dataset.endpoint = '/iso-compensation';
+    card.dataset.endpoint = '/dsp/iso-compensation';
     card.innerHTML = `
       <div class="pro-flex-between-center">
         <strong>🔉 ISO 226 Compensation</strong>
@@ -224,8 +209,7 @@ export class IsoCompensationWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.isoCompensationWidget = IsoCompensationWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

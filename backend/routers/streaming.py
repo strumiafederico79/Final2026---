@@ -42,6 +42,10 @@ def create_router(**dependencies):
     global compute_reference_eq_curve_ddsp, eq_high_pass, eq_parametric_band
     global apply_matching_fir, apply_ms_matching_fir
     global spectral_energy_at_bands, spectral_energy_at_bands_multires
+    # FIX P2-9: matching iterativo + crest para el preview de /ws/ref-stream
+    # (mismas etapas §2/§2c del render final; antes el preview hacía 1 sola
+    # pasada e ignoraba iterative_eq_passes/match_crest).
+    global iterative_eq_matching, match_crest_factor
     global StemParams, MixParams, process_stem, mix_and_master
     global normalize_by_lufs, run_normalize_job
     global _crop_preview, _ensure_stereo, _get_input_duration
@@ -86,6 +90,10 @@ def create_router(**dependencies):
     apply_ms_matching_fir = dependencies["apply_ms_matching_fir"]
     spectral_energy_at_bands = dependencies["spectral_energy_at_bands"]
     spectral_energy_at_bands_multires = dependencies["spectral_energy_at_bands_multires"]
+    # .get() a propósito: routers construidos en tests con deps parciales no
+    # deben romper; _compute_matching cae a la pasada única si faltan.
+    iterative_eq_matching = dependencies.get("iterative_eq_matching")
+    match_crest_factor = dependencies.get("match_crest_factor")
     StemParams = dependencies["StemParams"]
     MixParams = dependencies["MixParams"]
     process_stem = dependencies["process_stem"]
@@ -585,15 +593,46 @@ async def ws_ref_stream(websocket: WebSocket):
         chunk_seconds  = float(cfg.get("chunk_seconds", 2.0))
 
         # Parámetros de matching
+        # FIX P2-9: defaults alineados con process_audio_with_reference
+        # (boost 4.0 / cut -6.0 / blend 0.55; antes 6.0/-9.0/0.75 = preview
+        # más agresivo que el render final cuando el FE no mandaba el valor).
         eq_bands        = int(cfg.get("eq_bands", 28))
-        eq_max_boost    = float(cfg.get("eq_max_boost_db", 6.0))
-        eq_max_cut      = float(cfg.get("eq_max_cut_db", -9.0))
+        eq_max_boost    = float(cfg.get("eq_max_boost_db", 4.0))
+        eq_max_cut      = float(cfg.get("eq_max_cut_db", -6.0))
         eq_q            = float(cfg.get("eq_q", 1.3))
-        eq_blend        = float(cfg.get("eq_match_blend", 0.75))
+        eq_blend        = float(cfg.get("eq_match_blend", 0.55))
         eq_fit_method   = str(cfg.get("eq_fit_method", "heuristic"))
         ms_eq_matching  = bool(cfg.get("ms_eq_matching", True))
         hp_cutoff       = float(cfg.get("hp_cutoff", 30.0))
         band_gains_db   = cfg.get("band_gains_array") or cfg.get("band_gains_db") or []
+        # FIX P2-9: pasadas iterativas de EQ (el FE las mandaba y el handler
+        # WS las descartaba → preview 1 pasada vs final N). Clamp a un rango
+        # útil para preview en vivo; el render final no clampa.
+        try:
+            eq_passes = int(cfg.get("iterative_eq_passes", 2))
+        except (TypeError, ValueError):
+            eq_passes = 2
+        eq_passes = max(1, min(6, eq_passes))
+        # FIX P2-9: toggles de match que SÍ tienen etapa en el preview.
+        match_dynamics  = bool(cfg.get("match_dynamics", True))
+        match_crest     = bool(cfg.get("match_crest", True))
+        try:
+            crest_amount = float(np.clip(float(cfg.get("crest_amount", 0.35)), 0.0, 1.0))
+        except (TypeError, ValueError):
+            crest_amount = 0.35
+        # FIX P2-9: toggles habilitados por el usuario cuyo procesamiento
+        # solo existe en el render final (sin etapa en este preview). Se
+        # reportan en `matching_ready` para que la divergencia no sea
+        # silenciosa — antes el FE ni siquiera los enviaba por WS.
+        _PREVIEW_UNSUPPORTED_TOGGLES = (
+            "match_loudness", "match_stereo_width", "match_transient",
+            "match_sub_bass", "match_desser", "match_saturation",
+            "match_spectral_dynamics",
+        )
+        not_applied_in_preview = [
+            name for name in _PREVIEW_UNSUPPORTED_TOGGLES
+            if cfg.get(name) is True or str(cfg.get(name)).lower() == "true"
+        ]
 
         # ── 2. Cargar archivo PROPIO ───────────────────────────────────────────
         audio = sr = None
@@ -630,7 +669,16 @@ async def ws_ref_stream(websocket: WebSocket):
                     chunks.append(msg["bytes"])
                 elif msg.get("text"):
                     ctrl = json.loads(msg["text"])
-                    if ctrl.get("event") in ("upload_complete", "params_only"):
+                    ev = ctrl.get("event")
+                    if ev == "upload_complete":
+                        break
+                    # FIX P2-10: un `params_only` con 0 bytes es un ack
+                    # rezagado de una fase `use_cache` anterior (el FE lo
+                    # manda apenas recibe use_cache/use_cache_ref y puede
+                    # llegar a este loop antes que el binario). Cortar acá
+                    # truncaba la subida en silencio ("No se recibió
+                    # audio."). Con bytes ya recibidos sí cierra el upload.
+                    if ev == "params_only" and chunks:
                         break
                 elif msg.get("type") == "websocket.disconnect":
                     return
@@ -682,7 +730,14 @@ async def ws_ref_stream(websocket: WebSocket):
                     ref_chunks.append(msg["bytes"])
                 elif msg.get("text"):
                     ctrl = json.loads(msg["text"])
-                    if ctrl.get("event") in ("upload_complete", "params_only"):
+                    ev = ctrl.get("event")
+                    if ev == "upload_complete":
+                        break
+                    # FIX P2-10: ver loop de arriba. Este es el caso reporte:
+                    # archivo propio en caché (FE manda params_only) +
+                    # referencia que necesita upload → el params_only era el
+                    # primer mensaje de este loop y cortaba con 0 bytes.
+                    if ev == "params_only" and ref_chunks:
                         break
                 elif msg.get("type") == "websocket.disconnect":
                     return
@@ -722,7 +777,35 @@ async def ws_ref_stream(websocket: WebSocket):
                                                    max_cut_db=eq_max_cut,
                                                    blend=eq_blend)
             processed = eq_high_pass(audio, sr, cutoff_hz=hp_cutoff)
-            if ms_eq_matching and processed.ndim == 2 and processed.shape[0] == 2:
+            _is_ms = ms_eq_matching and processed.ndim == 2 and processed.shape[0] == 2
+            if eq_passes > 1 and iterative_eq_matching is not None:
+                # FIX P2-9: mismas N pasadas iterativas que el render final
+                # (process_audio_with_reference §2). Antes el preview hacía
+                # siempre 1 pasada aunque el usuario eligiera 3 en el slider.
+                processed = iterative_eq_matching(
+                    processed, sr, ref_audio, ref_sr,
+                    band_edges=band_edges, centers=centers,
+                    passes=eq_passes,
+                    max_boost_db=eq_max_boost, max_cut_db=eq_max_cut,
+                    eq_fit_method=eq_fit_method, eq_q=eq_q,
+                    ms_mode=bool(_is_ms),
+                )
+                # Curva para matching_ready = residuo de la última pasada
+                # (blend 0.20), espejo del reporte del render final §2.
+                if _is_ms:
+                    curve_mid, _curve_side = compute_ms_eq_curves(
+                        processed, sr, ref_audio, ref_sr,
+                        band_edges=band_edges, centers=centers,
+                        max_boost_db=eq_max_boost, max_cut_db=eq_max_cut,
+                        blend=0.20, eq_fit_method=eq_fit_method,
+                    )
+                    curve = curve_mid
+                else:
+                    src_final = spectral_energy_at_bands(processed, sr, band_edges)
+                    curve = compute_reference_eq_curve(
+                        src_final, ref_bands_db, centers,
+                        max_boost_db=eq_max_boost, max_cut_db=eq_max_cut, blend=0.20)
+            elif _is_ms:
                 src_mr_ms = src_mr if eq_fit_method == "ddsp" else None
                 ref_mr_ms = ref_mr if eq_fit_method == "ddsp" else None
                 curve_mid, curve_side = compute_ms_eq_curves(
@@ -737,6 +820,13 @@ async def ws_ref_stream(websocket: WebSocket):
             else:
                 fir_taps = build_matching_fir(curve, sr, precision=eq_q)
                 processed = apply_matching_fir(processed, sr, fir_taps)
+            # FIX P2-9: crest factor matching (§2c del render final). El
+            # preview no lo aplicaba: misma etapa, mismos parámetros.
+            if match_crest and match_crest_factor is not None:
+                processed = match_crest_factor(
+                    processed, sr, ref_audio, ref_sr,
+                    amount=crest_amount, band_mode=True,
+                )
             # Ganancias manuales por banda — array dinámico [{freq_hz, gain_db}]
             n = len(band_gains_db)
             auto_q = float(max(0.7, min(2.0, 0.5 + (n / 28.0) * 1.5))) if n else 1.0
@@ -752,6 +842,9 @@ async def ws_ref_stream(websocket: WebSocket):
         await websocket.send_json({
             "event": "matching_ready",
             "eq_curve": [{"freq_hz": round(f, 1), "gain_db": round(g, 2)} for f, g in eq_curve],
+            # FIX P2-9: toggles activos sin etapa en preview (solo render
+            # final). Vacío = el preview refleja todo lo configurado.
+            "not_applied_in_preview": not_applied_in_preview,
         })
 
         # ── 4b. Dinámica multibanda calibrada contra la referencia ────────────
@@ -764,9 +857,15 @@ async def ws_ref_stream(websocket: WebSocket):
         # Ahora se calcula una sola vez, con la misma fórmula banda-por-banda
         # que match_dynamics_bands, y se fuerza mb_bypass=False para que el
         # preview muestre el mismo GR calibrado que va a tener el archivo final.
-        mb_chain_params = await run_in_threadpool(
-            derive_mb_chain_params_from_reference, audio_matched, sr, ref_audio, ref_sr
-        )
+        # FIX P2-9: si el usuario apagó match_dynamics, el preview no deriva
+        # cadena calibrada contra la referencia (diagnóstico neutro = cadena
+        # genérica, igual que hacía el render final sin dynamics matching).
+        if match_dynamics:
+            mb_chain_params = await run_in_threadpool(
+                derive_mb_chain_params_from_reference, audio_matched, sr, ref_audio, ref_sr
+            )
+        else:
+            mb_chain_params = {}
 
         # ── 5. Streaming chunk a chunk ─────────────────────────────────────────
         # U-1: pcm_format="int16" para matchear /ws/master-stream y

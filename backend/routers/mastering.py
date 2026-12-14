@@ -3,11 +3,13 @@ from __future__ import annotations
 import inspect
 import logging
 import os
+import threading
 import time
 import uuid
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 logger = logging.getLogger(__name__)
@@ -21,6 +23,79 @@ logger = logging.getLogger(__name__)
 # se descargan o cuando superan PITCH_JOB_TTL_SECONDS (1 hora).
 PITCH_JOBS: dict = {}
 PITCH_JOB_TTL_SECONDS = 3600  # 1 hora
+
+# FIX M7: lock propio + barrido. Antes el dict se mutaba desde handlers async
+# y el runner sin sincronización, y el TTL solo se evaluaba al consultar ESE
+# job_id -> los jobs nunca consultados (y su pitch_out_*.wav) vivían siempre.
+_PITCH_JOBS_LOCK = threading.RLock()
+
+
+def _combine_references_weighted(ref_paths, weights, upload_dir) -> str:
+    """Combina N referencias en un único WAV por promedio ponderado.
+
+    Trunca a la menor duración; si las sample rates difieren, resamplea por
+    interpolación lineal al sr de la primera. Normaliza si el pico supera
+    0.99 para no clipear. Devuelve el path del WAV combinado (PCM_24).
+    (Faltaba definirla: el endpoint /master/multi-reference la llamaba y
+    siempre devolvía 500 NameError — test_k8_multi_reference lo cubre.)
+    """
+    import numpy as np
+    import soundfile as sf
+
+    os.makedirs(upload_dir, exist_ok=True)
+    audios = []
+    sr = None
+    for p in ref_paths:
+        data, s = sf.read(p, always_2d=True, dtype="float32")
+        if sr is None:
+            sr = s
+        elif s != sr:
+            n_new = int(round(len(data) * sr / s))
+            x_old = np.linspace(0, 1, len(data))
+            x_new = np.linspace(0, 1, n_new)
+            data = np.column_stack([np.interp(x_new, x_old, data[:, ch]) for ch in range(data.shape[1])]).astype("float32")
+        audios.append(data)
+    if not audios:
+        raise ValueError("no references to combine")
+    n = min(len(a) for a in audios)
+    w = np.asarray(weights[:len(audios)], dtype=float)
+    if len(w) < len(audios) or float(w.sum()) <= 0:
+        w = np.ones(len(audios), dtype=float)
+    w = w / w.sum()
+    mix = sum(float(wi) * a[:n] for wi, a in zip(w, audios))
+    peak = float(np.max(np.abs(mix))) if mix.size else 0.0
+    if peak > 0.99:
+        mix = (mix * (0.99 / peak)).astype("float32")
+    out = os.path.join(upload_dir, f"multiref_combined_{uuid.uuid4().hex}.wav")
+    sf.write(out, mix, sr, subtype="PCM_24")
+    return out
+
+
+def _sweep_expired_pitch_jobs() -> None:
+    """Quita del registry los jobs vencidos y borra sus archivos de disco.
+    Se llama al crear jobs nuevos y al completar/transportar updates del
+    runner, así el barrido no depende de que alguien consulte cada job."""
+    now = time.time()
+    expired_paths = []
+    with _PITCH_JOBS_LOCK:
+        for job_id, job in list(PITCH_JOBS.items()):
+            if now - float(job.get("created", 0) or 0) > PITCH_JOB_TTL_SECONDS:
+                if job.get("path"):
+                    expired_paths.append(job["path"])
+                PITCH_JOBS.pop(job_id, None)
+    for path in expired_paths:
+        try:
+            if path and os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+
+def _update_pitch_job(job_id: str, **updates) -> None:
+    with _PITCH_JOBS_LOCK:
+        job = PITCH_JOBS.get(job_id)
+        if job is not None:
+            job.update(updates)
 
 
 # Cache de parámetros válidos de `process_audio`, computada una sola vez.
@@ -40,21 +115,84 @@ def _load_process_audio_params() -> set:
 _PROCESS_AUDIO_PARAMS = _load_process_audio_params()
 
 
+def _normalize_reference_param_names(params: dict) -> dict:
+    """Normaliza aliases de parámetros para el pipeline de referencia."""
+    out = dict(params)
+    # El FE envía band_gains_array (JSON string o lista); el motor espera band_gains_db.
+    if "band_gains_db" not in out and out.get("band_gains_array") is not None:
+        raw = out.pop("band_gains_array")
+        if isinstance(raw, str):
+            try:
+                import json as _json
+                raw = _json.loads(raw)
+            except Exception:
+                raw = None
+        if isinstance(raw, list):
+            out["band_gains_db"] = raw
+    else:
+        out.pop("band_gains_array", None)
+    # Compat: target_lufs -> loudness_target_lufs (firma de process_audio_with_reference)
+    if "loudness_target_lufs" not in out and out.get("target_lufs") is not None:
+        out["loudness_target_lufs"] = out.pop("target_lufs")
+    if "loudness_target_lufs" not in out and out.get("loudness_target") is not None:
+        out["loudness_target_lufs"] = out.pop("loudness_target")
+    return out
+
+
+def _coerce_query_value(value, p_def, p_ann):
+    """Convierte un string de query string al tipo que espera la firma del motor."""
+    try:
+        if isinstance(p_def, bool) or p_ann is bool:
+            return str(value).lower() in ("true", "1", "yes", "on")
+        if (isinstance(p_def, int) and not isinstance(p_def, bool)) or p_ann is int:
+            return int(value)
+        if isinstance(p_def, float) or p_ann is float:
+            return float(value)
+        return value
+    except (ValueError, TypeError):
+        return value
+
+
+def _merge_query_params(params: dict, query_params) -> dict:
+    """FIX 4: fusiona los query params enviados por el FE en ``params``.
+
+    ``POST /master/sync`` solo leía 7 campos declarados y descartaba ~145
+    sliders (comp/eq/mb/dyneq/stereo/…) que el FE adjunta por query string
+    (params-builder.ts) → masterizaba con defaults. Este helper copia todos
+    los query params coercendo el tipo contra la firma real de
+    ``process_audio`` (o ``_PROCESS_AUDIO_PARAMS`` como respaldo), igual que
+    ya hacía ``POST /master`` (async)."""
+    try:
+        from mastering import process_audio
+        sig_params = inspect.signature(process_audio).parameters
+    except Exception:
+        sig_params = {}
+    for k, v in dict(query_params).items():
+        if k in sig_params:
+            params[k] = _coerce_query_value(v, sig_params[k].default, sig_params[k].annotation)
+        elif _PROCESS_AUDIO_PARAMS and k in _PROCESS_AUDIO_PARAMS:
+            params[k] = v
+    return params
+
+
 async def _run_mastering_sync(
-    file: UploadFile,
+    file: Optional[UploadFile],
     params: dict,
     reference_file: Optional[UploadFile] = None,
+    *,
+    input_data: Optional[bytes] = None,
+    input_filename: Optional[str] = None,
 ):
     """Helper común para los endpoints /master/* sync.
 
-    Persiste el (o los) UploadFile a disco dentro de UPLOAD_DIR (no usa /tmp),
-    llama a ``process_audio(input_path, **filtered_params)`` con solo kwargs
-    válidos según la firma real, y devuelve un ``FileResponse`` con el WAV
-    procesado en 24-bit. Limpia los temporales en el ``finally``.
+    Persiste el (o los) UploadFile a disco dentro de UPLOAD_DIR (no usa /tmp).
+    Alternativamente acepta ``input_data``/``input_filename`` ya resueltos desde
+    la librería (cuando el cliente manda ``library_id`` sin ``file`` — FIX 2).
+    Llama a ``process_audio`` o ``process_audio_with_reference`` (cuando hay
+    referencia) con solo kwargs válidos según la firma real, y devuelve un
+    ``FileResponse`` con el WAV procesado. Limpia los temporales en ``finally``.
     """
-    import uuid
-
-    from mastering import process_audio
+    from mastering import process_audio, process_audio_with_reference
 
     upload_dir = globals().get("UPLOAD_DIR") or os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "..", "uploads"
@@ -62,10 +200,16 @@ async def _run_mastering_sync(
     os.makedirs(upload_dir, exist_ok=True)
 
     uid = uuid.uuid4().hex
-    input_filename = os.path.basename(file.filename or "input.wav") or "input.wav"
+    # FIX 2: acepta bytes ya resueltos (library_id sin `file`) vía input_data.
+    if input_data is None:
+        if file is None:
+            raise HTTPException(400, "Falta el archivo: mandá 'file' o 'library_id'.")
+        input_data = await file.read()
+        input_filename = file.filename
+    input_filename = os.path.basename(input_filename or "input.wav") or "input.wav"
     input_path = os.path.join(upload_dir, f"sync_in_{uid}_{input_filename}")
     with open(input_path, "wb") as fh:
-        fh.write(await file.read())
+        fh.write(input_data)
 
     ref_path = None
     if reference_file is not None:
@@ -73,24 +217,34 @@ async def _run_mastering_sync(
         ref_path = os.path.join(upload_dir, f"sync_ref_{uid}_{ref_filename}")
         with open(ref_path, "wb") as fh:
             fh.write(await reference_file.read())
-        params = dict(params)
-        params["reference"] = {"path": ref_path, "filename": ref_filename}
 
     try:
-        # CC-1 (FIX K6 completo): /master/sync declara `ceiling_db` (dB) pero
-        # process_audio solo acepta `limiter_ceiling` (lineal). Sin esto, el
-        # filter de abajo descarta ceiling_db en silencio y el limiter usa el
-        # default 0.95. Convertimos ceiling_db -> limiter_ceiling ANTES del
-        # filter. Precedencia: si ceiling_db está presente, deriva
-        # limiter_ceiling de él (pisa cualquier limiter_ceiling lineal previo).
-        if "ceiling_db" in params and params["ceiling_db"] is not None:
-            params = dict(params)
-            params["limiter_ceiling"] = 10.0 ** (float(params["ceiling_db"]) / 20.0)
-        # Filtramos los kwargs contra la firma real para no romper process_audio
-        # con keys desconocidas (los presets viejos guardan cosas como 'label').
-        valid_keys = _PROCESS_AUDIO_PARAMS
-        kwargs = {k: v for k, v in params.items() if k in valid_keys and v is not None}
-        result = process_audio(input_path, **kwargs)
+        params = dict(params)
+        if ref_path:
+            # Ruta de reference mastering: usar process_audio_with_reference.
+            # Importante: NO usar process_audio (no acepta referencia y la ignora).
+            params.pop("reference", None)
+            params.pop("platform_target", None)  # no forma parte de la firma de referencia
+            params = _normalize_reference_param_names(params)
+            ref_sig = inspect.signature(process_audio_with_reference).parameters
+            kwargs = {k: v for k, v in params.items() if k in ref_sig and v is not None}
+            # FIX A3: DSP bloqueante → threadpool (antes congelaba el event loop).
+            result = await run_in_threadpool(process_audio_with_reference, input_path, reference_path=ref_path, **kwargs)
+        else:
+            # Ruta de mastering normal.
+            # CC-1 (FIX K6 completo): /master/sync declara `ceiling_db` (dB) pero
+            # process_audio solo acepta `limiter_ceiling` (lineal). Sin esto, el
+            # filter de abajo descarta ceiling_db en silencio y el limiter usa el
+            # default 0.95. Convertimos ceiling_db -> limiter_ceiling ANTES del
+            # filter. Precedencia: si ceiling_db está presente, deriva
+            # limiter_ceiling de él (pisa cualquier limiter_ceiling lineal previo).
+            if "ceiling_db" in params and params["ceiling_db"] is not None:
+                params["limiter_ceiling"] = 10.0 ** (float(params["ceiling_db"]) / 20.0)
+            # Filtramos los kwargs contra la firma real para no romper process_audio
+            # con keys desconocidas (los presets viejos guardan cosas como 'label').
+            valid_keys = _PROCESS_AUDIO_PARAMS
+            kwargs = {k: v for k, v in params.items() if k in valid_keys and v is not None}
+            result = await run_in_threadpool(process_audio, input_path, **kwargs)
         output_path = result["output_path"] if isinstance(result, dict) else result
 
         # Calcular métricas del WAV procesado para setear headers DSP.
@@ -98,17 +252,23 @@ async def _run_mastering_sync(
         # headers (frontend usa el fallback "Procesamiento completado").
         extra_headers: dict = {}
         try:
-            import soundfile as _sf
+            def _measure_output_lufs(path: str):
+                import soundfile as _sf
 
-            from mastering import measure_lufs_integrated as _measure_lufs
-            _audio, _sr = _sf.read(output_path), _sf.info(output_path).samplerate
-            _lufs = _measure_lufs(_audio, _sr)
+                from mastering import measure_lufs_integrated as _measure_lufs
+
+                _sr = _sf.info(path).samplerate
+                _audio, _ = _sf.read(path)
+                return _measure_lufs(_audio, _sr)
+
+            # También el read completo del WAV va al threadpool (FIX A3).
+            _lufs = await run_in_threadpool(_measure_output_lufs, output_path)
             if _lufs is not None:
                 extra_headers["X-Output-LUFS"] = f"{float(_lufs):.2f}"
         except Exception:
             pass
         # X-Reference-Match solo aplica cuando hay reference_file.
-        if reference_file is not None and isinstance(result, dict):
+        if ref_path is not None and isinstance(result, dict):
             try:
                 _mp = (((result.get("reference_match") or {}).get("after") or {}).get("match_percent"))
                 if _mp is not None:
@@ -116,14 +276,19 @@ async def _run_mastering_sync(
             except Exception:
                 pass
 
-        base, ext = os.path.splitext(input_filename)
-        if reference_file is not None:
-            out_name = f"matched_{base}{ext or '.wav'}"
+        # FIX 3 (salida): nombre/media_type según la extensión REAL del
+        # output (output_format=flac/mp3 ya llega vía params); antes
+        # siempre "audio/wav" + extensión del input.
+        base, _ext = os.path.splitext(input_filename)
+        out_ext = os.path.splitext(str(output_path))[1].lower() or ".wav"
+        media_types = {".wav": "audio/wav", ".flac": "audio/flac", ".mp3": "audio/mpeg"}
+        if ref_path is not None:
+            out_name = f"matched_{base}{out_ext}"
         else:
-            out_name = f"mastered_{base}{ext or '.wav'}"
+            out_name = f"mastered_{base}{out_ext}"
         return FileResponse(
             output_path,
-            media_type="audio/wav",
+            media_type=media_types.get(out_ext, "audio/wav"),
             filename=out_name,
             headers=extra_headers,
         )
@@ -225,7 +390,8 @@ def create_router(**dependencies):
         mb_high_makeup_db: float = Query(None, ge=-12.0, le=24.0),
         mb_bypass: Optional[bool] = Query(None),
         input_gain_db: Optional[float] = Query(None, ge=-24.0, le=24.0),
-        headroom_db: float = Query(-1.0, ge=-3.0, le=0.0),
+        # P3-2: `headroom_db` eliminado — estaba declarado pero NO existe en
+        # la firma de process_audio: nunca tuvo efecto (el runner lo filtraba).
         ceiling_db: float = Query(-0.3, ge=-1.0, le=0.0),
         limiter_ceiling: Optional[float] = Query(None, ge=0.5, le=1.0, description="Limiter ceiling lineal 0.5-1.0 (lo que acepta el motor). Si se envía, sobreescribe ceiling_db."),
     ):
@@ -315,20 +481,42 @@ def create_router(**dependencies):
     # ─── /master/sync ─────────────────────────────────────────────────
     @router.post("/master/sync", tags=["Mastering"], dependencies=[Depends(get_current_user)])
     async def master_sync(
-        file: UploadFile = File(...),
+        request: Request,
+        file: Optional[UploadFile] = File(None),
+        library_id: Optional[str] = Form(None),
         platform_target: str = Query(None),
         output_format: str = Form("wav"),
         output_bit_depth: int = Query(24),
         loudness_target: Optional[float] = Query(None, ge=-30.0, le=-4.0),
-        headroom_db: float = Query(-1.0, ge=-3.0, le=0.0),
+        # P3-2: `headroom_db` eliminado (no existe en process_audio; el
+        # filtro de kwargs lo descartaba siempre — parámetro muerto).
         ceiling_db: float = Query(-0.3, ge=-1.0, le=0.0),
     ):
         params = {"output_format": output_format, "output_bit_depth": output_bit_depth,
-                  "headroom_db": headroom_db, "ceiling_db": ceiling_db}
+                  "ceiling_db": ceiling_db}
         if loudness_target is not None:
             params["loudness_target"] = loudness_target
         if platform_target:
             params["platform_target"] = platform_target
+
+        # FIX 3 + FIX 4:
+        #  - FIX 3: el FE manda `output_format` por query string (params-builder.ts)
+        #    mientras que acá estaba declarado como `Form("wav")` → el form default
+        #    pisaba siempre WAV. Fusionar el query params lo corrige.
+        #  - FIX 4: además se traían ~145 sliders de la cadena que este endpoint
+        #    descartaba silenciosamente (masterizaba con defaults).
+        _merge_query_params(params, request.query_params)
+
+        # FIX 2: aceptar `library_id` sin `file` (flujo desde la librería).
+        resolve_input = dependencies.get("resolve_input_source")
+        if file is None:
+            if not library_id:
+                raise HTTPException(400, "Falta el archivo: mandá 'file' o 'library_id'.")
+            if resolve_input is None:
+                raise HTTPException(500, "resolve_input_source not configured")
+            data, filename = await resolve_input(None, library_id)
+            return await _run_mastering_sync(None, params, input_data=data, input_filename=filename)
+
         return await _run_mastering_sync(file, params)
 
     # ─── Helper: resolve reference params ──────────────────────────────
@@ -362,8 +550,10 @@ def create_router(**dependencies):
     # ─── /master/reference ─────────────────────────────────────────────
     @router.post("/master/reference", tags=["Mastering"], dependencies=[Depends(get_current_user)])
     async def master_with_reference(
+        request: Request,
         background_tasks: BackgroundTasks,
-        file: UploadFile = File(...),
+        file: Optional[UploadFile] = File(None),
+        library_id: Optional[str] = Form(None),
         reference_file: Optional[UploadFile] = File(None),
         reference_source: str = Form("upload"),
         reference_library_id: Optional[str] = Form(None),
@@ -371,12 +561,92 @@ def create_router(**dependencies):
         output_format: str = Form("wav"),
         output_bit_depth: int = Query(24),
     ):
+        jobs = dependencies.get("jobs")
+        run_reference_job = dependencies.get("run_reference_job")
+        upload_dir = dependencies.get("UPLOAD_DIR")
+        validate_audio_file_fn = dependencies.get("validate_audio_file")
+        read_and_validate_fn = dependencies.get("read_and_validate")
+
+        if not (jobs and run_reference_job and upload_dir and validate_audio_file_fn and read_and_validate_fn):
+            raise HTTPException(500, "Reference mastering dependencies not configured")
+
+        # FIX 2: aceptar `library_id` sin `file`. Antes `file: UploadFile = File(...)`
+        # devolvía 422 "field required" cuando el usuario trabajaba desde la
+        # librería (el FE manda un else-if con solo library_id, ver
+        # reference-mastering.ts:224-228). Mismo patrón que /preview/source.
+        resolve_input = dependencies.get("resolve_input_source")
+        if file is not None:
+            validate_audio_file_fn(file.filename)
+            main_data = await read_and_validate_fn(file)
+            main_filename = file.filename
+        elif library_id:
+            if resolve_input is None:
+                raise HTTPException(500, "resolve_input_source not configured")
+            main_data, main_filename = await resolve_input(None, library_id)
+        else:
+            raise HTTPException(400, "Falta el archivo: mandá 'file' o 'library_id'.")
+
+        # Resolver referencia y persistirla a disco (el job runner recibe paths)
         ref_params = await _read_reference_params(reference_file, reference_source, reference_library_id)
-        params = {"output_format": output_format, "output_bit_depth": output_bit_depth, "reference": ref_params}
+        job_id = uuid.uuid4().hex
+        input_path = os.path.join(upload_dir, f"{job_id}_{os.path.basename(main_filename or 'input.wav')}")
+        with open(input_path, "wb") as fh:
+            fh.write(main_data)
+
+        if "path" in ref_params and ref_params["path"]:
+            reference_path = str(ref_params["path"])
+        else:
+            ref_filename = os.path.basename(ref_params.get("filename", "reference.wav")) or "reference.wav"
+            reference_path = os.path.join(upload_dir, f"{job_id}_ref_{ref_filename}")
+            with open(reference_path, "wb") as fh:
+                fh.write(ref_params.get("data") or b"")
+
+        params = {"output_format": output_format, "output_bit_depth": output_bit_depth}
         if platform_target:
             params["platform_target"] = platform_target
-        background_tasks.add_task(_run_reference_job, file, params)
-        return {"status": "processing"}
+
+        # Capturar params extra enviados por query (el FE manda la config de referencia aquí).
+        try:
+            from mastering import process_audio_with_reference
+            ref_sig = inspect.signature(process_audio_with_reference).parameters
+        except Exception:
+            ref_sig = {}
+        for k, v in dict(request.query_params).items():
+            # FIX 3: antes `output_format`/`output_bit_depth` estaban en este skip
+            # list, así que el query string del FE (params-builder.ts manda
+            # output_format por query) se descartaba y la salida era siempre WAV.
+            # Ahora se fusionan con el resto (el loop de abajo los tipa contra ref_sig).
+            if k in ("platform_target", "reference_source", "reference_library_id", "library_id"):
+                continue
+            # Aceptar alias conocido aunque no esté en firma (se normaliza en runner).
+            if k == "band_gains_array":
+                params[k] = v
+                continue
+            if k in ref_sig:
+                p_def = ref_sig[k].default
+                p_ann = ref_sig[k].annotation
+                try:
+                    if isinstance(p_def, bool) or p_ann is bool:
+                        params[k] = str(v).lower() in ("true", "1", "yes", "on")
+                    elif isinstance(p_def, int) and not isinstance(p_def, bool) or p_ann is int:
+                        params[k] = int(v)
+                    elif isinstance(p_def, float) or p_ann is float:
+                        params[k] = float(v)
+                    else:
+                        params[k] = v
+                except (ValueError, TypeError):
+                    params[k] = v
+
+        jobs.create_job(job_id, {
+            "status": "queued",
+            "filename": main_filename,
+            "created_at": time.time(),
+            "params": {**params, "reference_filename": os.path.basename(reference_path)},
+            "progress": 0,
+            "stage": "En cola",
+        })
+        background_tasks.add_task(run_reference_job, job_id, input_path, reference_path, params)
+        return {"job_id": job_id, "status": "queued", "poll_url": f"/job/{job_id}"}
 
     # ─── /master/reference/sync ───────────────────────────────────────
     @router.post("/master/reference/sync", tags=["Mastering"], dependencies=[Depends(get_current_user)])
@@ -396,11 +666,9 @@ def create_router(**dependencies):
         return await _run_mastering_sync(file, params, reference_file=reference_file)
 
     # ─── /master/multi-reference (FIX K8) ───────────────────────────────
-    # Endpoint NUEVO: masteriza `file` contra una combinación ponderada de
-    # N (1-5) referencias. El FE manda reference_files[] + reference_weights
-    # (comma-separated). El backend combina las referencias en un único WAV
-    # (weighted average) y llama a process_audio_with_reference.
-    # Ver frontend/src/features/mastering/reference-mastering.ts:1311
+    # Endpoint: masteriza `file` contra una combinación ponderada de N (1-5)
+    # referencias. Combina las referencias en un único WAV y encola un job de
+    # reference mastering real (job store + runner de job_runners.py).
     @router.post("/master/multi-reference", tags=["Mastering"], dependencies=[Depends(get_current_user)])
     async def master_with_multi_reference(
         background_tasks: BackgroundTasks,
@@ -413,6 +681,14 @@ def create_router(**dependencies):
         output_format: str = Form("wav"),
         output_bit_depth: int = Query(24),
     ):
+        jobs = dependencies.get("jobs")
+        run_reference_job = dependencies.get("run_reference_job")
+        upload_dir = dependencies.get("UPLOAD_DIR")
+        validate_audio_file_fn = dependencies.get("validate_audio_file")
+        read_and_validate_fn = dependencies.get("read_and_validate")
+        if not (jobs and run_reference_job and upload_dir and validate_audio_file_fn and read_and_validate_fn):
+            raise HTTPException(500, "Reference mastering dependencies not configured")
+
         # 1. Validar cantidad de referencias (1-5)
         if not reference_files or len(reference_files) < 1:
             raise HTTPException(400, "At least 1 reference file required")
@@ -433,9 +709,6 @@ def create_router(**dependencies):
             weights = [w / total for w in weights] if total > 0 else [1.0 / len(reference_files)] * len(reference_files)
 
         # 3. Resolver paths de las referencias (leer a disco si upload, o de library)
-        upload_dir = globals().get("UPLOAD_DIR") or os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "..", "uploads"
-        )
         os.makedirs(upload_dir, exist_ok=True)
         ref_paths: list = []
         if reference_source == "library":
@@ -465,8 +738,6 @@ def create_router(**dependencies):
             raise HTTPException(400, "Could not resolve any reference path")
 
         # 4. Combinar las N referencias en un único WAV (weighted average).
-        #    Si falla la combinación (SR/channels incompatibles sin resample),
-        #    hacemos cleanup de los temporales y 500.
         try:
             combined_path = _combine_references_weighted(ref_paths, weights, upload_dir)
         except Exception as exc:
@@ -478,21 +749,35 @@ def create_router(**dependencies):
                     pass
             raise HTTPException(500, f"Could not combine references: {exc}")
 
-        # 5. Encolar el job async (como /master/reference). El job runner
-        #    limpia los temporales (ref_paths + combined_path) al final.
+        # 5. Persistir input y encolar job real (integrado con job store/polling).
+        validate_audio_file_fn(file.filename)
+        main_data = await read_and_validate_fn(file)
+        job_id = uuid.uuid4().hex
+        input_path = os.path.join(upload_dir, f"{job_id}_{os.path.basename(file.filename or 'input.wav')}")
+        with open(input_path, "wb") as fh:
+            fh.write(main_data)
+
         params = {
             "output_format": output_format,
             "output_bit_depth": output_bit_depth,
         }
         if platform_target:
-            # process_audio_with_reference NO acepta platform_target; lo
-            # ignoramos con warning para no romper el kwarg filter.
             logger.warning("/master/multi-reference: platform_target=%r ignorado (process_audio_with_reference no lo soporta)", platform_target)
-        background_tasks.add_task(
-            _run_multi_reference_job, file, params, combined_path, ref_paths
-        )
+
+        jobs.create_job(job_id, {
+            "status": "queued",
+            "filename": file.filename,
+            "created_at": time.time(),
+            "params": {**params, "mode": "multi-reference", "reference_count": len(ref_paths), "weights": [round(w, 4) for w in weights]},
+            "progress": 0,
+            "stage": "En cola",
+        })
+        # cleanup_paths: borra refs subidas y el WAV combinado al finalizar el job.
+        background_tasks.add_task(run_reference_job, job_id, input_path, combined_path, params, ref_paths + [combined_path])
         return {
-            "status": "processing",
+            "job_id": job_id,
+            "status": "queued",
+            "poll_url": f"/job/{job_id}",
             "mode": "multi-reference",
             "reference_count": len(ref_paths),
             "weights": [round(w, 4) for w in weights],
@@ -524,7 +809,9 @@ def create_router(**dependencies):
     # ─── /master/normalize/sync ────────────────────────────────────────
     @router.post("/master/normalize/sync", tags=["Mastering"], dependencies=[Depends(get_current_user)])
     async def master_normalize_sync(
-        file: UploadFile = File(...),
+        request: Request,
+        file: Optional[UploadFile] = File(None),
+        library_id: Optional[str] = Form(None),
         platform_target: str = Query(None),
         output_format: str = Form("wav"),
         output_bit_depth: int = Query(24),
@@ -534,6 +821,23 @@ def create_router(**dependencies):
                   "normalize": True, "loudness_target": loudness_target}
         if platform_target:
             params["platform_target"] = platform_target
+        # FIX 3: el FE manda output_format (y loudness_target) por query string
+        # mientras que output_format estaba declarado como `Form("wav")` → el
+        # form default pisaba siempre WAV. Fusionar el query lo corrige.
+        _merge_query_params(params, request.query_params)
+        # `normalize` es la marca de este endpoint: no la pisa nada del query.
+        params["normalize"] = True
+
+        # FIX 2: aceptar `library_id` sin `file` (flujo desde la librería).
+        resolve_input = dependencies.get("resolve_input_source")
+        if file is None:
+            if not library_id:
+                raise HTTPException(400, "Falta el archivo: mandá 'file' o 'library_id'.")
+            if resolve_input is None:
+                raise HTTPException(500, "resolve_input_source not configured")
+            data, filename = await resolve_input(None, library_id)
+            return await _run_mastering_sync(None, params, input_data=data, input_filename=filename)
+
         return await _run_mastering_sync(file, params)
 
     # ─── /pitch-correct ───────────────────────────────────────────────
@@ -546,30 +850,64 @@ def create_router(**dependencies):
     @router.post("/pitch-correct", tags=["Audioprocesamiento"], dependencies=[Depends(get_current_user)])
     async def pitch_correct(
         background_tasks: BackgroundTasks,
-        file: UploadFile = File(...),
+        file: Optional[UploadFile] = File(None),
+        library_id: Optional[str] = Form(None),
         mode: str = Query("auto", description="auto|manual"),
         scale: Optional[str] = Query(None, description="e.g. C major, A minor"),
-        corrections: Optional[int] = Query(None, ge=1, le=10),
+        # FIX 6: float (fraccionario = semitonos) para que LIGHT/MEDIUM
+        # (20¢/50¢ = 0.2/0.5) sean expresables; antes `int ge=1` forzaba
+        # mínimo 100¢ y el FE nunca mandaba el parámetro → cents=0 siempre.
+        corrections: Optional[float] = Query(None, ge=0, le=10),
     ):
+        # FIX 2: aceptar `library_id` sin `file` (el FE manda solo
+        # library_id cuando el track vive en la librería de stems).
+        # Resolvemos los bytes ANTES de encolar: el UploadFile/request ya
+        # no existe cuando corre la BackgroundTask.
+        resolve_input = dependencies.get("resolve_input_source")
+        if file is not None:
+            input_data = await file.read()
+            input_filename = file.filename
+        elif library_id:
+            if resolve_input is None:
+                raise HTTPException(500, "resolve_input_source not configured")
+            input_data, input_filename = await resolve_input(None, library_id)
+        else:
+            raise HTTPException(400, "Falta el archivo: mandá 'file' o 'library_id'.")
+
+        # FIX 6 (fallback): si no viene `corrections`, derivarlo del `mode`
+        # de la UI (OFF/LIGHT/MEDIUM/STRONG = 0/20/50/100¢). El FE ahora
+        # manda ambos, pero clientes que solo mandaban mode ya no caen en 0¢.
+        if corrections is None:
+            corrections = {
+                "OFF": 0.0, "LIGHT": 0.2, "MEDIUM": 0.5, "STRONG": 1.0,
+            }.get(str(mode or "").upper())
+
         # FIX K10 (Opción B): generar job_id, guardarlo en PITCH_JOBS con
         # status="processing", y encolar el job. El cliente recibe job_id
         # y pollea GET /pitch-correct/{job_id} hasta que esté "done".
         job_id = uuid.uuid4().hex
-        PITCH_JOBS[job_id] = {
-            "status": "processing",
-            "path": None,
-            "created": time.time(),
-            "mode": mode,
-            "scale": scale,
-        }
-        background_tasks.add_task(_run_pitch_job, job_id, file, mode, scale, corrections)
+        with _PITCH_JOBS_LOCK:
+            _sweep_expired_pitch_jobs()
+            PITCH_JOBS[job_id] = {
+                "status": "processing",
+                "path": None,
+                "created": time.time(),
+                "mode": mode,
+                "scale": scale,
+            }
+        background_tasks.add_task(
+            _run_pitch_job, job_id, file, mode, scale, corrections,
+            input_data=input_data, input_filename=input_filename,
+        )
         return {"status": "processing", "job_id": job_id, "mode": mode, "scale": scale}
 
     @router.get("/pitch-correct/{job_id}", tags=["Audioprocesamiento"], dependencies=[Depends(get_current_user)])
     async def pitch_correct_download(job_id: str):
         # FIX K10 (Opción B): endpoint de descarga. Mapea job_id → path
         # internamente, NUNCA expone out_path al cliente.
-        job = PITCH_JOBS.get(job_id)
+        with _PITCH_JOBS_LOCK:
+            _job_now = PITCH_JOBS.get(job_id)
+            job = dict(_job_now) if _job_now is not None else None
         if not job:
             raise HTTPException(404, "Pitch job not found (or expired)")
         # Cleanup de jobs expirados (lazy GC on-access)
@@ -580,22 +918,26 @@ def create_router(**dependencies):
                     os.remove(path)
                 except Exception:
                     pass
-            PITCH_JOBS.pop(job_id, None)
+            with _PITCH_JOBS_LOCK:
+                PITCH_JOBS.pop(job_id, None)
             raise HTTPException(404, "Pitch job expired")
         status = job.get("status")
         if status == "processing":
             raise HTTPException(409, "Pitch job still processing")
         if status == "error":
-            PITCH_JOBS.pop(job_id, None)
+            with _PITCH_JOBS_LOCK:
+                PITCH_JOBS.pop(job_id, None)
             raise HTTPException(500, job.get("error", "Pitch correction failed"))
         if status == "done":
             path = job.get("path")
             if not path or not os.path.exists(path):
-                PITCH_JOBS.pop(job_id, None)
+                with _PITCH_JOBS_LOCK:
+                    PITCH_JOBS.pop(job_id, None)
                 raise HTTPException(404, "Pitch result file missing")
             # Una vez descargado, limpiar el job del registry (el archivo se
             # sirve vía FileResponse que lo lee antes de que el handler retorne).
-            PITCH_JOBS.pop(job_id, None)
+            with _PITCH_JOBS_LOCK:
+                PITCH_JOBS.pop(job_id, None)
             return FileResponse(
                 path,
                 media_type="audio/wav",
@@ -614,226 +956,51 @@ def create_router(**dependencies):
 # _run_mastering_sync() definida arriba, que persiste a disco bajo
 # /root/diego/backend/uploads (NO usa /tmp) y devuelve el WAV.
 
-async def _run_reference_job(file: UploadFile, params: dict):
-    """Job runner para /master/reference (async).
-
-    F10.1-fix: antes recibía ``request`` y leía atributos inexistentes (``request.reference_file``);
-    ahora recibe el ``UploadFile`` principal y el dict ``params`` ya resuelto por
-    ``_read_reference_params`` (incluye ``reference`` con ``path`` o ``data``+``filename``).
-    """
-    # TODO(U-2): esta función tiene DOS bugs conocidos (ver AUDITORIA-K8-K10):
-    #   1. Pasa `reference` como kwarg a process_audio, que NO tiene ese
-    #      parámetro -> TypeError en runtime. La función correcta es
-    #      process_audio_with_reference(input_path, reference_path=...).
-    #   2. `file` (el track principal a masterizar) NUNCA se lee ni se
-    #      persiste — el código usa la referencia como `input_path`, así que
-    #      masteriza la referencia contra sí misma (sin sentido).
-    # Fix correcto: pre-leer `file` a bytes en el endpoint /master/reference
-    # (como ya hace _read_reference_params con la referencia), pasar los bytes
-    # al background task, persistirlos como input_path, resolver ref_path, y
-    # llamar process_audio_with_reference(input_path, reference_path=ref_path,
-    # **filtered) filtrando contra la firma de process_audio_with_reference
-    # (que NO acepta `reference` ni `platform_target`). No se fixea acá porque
-    # leer UploadFile en un background task post-response es riesgoso (el
-    # spool temp file puede ya no existir) y requiere cambiar el endpoint.
-    from mastering import process_audio
-    try:
-        upload_dir = globals().get("UPLOAD_DIR") or os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "..", "uploads"
-        )
-        os.makedirs(upload_dir, exist_ok=True)
-
-        # Fix #7 (re-pass): leer el main track (file) a disco. ANTES se ignoraba
-        # `file` y se usaba la referencia como input_path → masterizaba la
-        # referencia contra sí misma (sin sentido). Ahora persistimos el track
-        # principal como input_path y pasamos ref_path por separado.
-        main_uid = uuid.uuid4().hex
-        main_filename = os.path.basename(getattr(file, 'filename', None) or "input.wav")
-        input_path = os.path.join(upload_dir, f"job_in_{main_uid}_{main_filename}")
-        file_bytes = await file.read()
-        if file_bytes:
-            with open(input_path, "wb") as fh:
-                fh.write(file_bytes)
-        else:
-            # Fallback legacy: si file ya fue consumido, usar ref como input
-            ref_meta_fb = params.get("reference") or {}
-            input_path = ref_meta_fb.get("path", "")
-
-        # Resolver ref_path desde ref_meta
-        ref_meta = params.get("reference") or {}
-        if "path" in ref_meta:
-            ref_path = ref_meta["path"]
-        else:
-            ref_uid = uuid.uuid4().hex
-            ref_filename = os.path.basename(ref_meta.get("filename", "reference.wav")) or "reference.wav"
-            ref_path = os.path.join(upload_dir, f"job_ref_{ref_uid}_{ref_filename}")
-            with open(ref_path, "wb") as fh:
-                fh.write(ref_meta.get("data") or b"")
-
-        # Filtrar params: remover `reference` (no aceptado por process_audio ni
-        # process_audio_with_reference) y `platform_target` (no aceptado por
-        # process_audio_with_reference según el re-pass).
-        filtered = {k: v for k, v in params.items() if k not in ("reference", "platform_target")}
-
-        # Intentar process_audio_with_reference (la función correcta para ref matching)
-        try:
-            from mastering import process_audio_with_reference
-            result = process_audio_with_reference(input_path, reference_path=ref_path, **filtered)
-            return {"status": "done", "path": result}
-        except (ImportError, AttributeError, TypeError):
-            # Fallback: process_audio sin reference (al menos masteriza el track correcto)
-            result = process_audio(input_path, **filtered)
-            return {"status": "done", "path": result, "warning": "process_audio_with_reference no disponible — masterizado sin referencia"}
-    except Exception as exc:
-        logger.exception("Reference job failed: %s", exc)
-        return {"status": "error", "error": "Reference mastering failed", "code": 500}
-
-
-# ─── FIX K8: helpers para /master/multi-reference ────────────────────────
-def _combine_references_weighted(ref_paths: list, weights: list, upload_dir: str) -> str:
-    """Combina N referencias en un único WAV (weighted average).
-
-    Lee cada referencia con soundfile, resamplea al SR de la primera con
-    librosa si difieren, normaliza channels al máximo, pad al largo del
-    más corto, suma ponderada, escribe un único WAV temporal.
-    Retorna el path del WAV combinado.
-    """
-    import librosa
-    import numpy as np
-    import soundfile as sf
-
-    if not ref_paths:
-        raise ValueError("No reference paths to combine")
-
-    audios: list = []
-    sr_common = None
-    for p in ref_paths:
-        audio, sr = sf.read(p, always_2d=True, dtype="float32")
-        if sr_common is None:
-            sr_common = sr
-        elif sr != sr_common:
-            # Resamplear al sr_common (librosa.resample espera shape (channels, frames))
-            audio = librosa.resample(audio.T, orig_sr=sr, target_sr=sr_common).T
-        audios.append((audio, sr_common))
-
-    # Normalizar channels: todo al max_ch (expandir mono a multichannel)
-    max_ch = max(a.shape[1] for a, _ in audios)
-    normalized: list = []
-    for a, _ in audios:
-        if a.shape[1] < max_ch:
-            # Expandir mono → multichannel repitiendo el canal
-            a = np.tile(a, (1, max_ch // a.shape[1]))
-        normalized.append(a)
-
-    # Pad/truncate al largo del más corto (para sumar sample a sample)
-    min_len = min(a.shape[0] for a in normalized)
-    combined = np.zeros((min_len, max_ch), dtype=np.float32)
-    for a, w in zip(normalized, weights):
-        combined += a[:min_len] * w
-
-    # Clamp por seguridad (la suma ponderada normalizada no debería exceder 1.0
-    # pero referencias con peaks altos podrían sumar >1 transitoriamente).
-    combined = np.clip(combined, -1.0, 1.0)
-
-    out_path = os.path.join(upload_dir, f"multiref_combined_{uuid.uuid4().hex}.wav")
-    sf.write(out_path, combined, sr_common, subtype="PCM_24")
-    return out_path
-
-
-async def _run_multi_reference_job(
-    file: UploadFile,
-    params: dict,
-    combined_ref_path: str,
-    ref_paths_to_cleanup: list,
-):
-    """Job runner para /master/multi-reference (async).
-
-    Combina las N referencias (ya hecha por el endpoint en
-    ``combined_ref_path``) y llama a ``process_audio_with_reference`` con
-    SOLO los kwargs que esa función acepta (filtrados via inspect). Limpia
-    los temporales (input, ref_paths, combined) en el ``finally``.
-    """
-    from mastering import process_audio_with_reference
-    try:
-        upload_dir = globals().get("UPLOAD_DIR") or os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "..", "uploads"
-        )
-        os.makedirs(upload_dir, exist_ok=True)
-        uid = uuid.uuid4().hex
-        input_filename = os.path.basename(file.filename or "input.wav") or "input.wav"
-        input_path = os.path.join(upload_dir, f"multiref_in_{uid}_{input_filename}")
-        with open(input_path, "wb") as fh:
-            fh.write(await file.read())
-        try:
-            # Filtrar params a los que process_audio_with_reference acepta
-            # (es distinto de process_audio). Cacheamos la signature una vez.
-            global _PROCESS_AUDIO_WITH_REFERENCE_PARAMS
-            try:
-                _PROCESS_AUDIO_WITH_REFERENCE_PARAMS
-            except NameError:
-                try:
-                    _PROCESS_AUDIO_WITH_REFERENCE_PARAMS = set(
-                        inspect.signature(process_audio_with_reference).parameters
-                    )
-                except Exception:
-                    _PROCESS_AUDIO_WITH_REFERENCE_PARAMS = set()
-            filtered = {
-                k: v for k, v in params.items()
-                if k in _PROCESS_AUDIO_WITH_REFERENCE_PARAMS
-            }
-            result = process_audio_with_reference(
-                input_path,
-                reference_path=combined_ref_path,
-                **filtered,
-            )
-            return {"status": "done", "path": result}
-        finally:
-            # Cleanup de todos los temporales (input + refs originales + combinado)
-            for p in [input_path] + list(ref_paths_to_cleanup) + [combined_ref_path]:
-                if p and os.path.exists(p):
-                    try:
-                        os.remove(p)
-                    except Exception:
-                        pass
-    except Exception as exc:
-        logger.exception("Multi-reference job failed: %s", exc)
-        # Cleanup en caso de error (el finally de arriba no corre si file.read() falla)
-        for p in list(ref_paths_to_cleanup) + [combined_ref_path]:
-            if p and os.path.exists(p):
-                try:
-                    os.remove(p)
-                except Exception:
-                    pass
-        return {"status": "error", "error": "Multi-reference mastering failed", "code": 500}
-
-
 async def _run_normalize_job(file: UploadFile, params: dict):
-    """Job runner para /master/normalize (async). Misma corrección que _run_reference_job."""
+    """Job runner para /master/normalize (async, sin job-store).
+
+    Mantiene compatibilidad con este endpoint async, pero lee el archivo de
+    entrada real (no la referencia). Los params de referencia se ignoran aquí
+    porque la normalización no hace reference matching.
+    """
     from mastering import process_audio
     try:
-        ref_meta = params.get("reference") or {}
         upload_dir = globals().get("UPLOAD_DIR") or os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "..", "uploads"
         )
         os.makedirs(upload_dir, exist_ok=True)
-        if "path" in ref_meta:
-            input_path = ref_meta["path"]
-            filename = ref_meta.get("filename") or os.path.basename(input_path)
-        else:
-            uid = uuid.uuid4().hex
-            filename = os.path.basename(ref_meta.get("filename", "reference.wav")) or "reference.wav"
-            input_path = os.path.join(upload_dir, f"job_in_{uid}_{filename}")
-            with open(input_path, "wb") as fh:
-                fh.write(ref_meta.get("data") or b"")
-        params = dict(params)
-        params["reference"] = {"path": input_path, "filename": filename}
-        result = process_audio(input_path, **params)
+
+        uid = uuid.uuid4().hex
+        filename = os.path.basename(getattr(file, "filename", None) or "input.wav") or "input.wav"
+        input_path = os.path.join(upload_dir, f"job_in_{uid}_{filename}")
+        file_bytes = await file.read()
+        with open(input_path, "wb") as fh:
+            fh.write(file_bytes)
+
+        # Limpiar claves que no aplican a process_audio / este flujo.
+        clean_params = dict(params)
+        clean_params.pop("reference", None)
+        clean_params.pop("normalize", None)
+        if "loudness_target" in clean_params and "target_lufs" not in clean_params:
+            clean_params["target_lufs"] = float(clean_params.pop("loudness_target"))
+
+        result = process_audio(input_path, **clean_params)
         return {"status": "done", "path": result}
     except Exception as exc:
         logger.exception("Normalize job failed: %s", exc)
         return {"status": "error", "error": "Normalize mastering failed", "code": 500}
 
-async def _run_pitch_job(job_id: str, file: UploadFile, mode: str, scale: Optional[str], corrections: Optional[int]):
+
+async def _run_pitch_job(
+    job_id: str,
+    file: Optional[UploadFile],
+    mode: str,
+    scale: Optional[str],
+    corrections: Optional[float],
+    *,
+    input_data: Optional[bytes] = None,
+    input_filename: Optional[str] = None,
+):
     """Pitch correction global usando ``apply_pitch_shift``.
 
     FIX K10 (Opción B): ahora recibe ``job_id`` y actualiza el registry
@@ -854,7 +1021,14 @@ async def _run_pitch_job(job_id: str, file: UploadFile, mode: str, scale: Option
     if scale:
         logger.warning("/pitch-correct: scale=%r ignorado en este fix mínimo (cuantización fuera de scope)", scale)
     try:
-        data = await file.read()
+        # FIX 2: input_data ya resuelto desde librería (sin `file`); fallback
+        # al UploadFile para compat con llamadas históricas directas.
+        if input_data is None:
+            if file is None:
+                raise ValueError("Falta el archivo: mandá 'file' o 'library_id'.")
+            data = await file.read()
+        else:
+            data = input_data
         upload_dir = globals().get("UPLOAD_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "uploads")
         in_path = os.path.join(upload_dir, f"pitch_in_{uuid.uuid4().hex}.tmp")
         out_path = os.path.join(upload_dir, f"pitch_out_{uuid.uuid4().hex}.wav")
@@ -882,24 +1056,16 @@ async def _run_pitch_job(job_id: str, file: UploadFile, mode: str, scale: Option
                     shifted = np.column_stack(shifted_channels).astype(np.float32, copy=False)
                     sf.write(out_path, shifted, sr, subtype="PCM_24")
                     # Skip el apply_pitch_shift de abajo (ya lo hicimos por canal)
-                    if job_id in PITCH_JOBS:
-                        PITCH_JOBS[job_id].update({
-                            "status": "done",
-                            "path": out_path,
-                            "cents": cents,
-                        })
+                    _update_pitch_job(job_id, status="done", path=out_path, cents=cents)
+                    _sweep_expired_pitch_jobs()
                     return {"status": "done", "path": out_path, "cents": cents}
             shifted = apply_pitch_shift(audio, sr, cents=cents, mode="librosa")
             sf.write(out_path, shifted, sr, subtype="PCM_24")
             # FIX K10: actualizar el registry con el resultado. El path
             # queda en disco (pitch_out_*.wav) hasta que el cliente lo
             # descarga vía GET /pitch-correct/{job_id} o expira por TTL.
-            if job_id in PITCH_JOBS:
-                PITCH_JOBS[job_id].update({
-                    "status": "done",
-                    "path": out_path,
-                    "cents": cents,
-                })
+            _update_pitch_job(job_id, status="done", path=out_path, cents=cents)
+            _sweep_expired_pitch_jobs()
             return {"status": "done", "path": out_path, "cents": cents}
         finally:
             if os.path.exists(in_path):
@@ -910,9 +1076,6 @@ async def _run_pitch_job(job_id: str, file: UploadFile, mode: str, scale: Option
     except Exception as exc:
         logger.exception("Pitch job failed: %s", exc)
         # FIX K10: marcar el job como error en el registry.
-        if job_id in PITCH_JOBS:
-            PITCH_JOBS[job_id].update({
-                "status": "error",
-                "error": "Pitch correction failed",
-            })
+        _update_pitch_job(job_id, status="error", error="Pitch correction failed")
+        _sweep_expired_pitch_jobs()
         return {"status": "error", "error": "Pitch correction failed", "code": 500}

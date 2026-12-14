@@ -145,14 +145,25 @@ def _verify_jwt(token: str) -> dict:
 # ── DB de usuarios (JSON en disco) ────────────────────────────────────────────
 
 def _load_db() -> dict:
+    # FIX M1: un archivo existente pero corrupto/ilegible NO devuelve
+    # {"users": {}} en silencio — el próximo _save_db persistiría ese dict
+    # vacío sobre la base real (pérdida total de usuarios). Ahora: log +
+    # raise. El caso legítimo "todavía no hay archivo" sí arranca vacío.
+    # Además se garantiza la clave "users" (JSON válido sin ella => {}).
     with _db_lock:
         if not os.path.exists(USERS_DB_PATH):
             return {"users": {}}
         try:
             with open(USERS_DB_PATH, "r") as f:
-                return json.load(f)
+                db = json.load(f)
         except Exception:
-            return {"users": {}}
+            logger.exception("Auth: ERROR leyendo DB de usuarios en %s — abortando (no se devuelve {} vacío)", USERS_DB_PATH)
+            raise HTTPException(status_code=500, detail="Base de usuarios corrupta o ilegible: operación abortada para no perder datos.")
+        if not isinstance(db, dict) or not isinstance(db.get("users", {}), dict):
+            logger.error("Auth: DB en %s con forma inválida (se esperaba dict con clave users): %r", USERS_DB_PATH, type(db).__name__)
+            raise HTTPException(status_code=500, detail="Base de usuarios corrupta (forma inválida): operación abortada.")
+        db.setdefault("users", {})
+        return db
 
 def _save_db(db: dict) -> None:
     with _db_lock:
@@ -174,7 +185,7 @@ def _save_db(db: dict) -> None:
 def _get_user_by_email(email: str) -> Optional[dict]:
     db = _load_db()
     for u in db["users"].values():
-        if u["email"].lower() == email.lower():
+        if (u.get("email") or "").lower() == email.lower():
             return u
     return None
 
@@ -185,6 +196,13 @@ def _get_user_by_id(user_id: str) -> Optional[dict]:
 # ── Bootstrap: crear admin si no existe ──────────────────────────────────────
 
 def bootstrap_admin() -> None:
+    # FIX M1: _db_lock (RLock) sostenido entre load->modify->save; sin esto
+    # dos altas concurrentes se pisan (read-modify-write race).
+    with _db_lock:
+        _bootstrap_admin_locked()
+
+
+def _bootstrap_admin_locked() -> None:
     existing = _get_user_by_email(ADMIN_EMAIL)
     if existing:
         return
@@ -204,6 +222,20 @@ def bootstrap_admin() -> None:
 
 # ── FastAPI dependency: usuario actual ────────────────────────────────────────
 
+AUTH_DISABLED = os.getenv("AUTH_DISABLED", "1").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _local_auth_user() -> dict:
+    """Usuario local cuando AUTH_DISABLED=1 (login desactivado por configuración)."""
+    return {
+        "id": "local-admin",
+        "email": ADMIN_EMAIL or "admin@local",
+        "name": "Admin",
+        "role": "admin",
+        "status": "approved",
+    }
+
+
 def get_current_user(
     authorization: Optional[str] = Header(None),
     lgmdm_access_token: Optional[str] = Cookie(None),
@@ -211,7 +243,14 @@ def get_current_user(
     """Auth vía cookie HttpOnly (preferido) o Authorization header (backward compat).
     SEC-A-01: cookie HttpOnly evita que un XSS residual (e.g. SEC-M03) pueda
     exfiltar el token via document.cookie. Sigue aceptando Authorization
-    header para clientes no-browser (curl, scripts, postman)."""
+    header para clientes no-browser (curl, scripts, postman).
+
+    Si AUTH_DISABLED=1 (default actual), se desactiva el login y se devuelve
+    un usuario admin local para no bloquear la consola.
+    """
+    if AUTH_DISABLED:
+        return _local_auth_user()
+
     token = None
     if authorization and authorization.startswith("Bearer "):
         token = authorization.split(" ", 1)[1]
@@ -280,9 +319,14 @@ def handle_register(email: str, password: str, name: str) -> dict:
         raise HTTPException(status_code=400, detail="Email inválido")
     if len(password) < 8:
         raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 8 caracteres")
-    if _get_user_by_email(email):
-        raise HTTPException(status_code=409, detail="Ya existe una cuenta con ese email")
+    # FIX M1: duplicado-check + insert + save atómicos bajo _db_lock.
+    with _db_lock:
+        if _get_user_by_email(email):
+            raise HTTPException(status_code=409, detail="Ya existe una cuenta con ese email")
+        return _register_locked(email, password, name)
 
+
+def _register_locked(email: str, password: str, name: str) -> dict:
     db = _load_db()
     user_id = str(uuid.uuid4())
     db["users"][user_id] = {
@@ -371,6 +415,11 @@ def handle_list_users(admin: dict = Depends(get_admin_user)) -> list:
     ]
 
 def handle_approve_user(user_id: str, admin: dict = Depends(get_admin_user)) -> dict:
+    with _db_lock:
+        return _approve_locked(user_id)
+
+
+def _approve_locked(user_id: str) -> dict:
     db = _load_db()
     user = db["users"].get(user_id)
     if not user:
@@ -381,6 +430,11 @@ def handle_approve_user(user_id: str, admin: dict = Depends(get_admin_user)) -> 
     return {"message": f"Usuario {user['email']} aprobado", "user_id": user_id}
 
 def handle_reject_user(user_id: str, admin: dict = Depends(get_admin_user)) -> dict:
+    with _db_lock:
+        return _reject_locked(user_id)
+
+
+def _reject_locked(user_id: str) -> dict:
     db = _load_db()
     user = db["users"].get(user_id)
     if not user:
@@ -392,6 +446,11 @@ def handle_reject_user(user_id: str, admin: dict = Depends(get_admin_user)) -> d
     return {"message": f"Usuario {user['email']} rechazado", "user_id": user_id}
 
 def handle_delete_user(user_id: str, admin: dict = Depends(get_admin_user)) -> dict:
+    with _db_lock:
+        return _delete_locked(user_id)
+
+
+def _delete_locked(user_id: str) -> dict:
     db = _load_db()
     user = db["users"].get(user_id)
     if not user:
@@ -407,11 +466,20 @@ def handle_change_password(
     new_password: str,
     current_user: dict = Depends(get_current_user)
 ) -> dict:
+    # FIX M2: con AUTH_DISABLED=1 el usuario local no tiene password_hash
+    # (ni fila en la DB) → KeyError/500. Respuesta controlada.
+    if not current_user.get("password_hash"):
+        raise HTTPException(status_code=400, detail="La autenticación está desactivada (AUTH_DISABLED=1): no hay contraseña para cambiar.")
     if not _verify_password(current_password, current_user["password_hash"]):
         raise HTTPException(status_code=401, detail="Contraseña actual incorrecta")
     if len(new_password) < 8:
         raise HTTPException(status_code=400, detail="La nueva contraseña debe tener al menos 8 caracteres")
-    db = _load_db()
-    db["users"][current_user["id"]]["password_hash"] = _hash_password(new_password)
-    _save_db(db)
+    # FIX M1: load->modify->save bajo _db_lock y guarda si la fila no existe.
+    with _db_lock:
+        db = _load_db()
+        record = db["users"].get(current_user["id"])
+        if record is None:
+            raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        record["password_hash"] = _hash_password(new_password)
+        _save_db(db)
     return {"message": "Contraseña actualizada"}

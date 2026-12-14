@@ -100,7 +100,7 @@ def create_job_runners(
             if os.path.exists(input_path):
                 os.remove(input_path)
 
-    def run_reference_job(job_id: str, input_path: str, reference_path: str, params: dict):
+    def run_reference_job(job_id: str, input_path: str, reference_path: str, params: dict, cleanup_paths: list | None = None):
         jobs.update_job(job_id, status="processing", started_at=time.time(), progress=0, stage="Iniciando procesamiento")
         jobs.set_stage(job_id, "analyzing", progress=10)
         jobs.snapshot_params(job_id, params)
@@ -109,8 +109,24 @@ def create_job_runners(
             jobs.append_log(job_id, "Procesando mastering con referencia", stage="rendering")
             jobs.set_stage(job_id, "rendering", progress=25)
             clean_params = dict(params)
-            if "loudness_target" in clean_params:
+            # Normalizar aliases de nombres (compat FE/legacy).
+            if "band_gains_db" not in clean_params and clean_params.get("band_gains_array") is not None:
+                raw = clean_params.pop("band_gains_array")
+                if isinstance(raw, str):
+                    try:
+                        import json as _json
+                        raw = _json.loads(raw)
+                    except Exception:
+                        raw = None
+                if isinstance(raw, list):
+                    clean_params["band_gains_db"] = raw
+            else:
+                clean_params.pop("band_gains_array", None)
+            if "loudness_target_lufs" not in clean_params and clean_params.get("loudness_target") is not None:
                 clean_params["loudness_target_lufs"] = float(clean_params.pop("loudness_target"))
+            if "loudness_target_lufs" not in clean_params and clean_params.get("target_lufs") is not None:
+                clean_params["loudness_target_lufs"] = float(clean_params.pop("target_lufs"))
+            clean_params.pop("platform_target", None)  # no aceptado por process_audio_with_reference
             sig_params = inspect.signature(process_audio_with_reference).parameters
             if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()):
                 clean_params = {k: v for k, v in clean_params.items() if k in sig_params}
@@ -139,10 +155,12 @@ def create_job_runners(
             jobs.append_log(job_id, f"Error inesperado (reference): {e}", stage="failed", level="error")
             logger.error("Job %s (reference match) failed (unexpected %s): %s", job_id, type(e).__name__, e, exc_info=True)
         finally:
-            if os.path.exists(input_path):
-                os.remove(input_path)
-            if os.path.exists(reference_path):
-                os.remove(reference_path)
+            for p in [input_path, reference_path] + list(cleanup_paths or []):
+                if p and os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except Exception:
+                        pass
 
     def run_normalize_job(job_id: str, input_path: str, params: dict):
         jobs.update_job(job_id, status="processing", started_at=time.time(), progress=0, stage="Iniciando normalización")

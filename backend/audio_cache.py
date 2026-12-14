@@ -100,12 +100,6 @@ def get(session_id: str) -> Optional[Tuple[np.ndarray, int]]:
         return entry["audio"], entry["sr"]
 
 
-def evict(session_id: str) -> None:
-    """Elimina manualmente una sesión (ej. cuando el cliente sube un archivo nuevo)."""
-    with _lock:
-        _cache.pop(session_id, None)
-
-
 def stats() -> dict:
     """Para el dashboard: cuántas sesiones hay en caché y cuánta RAM usan aprox."""
     with _lock:

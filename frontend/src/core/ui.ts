@@ -1,6 +1,7 @@
 // UI core — bindOnce, escapeHtml, showToast, playback arbiter
 
 import { getJSON, setJSON } from './storage';
+import { lgmdm } from './lgmdm';
 
 // ── bindOnce ───────────────────────────────────────────────────
 const bound = new WeakMap<EventTarget, Set<string>>();
@@ -116,7 +117,7 @@ export function clearResults(): void {
 }
 
 // ── showStatus ────────────────────────────────────────────────
-type StatusType = 'info' | 'success' | 'warning' | 'error' | 'warn';
+type StatusType = 'info' | 'success' | 'warning' | 'error' | 'warn' | 'queued' | 'processing' | 'done';
 
 export function showStatus(
   target: string | HTMLElement | null,
@@ -243,8 +244,7 @@ export function stopAllPlayback(exceptElement?: HTMLElement | null): void {
       }
     });
     // 2. Stop visualizers Web Audio A/B player (if present).
-    const lg = (window as Window & { LGMDM?: { visualizers?: { stopAB?: () => void } } }).LGMDM;
-    try { lg?.visualizers?.stopAB?.(); } catch { /* ignore */ }
+    try { lgmdm().visualizers?.stopAB?.(); } catch { /* ignore */ }
     // 3. Reset console play button if console preview is not the playing element.
     const previewAudio = document.querySelector<HTMLAudioElement>('#previewAudioWrap audio');
     if (exceptElement !== previewAudio) {
@@ -253,8 +253,8 @@ export function stopAllPlayback(exceptElement?: HTMLElement | null): void {
         consolePb.textContent = '▶';
         consolePb.setAttribute('aria-pressed', 'false');
       }
-      const lg2 = (window as Window & { LGMDM?: { console?: { state?: { playing?: boolean } } } }).LGMDM;
-      if (lg2?.console?.state) lg2.console.state.playing = false;
+      const lgConsole = lgmdm().console;
+      if (lgConsole?.state) lgConsole.state.playing = false;
     }
     window.dispatchEvent(new CustomEvent('lgmdm:playback-stopped', {
       detail: { except: exceptElement || null },
@@ -278,25 +278,7 @@ if (document.readyState === 'loading') {
   initDeclarativeControls();
 }
 
-// ── Bridge to window.LGMDM.ui (legacy compat) ─────────────────
-interface LgmdmUi {
-  bindOnce?: typeof bindOnce;
-  initDeclarativeControls?: () => void;
-  escapeHtml?: typeof escapeHtml;
-  safeAudioSrc?: typeof safeAudioSrc;
-  getContent?: typeof getContent;
-  clearResults?: typeof clearResults;
-  showStatus?: typeof showStatus;
-  showToast?: typeof showToast;
-}
-
-function lgmdm(): { ui?: LgmdmUi } {
-  // FIX M1: reassign window.LGMDM if missing so the bridge isn't lost.
-  const w = window as Window & { LGMDM?: { ui?: LgmdmUi } };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
-
+// ── Bridge a window.LGMDM.ui — accesor único en core/lgmdm.ts ────
 const g = lgmdm();
 g.ui = g.ui || {};
 Object.assign(g.ui, {
@@ -314,18 +296,12 @@ Object.assign(g.ui, {
 (window as Window & { bindOnce?: typeof bindOnce }).bindOnce = bindOnce;
 
 // Errors namespace.
-const lgErr = (window as Window & { LGMDM?: { errors?: Record<string, unknown> } }).LGMDM;
-if (lgErr) {
-  lgErr.errors = lgErr.errors || {};
-  (lgErr.errors as Record<string, unknown>).handleClientError = handleClientError;
-}
+g.errors = g.errors || {};
+g.errors.handleClientError = handleClientError;
 
 // Playback namespace.
-const lgPlay = (window as Window & { LGMDM?: { playback?: { stopAll?: typeof stopAllPlayback } } }).LGMDM;
-if (lgPlay) {
-  lgPlay.playback = lgPlay.playback || {};
-  lgPlay.playback.stopAll = stopAllPlayback;
-}
+g.playback = g.playback || {};
+g.playback.stopAll = stopAllPlayback;
 
 // Re-export storage helpers for convenience (some consumers expect them here).
 export { getJSON, setJSON };

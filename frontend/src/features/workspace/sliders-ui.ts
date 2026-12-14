@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // features/workspace/sliders-ui.ts — Sliders, tabs multiband, workflow rail.
 //
 // Carga tras `core/state.ts` (necesita el state) y antes de `mastering-actions.ts`
@@ -71,21 +72,26 @@ const controller = new AbortController();
 const { signal } = controller;
 
 // HMR-safe: si ya estaba bindado, no re-bind
-const lg = (window.LGMDM = window.LGMDM || {}) as Record<string, unknown> & { slidersBound?: boolean };
+const lg = lgmdm();
 
 // ── Sliders desde sliders-meta ─────────────────────────────────────────
 
 const sliders: Array<[string, string, Fmt]> = (SLIDERS_META as readonly SliderMetaEntry[]).map(({ id, vid, fmt }) => [id, vid, F[fmt] || String]);
 
-sliders.forEach(([sid, vid, fmt]) => {
-  const s = document.getElementById(sid) as HTMLInputElement | null;
-  const v = document.getElementById(vid);
-  if (!s || !v) return;
-  v.textContent = fmt(parseFloat(s.value));
-  s.addEventListener('input', () => {
-    v.textContent = fmt(parseFloat(s.value));
-  }, { signal });
-});
+// Delegación: UN listener global 'input' para todos los sliders (antes 146
+// listeners individuales). setValues() despacha 'input' burbujeante, así que
+// la delegación cubre sliders programáticos y presets. Los fills iniciales
+// van en idle (fuera del camino crítico de boot).
+const sliderFmtById = new Map<string, [string, Fmt]>();
+sliders.forEach(([sid, vid, fmt]) => sliderFmtById.set(sid, [vid, fmt]));
+document.addEventListener('input', (e) => {
+  const t = e.target as HTMLInputElement | null;
+  if (!t || !t.id) return;
+  const entry = sliderFmtById.get(t.id);
+  if (!entry) return;
+  const v = document.getElementById(entry[0]);
+  if (v) v.textContent = entry[1](parseFloat(t.value));
+}, { signal });
 
 // ── Sliders inline (referencia) ────────────────────────────────────────
 
@@ -112,15 +118,23 @@ const inlineSliders: Array<[string, string, Fmt]> = [
   ['s-ref-gentle-rel', 'v-ref-gentle-rel', (v) => Math.round(Number(v)).toString()],
 ];
 
-inlineSliders.forEach(([sid, vid, fmt]) => {
-  const s = document.getElementById(sid) as HTMLInputElement | null;
-  const v = document.getElementById(vid);
-  if (!s || !v) return;
-  v.textContent = fmt(parseFloat(s.value));
-  s.addEventListener('input', () => {
-    v.textContent = fmt(parseFloat(s.value));
-  }, { signal });
-});
+inlineSliders.forEach(([sid, vid, fmt]) => sliderFmtById.set(sid, [vid, fmt]));
+
+// Fills iniciales en idle (antes 146 textContent síncronos al importar).
+const fillAllSliderValues = (): void => {
+  sliderFmtById.forEach(([vid, fmt], sid) => {
+    const s = document.getElementById(sid) as HTMLInputElement | null;
+    const v = document.getElementById(vid);
+    if (s && v) v.textContent = fmt(parseFloat(s.value));
+  });
+};
+if (typeof window.requestIdleCallback === 'function') {
+  window.requestIdleCallback(fillAllSliderValues, { timeout: 1000 });
+} else {
+  setTimeout(fillAllSliderValues, 0);
+}
+// El fragmento Cadena/Salida llega tarde: rellenar sus readouts al inyectarse.
+window.addEventListener('lgmdm:cadena-injected', () => fillAllSliderValues(), { once: true });
 
 // ── Multiband tabs (ARIA tablist + roving tabindex + arrow keys) ──────
 

@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // upgrades.ts — pro upgrades (mini-metrics + undo patches)
 
 import { bindOnce } from '../../core/ui';
@@ -13,17 +14,7 @@ interface UndoManager {
   notifyListeners: () => void;
 }
 
-interface LgmdmWithUndo {
-  undo?: { manager?: UndoManager };
-  state?: { getSelectedFile?: () => unknown; getLastAnalysis?: () => Record<string, unknown> | null };
-  pro?: { renderMini?: typeof renderMini };
-}
-
-function lgmdm(): LgmdmWithUndo {
-  const w = window as Window & { LGMDM?: LgmdmWithUndo };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 
 type MiniField = readonly [string, number | string | null | undefined];
 

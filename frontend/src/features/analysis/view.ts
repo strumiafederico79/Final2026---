@@ -1,8 +1,10 @@
+import { lgmdm } from '../../core/lgmdm';
 // view.ts — analysis tab renderer
 
-import { apiUrl } from '../../core/api';
+import { apiUrl, buildFormAuthHeaders as buildAuthHeaders } from '../../core/api';
 import { escapeHtml } from '../../core/ui';
 import { getPrefersReducedMotion } from '../../core/utils';
+import { byId } from '../../core/dom';
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -58,26 +60,6 @@ export interface AnalysisApi {
   teardown: () => void;
 }
 
-/** Slice de `window.LGMDM.state` que este módulo consume. */
-interface LgmdmStateSlice {
-  selectedFile?: File | null;
-  getSelectedFile?: () => File | null;
-}
-
-/** Slice de `window.LGMDM.api` que este módulo consume. */
-interface LgmdmApiSlice {
-  authHeaders?: (extra?: HeadersInit, method?: string) => Record<string, string>;
-  apiBase?: () => string;
-}
-
-/** Slice del namespace global que este módulo lee/escribe. */
-interface LgmdmGlobal {
-  api?: LgmdmApiSlice;
-  state?: LgmdmStateSlice;
-  analysis?: AnalysisApi;
-  analysisViewBound?: boolean;
-}
-
 // ── Window globals (legacy renderers + requestAnalysis) ───────
 // Los renderers `renderAnalysisSingle` / `renderFFT` los provee el
 // módulo `visualizer-helpers` (legacy, `@ts-nocheck`). Los tipamos
@@ -107,19 +89,7 @@ const SKELETON_ANIMATED = `<div class="skeleton-loader" aria-busy="true" aria-la
 /** Skeleton estático (sin animación) para `prefers-reduced-motion`. */
 const SKELETON_STATIC = `<div class="skeleton-loader" aria-busy="true" aria-label="Analizando audio"><p>Analizando audio…</p></div>`;
 
-// ── LGMDM namespace accessor ──────────────────────────────────
-
-function lgmdm(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
-
-// ── DOM helper ────────────────────────────────────────────────
-
-function qs(id: string): HTMLElement | null {
-  return document.getElementById(id);
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 
 /** Type guard: ¿es un objeto plano (no null/primitiva)? */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -157,20 +127,6 @@ function getSelectedFile(): File | null {
   return st.selectedFile instanceof File ? st.selectedFile : null;
 }
 
-// ── Auth headers para el upload FormData ──────────────────────
-// Reutiliza el bridge `window.LGMDM.api.authHeaders` (token + CSRF)
-// pero le strips el `Content-Type` default (`application/json`) para
-// que el navegador setee el boundary multipart del FormData.
-function buildAuthHeaders(method: 'POST'): Record<string, string> {
-  const api = lgmdm().api;
-  const headers: Record<string, string> = api?.authHeaders
-    ? api.authHeaders({}, method)
-    : {};
-  delete headers['Content-Type'];
-  delete headers['content-type'];
-  return headers;
-}
-
 // ── Status + skeleton ─────────────────────────────────────────
 
 function setStatus(state: string, text: string, progress: number | null = null): void {
@@ -179,7 +135,7 @@ function setStatus(state: string, text: string, progress: number | null = null):
   // elemento de status opcional pero dejamos que el skeleton renderice
   // de forma independiente, así el estado "procesando" es visible y el
   // respeto de `prefers-reduced-motion` es efectivo.
-  const status = qs('analysisStatus');
+  const status = byId('analysisStatus');
   if (status) {
     status.textContent =
       progress != null
@@ -192,7 +148,7 @@ function setStatus(state: string, text: string, progress: number | null = null):
   }
 
   // Skeleton loader mientras el server-side procesa.
-  const container = qs('analysisDynamicContent');
+  const container = byId('analysisDynamicContent');
   if (container && state === 'processing' && container.dataset.skeleton !== '1') {
     container.dataset.skeleton = '1';
     // Honra prefers-reduced-motion: las skeleton-lines animan por CSS;
@@ -210,7 +166,7 @@ export function renderServerAnalysis(data: ServerAnalysisData): void {
   if (!isPlainObject(data)) {
     throw new Error('El servidor devolvió un análisis inválido');
   }
-  const dynamic = qs('analysisDynamicContent');
+  const dynamic = byId('analysisDynamicContent');
   if (!dynamic) throw new Error('Contrato DOM roto: #analysisDynamicContent no existe');
   if (typeof window.renderAnalysisSingle === 'function') {
     window.renderAnalysisSingle(data);
@@ -226,7 +182,7 @@ export function renderServerAnalysis(data: ServerAnalysisData): void {
 // ── Clear dynamic content + idle status ───────────────────────
 
 function clearContent(): void {
-  const target = qs('analysisDynamicContent');
+  const target = byId('analysisDynamicContent');
   if (target) target.replaceChildren();
   setStatus('idle', 'Esperando análisis del servidor');
 }
@@ -294,6 +250,19 @@ export async function requestAnalysis(
     const data = (await res.json()) as ServerAnalysisData;
     if (seq !== requestSeq || requestedFile !== getSelectedFile()) return null;
     lastData = data;
+    // FIX 5: este `request` pisa al de assistant.ts (orden de imports), así
+    // que el contexto IA se popula acá (mismo patrón que premium-suite.ts):
+    // sin esto `state.lastAnalysisData` quedaba null y /ai/chat iba sin
+    // análisis aunque el workspace ya lo mostrara en pantalla.
+    try {
+      const g = lgmdm();
+      if (g.ai?.setContext) {
+        g.ai.setContext(data as Record<string, unknown>);
+      } else {
+        if (!g.state) g.state = {} as NonNullable<ReturnType<typeof lgmdm>['state']>;
+        g.state.lastAnalysisData = data as Record<string, unknown>;
+      }
+    } catch { /* el contexto IA es best-effort; la vista ya renderizó */ }
     renderServerAnalysis(data);
     setStatus('ready', 'Análisis completo del servidor disponible');
     window.dispatchEvent(
@@ -308,7 +277,7 @@ export async function requestAnalysis(
       const message = err instanceof Error ? err.message : 'Error desconocido';
       setStatus('error', message);
       // F5.11 — Empty state con retry.
-      const container = qs('analysisDynamicContent');
+      const container = byId('analysisDynamicContent');
       if (container) {
         container.innerHTML = `<div class="empty-state" role="alert">
   <div class="empty-state-icon" aria-hidden="true">⚠</div>
@@ -389,7 +358,7 @@ function registerListeners(): void {
             try {
               const req = lgmdm().analysis?.request;
               if (typeof req === 'function') {
-                void req({ clear: false }).catch((error) => {
+                void req({ clear: false }).catch((error: unknown) => {
                   console.debug('[analysis] workspace request failed', error);
                 });
               }

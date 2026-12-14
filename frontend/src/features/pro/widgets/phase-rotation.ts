@@ -1,7 +1,9 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // phase-rotation.ts — pro widget
 
-import { apiUrl } from '../../../core/api';
-import { logFreq, getPrefersReducedMotion } from '../../../core/utils';
+import { apiUrl, buildFormAuthHeaders as buildAuthHeaders } from '../../../core/api';
+import { logFreq, getPrefersReducedMotion, fitCanvas, setupCanvasResize } from '../../../core/utils';
 
 // ── Theme palette (themeColors() global with CSS-var fallback) ──
 interface ThemePalette {
@@ -15,8 +17,7 @@ interface ThemePalette {
 }
 
 function readPalette(): ThemePalette | null {
-  const tc = (window as Window & { LGMDM?: { themeColors?: () => ThemePalette | null } })
-    .LGMDM?.themeColors?.();
+  const tc = lgmdm().themeColors?.();
   if (tc) return tc;
   if (typeof document === 'undefined') return null;
   const s = getComputedStyle(document.documentElement);
@@ -115,42 +116,7 @@ export interface PhaseRotationProcessResult extends PhaseRotationBand {
 }
 
 // ── Rack + LGMDM typing (minimal slice) ───────────────────────
-interface ProInsertRack {
-  create?: (spec: {
-    id: string;
-    title: string;
-    endpoint?: string;
-    widget: unknown;
-  }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
-interface ProFeaturesNS {
-  phaseRotationWidget?: unknown;
-  widgets?: Record<string, unknown>;
-}
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNS;
-  proInsertRack?: ProInsertRack;
-  api?: {
-    authHeaders?: (extra?: HeadersInit, method?: string) => Record<string, string>;
-  };
-}
 
-function lg(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
-
-function buildAuthHeaders(method: 'POST'): Record<string, string> {
-  const api = lg().api;
-  const headers: Record<string, string> =
-    api && api.authHeaders ? api.authHeaders({}, method) : {};
-  delete headers['Content-Type'];
-  delete headers['content-type'];
-  return headers;
-}
 
 // ── Widget ────────────────────────────────────────────────────
 export class PhaseRotationWidget {
@@ -262,7 +228,7 @@ export class PhaseRotationWidget {
       fd.append('angle_deg', String(b.angle_deg));
       fd.append('q', String(b.q));
       try {
-        const res = await fetch(apiUrl('/phase-rotation'), {
+        const res = await fetch(apiUrl('/dsp/phase-rotation'), {
           method: 'POST',
           body: fd,
           headers: buildAuthHeaders('POST'),
@@ -305,9 +271,7 @@ export class PhaseRotationWidget {
     this.cssWidth = Math.max(rect.width, 320);
     this.cssHeight = Math.max(rect.height, 200);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.cssWidth * this.dpr);
-    this.canvas.height = Math.floor(this.cssHeight * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    fitCanvas(this.canvas, this.cssWidth, this.cssHeight, this.dpr, 'css');
   }
 
   private _buildHeatmap(): void {
@@ -332,8 +296,7 @@ export class PhaseRotationWidget {
       }
     }
     const off = document.createElement('canvas');
-    off.width = W;
-    off.height = H;
+    fitCanvas(off, W, H, 1, 'none');
     const offCtx = off.getContext('2d');
     if (offCtx) {
       offCtx.putImageData(img, 0, 0);
@@ -382,6 +345,13 @@ export class PhaseRotationWidget {
       },
       { signal },
     );
+    this._bindResize(signal);
+  }
+
+  private _bindResize(signal: AbortSignal): void {
+    if (!this.canvas) return;
+    const cleanup = setupCanvasResize(this.canvas, () => { this._size(); this._render(); }, { setStyle: false });
+    signal.addEventListener('abort', () => cleanup(), { once: true });
   }
 
   private _plotRect(): { left: number; right: number; top: number; bottom: number; width: number; height: number } {
@@ -448,15 +418,10 @@ export class PhaseRotationWidget {
 
   private _startRaf(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
-    if (getPrefersReducedMotion()) {
-      this._render();
-      return;
-    }
-    const loop = (): void => {
-      this.rafId = requestAnimationFrame(loop);
-      this._render();
-    };
-    this.rafId = requestAnimationFrame(loop);
+    this.rafId = null;
+    // Sin animación temporal: _render depende de state, y update()/resize()/
+    // interacción ya repintan. El loop infinito a 60fps solo gastaba CPU.
+    this._render();
   }
 
   private _render(): void {
@@ -500,7 +465,7 @@ export class PhaseRotationWidget {
       ctx.textAlign = 'center';
       ctx.fillText(b.name, x, y - 12);
       ctx.fillStyle = COLOR_MUTED;
-      ctx.font = '9px system-ui, -apple-system, sans-serif';
+      ctx.font = '10px system-ui, -apple-system, sans-serif';
       ctx.fillText(
         `${b.freq_hz >= 1000 ? (b.freq_hz / 1000).toFixed(1) + 'k' : b.freq_hz.toFixed(0)}Hz · ${b.angle_deg >= 0 ? '+' : ''}${b.angle_deg.toFixed(0)}°`,
         x,
@@ -599,7 +564,7 @@ export class PhaseRotationWidget {
       ctx.fill();
 
       ctx.fillStyle = COLOR_MUTED;
-      ctx.font = '9px system-ui, -apple-system, sans-serif';
+      ctx.font = '10px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const qY = k.y + k.h - 6;
@@ -637,8 +602,7 @@ export class PhaseRotationWidget {
 }
 
 // ── Registration on the LGMDM namespace (legacy compat) ──────────
-const win = window as Window & { LGMDM?: LgmdmGlobal };
-const LG = win.LGMDM = win.LGMDM || {};
+const LG = lgmdm();
 LG.proFeatures = LG.proFeatures || {};
 LG.proFeatures.phaseRotationWidget = PhaseRotationWidget;
 LG.proFeatures.widgets = LG.proFeatures.widgets || {};

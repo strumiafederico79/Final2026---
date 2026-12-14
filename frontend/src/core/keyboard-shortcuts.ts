@@ -1,4 +1,5 @@
 // keyboard-shortcuts.ts — keyboard shortcuts
+import { lgmdm } from './lgmdm';
 
 interface ShortcutAction {
   label: string;
@@ -117,25 +118,7 @@ const SHORTCUTS: Record<string, ShortcutAction> = {
 };
 
 // ── Global LGMDM access ──────────────────────────────────────────
-interface LgmdmGlobal {
-  undo?: {
-    undoLastChange?: () => void;
-    redoLastChange?: () => void;
-    toggleHistoryPanel?: () => void;
-  };
-  playback?: { toggle?: () => void };
-  ab?: { toggle?: () => void; setMode?: (m: string) => void };
-  shortcuts?: { show?: () => void };
-  ui?: { showToast?: (msg: string, type?: string) => void };
-  shortcutsBound?: boolean;
-}
-
-function lgmdm(): LgmdmGlobal {
-  // FIX M1: reassign window.LGMDM if missing so HMR idempotency flags survive.
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {};
-  return w.LGMDM;
-}
+// Accesor único en core/lgmdm.ts (slices undo/ab/ui tipados ahí).
 
 // ── Normalize a KeyboardEvent into a shortcut key ───────────────
 function normalizeShortcut(e: KeyboardEvent): string {

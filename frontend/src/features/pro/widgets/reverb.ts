@@ -1,6 +1,8 @@
+import { lgmdm } from '../../../core/lgmdm';
+// Namespace vía el accesor único core/lgmdm (antes: slices locales LgmdmGlobal).
 // reverb.ts — pro widget
 
-import { clamp } from '../../../core/utils';
+import { clamp, fitCanvas } from '../../../core/utils';
 
 interface ReverbType { id: string; label: string; note: string; }
 
@@ -53,9 +55,6 @@ interface DragState {
   pointerId: number;
 }
 
-interface LgmdmUi {
-  ui?: { showToast?: (msg: string, kind: string, ms: number) => void };
-}
 
 // ── Widget ─────────────────────────────────────────────────────
 export class ReverbWidget {
@@ -311,12 +310,7 @@ export class ReverbWidget {
     const cssW = c.clientWidth || c.width;
     const cssH = c.clientHeight || c.height;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (c.width !== Math.floor(cssW * dpr) || c.height !== Math.floor(cssH * dpr)) {
-      c.width = Math.max(1, Math.floor(cssW * dpr));
-      c.height = Math.max(1, Math.floor(cssH * dpr));
-      this.specCtx.setTransform(1, 0, 0, 1, 0, 0);
-      this.specCtx.scale(dpr, dpr);
-    }
+    fitCanvas(c, cssW, cssH, dpr, 'css');
   }
 
   private _renderStatic(): void {
@@ -469,7 +463,7 @@ export class ReverbWidget {
       reverb_type: this._values.reverb_type,
     };
     window.dispatchEvent(new CustomEvent('reverb-generate-ir', { detail: payload }));
-    const toast = (window as Window & { LGMDM?: LgmdmUi }).LGMDM?.ui?.showToast;
+    const toast = lgmdm().ui?.showToast;
     if (typeof toast === 'function') {
       toast(
         `Generando IR ${this._values.reverb_type} (room=${payload.room_size.toFixed(2)}, decay=${payload.decay_sec.toFixed(2)}s)…`,
@@ -488,7 +482,7 @@ export class ReverbWidget {
       reverb_type: this._values.reverb_type,
     };
     window.dispatchEvent(new CustomEvent('reverb-apply', { detail: payload }));
-    const toast = (window as Window & { LGMDM?: LgmdmUi }).LGMDM?.ui?.showToast;
+    const toast = lgmdm().ui?.showToast;
     if (typeof toast === 'function') {
       toast('Reverb aplicado.', 'success', 2500);
     }
@@ -585,31 +579,13 @@ export class ReverbWidget {
 }
 
 // ── LGMDM namespace registration ───────────────────────────────
-interface ProInsertRack {
-  create?: (spec: { id: string; title: string; widget: unknown }) => unknown;
-  CATALOG?: Record<string, unknown>;
-  registry?: Record<string, unknown>;
-}
 
-interface ProFeaturesNs {
-  widgets?: Record<string, unknown>;
-  reverbWidget?: typeof ReverbWidget;
-}
 
-interface LgmdmGlobal {
-  proFeatures?: ProFeaturesNs;
-  proInsertRack?: ProInsertRack;
-}
 
-function ensureLgmdm(): LgmdmGlobal {
-  const w = window as Window & { LGMDM?: LgmdmGlobal };
-  if (!w.LGMDM) w.LGMDM = {} as LgmdmGlobal;
-  return w.LGMDM;
-}
 
 function registerInRack(): void {
   try {
-    const rack = ensureLgmdm().proInsertRack;
+    const rack = lgmdm().proInsertRack;
     if (!rack || typeof rack.create !== 'function' || !rack.CATALOG || !rack.CATALOG['reverb']) return;
     const inst = rack.create({
       id: 'reverb',
@@ -629,8 +605,8 @@ function bootstrap(): void {
   if (_registered) return;
   _registered = true;
   try {
-    const ns = ensureLgmdm();
-    ns.proFeatures = ns.proFeatures || ({} as ProFeaturesNs);
+    const ns = lgmdm();
+    ns.proFeatures = ns.proFeatures || {};
     ns.proFeatures.widgets = ns.proFeatures.widgets || {};
     ns.proFeatures.widgets['reverb'] = ReverbWidget;
     // Legacy camelCase key — 34-premium-suite reads `proFeatures.reverbWidget`.

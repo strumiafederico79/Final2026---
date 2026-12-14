@@ -273,8 +273,9 @@ def master_stream_to_pcm(audio: np.ndarray, sr: int,
     jitter del consumidor. El procesamiento de DSP sigue siendo secuencial y
     ordenado; no se anuncia paralelismo que el generador no realiza.
 
-    pcm_format="int16": preview estándar (/ws/master-stream)
-    pcm_format="float32": ref-stream
+    pcm_format="int16": preview estándar (/ws/master-stream) y ref-stream
+        (forzado en routers/streaming.py — el FE decodifica Int16Array)
+    pcm_format="float32": default genérico del generador
     pcm_format="pcm24": signed 24-bit PCM little-endian (3 bytes/sample)
     """
     chain_params.setdefault("detect_dynamic_eq", False)

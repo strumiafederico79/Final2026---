@@ -25,7 +25,6 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 # Pitch classes (C=0 ... B=11)
 SCALES = {
@@ -591,9 +590,3 @@ class PitchCorrectionProcessor:
             window_length=max(2048, hop_length * 8),
         )
 
-    def get_detected_key(self) -> Tuple[str, float]:
-        """Retorna tonalidad detectada y confianza."""
-        return (
-            self._detected_key or "C_major",
-            self._detected_key_confidence,
-        )

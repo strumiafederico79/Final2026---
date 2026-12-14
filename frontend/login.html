@@ -12,19 +12,17 @@
        FIX B1: el comentario original decía "production uses nonces or extracted
        CSS" pero csp.mjs NO agrega nonces ni quita 'unsafe-inline' — solo remueve
        orígenes dev de connect-src. Es deuda técnica documentada, no feature. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://masteringstudio-api.duckdns.org https://masteringstudio-api2.duckdns.org http://127.0.0.1:8000 http://127.0.0.1:8001 http://localhost:8000 http://localhost:8001 wss://masteringstudio-api.duckdns.org wss://masteringstudio-api2.duckdns.org ws://127.0.0.1:8000 ws://127.0.0.1:8001 ws://localhost:8000 ws://localhost:8001; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://masteringstudio-api.duckdns.org https://masteringstudio-api2.duckdns.org http://127.0.0.1:8000 http://127.0.0.1:8001 http://localhost:8000 http://localhost:8001 wss://masteringstudio-api.duckdns.org wss://masteringstudio-api2.duckdns.org ws://127.0.0.1:8000 ws://127.0.0.1:8001 ws://localhost:8000 ws://localhost:8001 wss://127.0.0.1:8000 wss://127.0.0.1:8001 wss://localhost:8000 wss://localhost:8001; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self';">
   <!-- FIX CSP-warning: frame-ancestors removido del meta (browser lo ignora
        vía <meta>). Se aplica via Caddy header en masteringstudio2 site block. -->
 
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <!-- SRI hashes added at build time by scripts/sri.mjs -->
 
-  <link href="/css/base/reset.css" rel="stylesheet">
+  <!-- tokens+themes por <link> desde public/ (fuera del bundle, ver vite.config.ts);
+       el resto viene de los imports TS de entrypoints/login.ts. -->
   <link href="/css/base/tokens.css" rel="stylesheet">
   <link href="/css/base/themes.css" rel="stylesheet">
-  <link href="/css/base/themes-professional.css" rel="stylesheet">
-  <link href="/css/components/auth.css" rel="stylesheet">
-  <link href="/css/components/toast.css" rel="stylesheet">
 </head>
 <body class="login-page">
   <div class="auth-container">

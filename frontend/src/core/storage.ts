@@ -1,4 +1,5 @@
 // localStorage wrapper — raw strings + JSON helpers
+import { lgmdm } from './lgmdm';
 
 /** Read a raw string. Returns `fallback` (default `null`) on miss or error. */
 export function get<T = null>(key: unknown, fallback?: T): string | T | null {
@@ -53,12 +54,5 @@ export function setJSON(key: unknown, value: unknown): boolean {
 /** Frozen facade bundling all storage helpers. */
 export const storage = Object.freeze({ get, set, remove, getJSON, setJSON });
 
-// ── Global LGMDM access (legacy widget compatibility) ─────────────
-// Populate `window.LGMDM.storage` so widgets still consuming the old
-// IIFE global keep working. Mirrors the pattern in master-console.ts.
-interface LgmdmGlobal {
-  storage?: typeof storage;
-}
-const lg = (window as Window & { LGMDM?: LgmdmGlobal }).LGMDM || {};
-(window as Window & { LGMDM?: LgmdmGlobal }).LGMDM = lg;
-lg.storage = storage;
+// ── Bridge a window.LGMDM.storage — accesor único en core/lgmdm.ts ──
+lgmdm().storage = storage;

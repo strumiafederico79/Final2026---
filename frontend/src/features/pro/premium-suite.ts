@@ -5,26 +5,31 @@
 
 import type { BandSpec } from '../../core/audio-tap';
 import { audioEngine } from '../../core/audio-engine';
+import { apiFetch, buildFormAuthHeaders } from '../../core/api';
+import { lgmdm, type ProWidgetClassLike } from '../../core/lgmdm';
+import { escapeHtml, showToast } from '../../core/ui';
+import { closeModal, isModalOpen, openModal } from '../../core/modal-helper';
+import { fitCanvas } from '../../core/utils';
+import { cachedEl } from '../../core/dom';
+import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes eager en el entrypoint)
 
 (function (global) {
   'use strict';
 
-  // Typed slice of the LGMDM namespace that allows deep indexing (LGMDM.ui.X)
-  // like `any` did, but with a non-`any` type for the root constant.
-  type LGMDMNamespace = Record<string, any>;
-  const LG: LGMDMNamespace = (global.LGMDM = global.LGMDM || {}) as LGMDMNamespace;
-  const el = (id: string): HTMLElement | null => document.getElementById(id) || document.querySelector(`[data-status-id="${id}"]`);
+  // Migración U-2 (2026-12-11): namespace vía el accesor único core/lgmdm;
+  // ui.escapeHtml/showToast y modal helpers se importan directo de core.
+  const LG = lgmdm();
+  const el = (id: string): HTMLElement | null => cachedEl(id) || document.querySelector(`[data-status-id="${id}"]`);
 
-  const $canvas = (id: string): HTMLCanvasElement | null => (document.getElementById(id) || document.querySelector(`[data-status-id="${id}"]`)) as HTMLCanvasElement | null;
-  const $input = (id: string): HTMLInputElement | null => (document.getElementById(id) || document.querySelector(`[data-status-id="${id}"]`)) as HTMLInputElement | null;
-  const $select = (id: string): HTMLSelectElement | null => (document.getElementById(id) || document.querySelector(`[data-status-id="${id}"]`)) as HTMLSelectElement | null;
-  const $button = (id: string): HTMLButtonElement | null => (document.getElementById(id) || document.querySelector(`[data-status-id="${id}"]`)) as HTMLButtonElement | null;
+  const $canvas = (id: string): HTMLCanvasElement | null => (cachedEl(id) || document.querySelector(`[data-status-id="${id}"]`)) as HTMLCanvasElement | null;
+  const $input = (id: string): HTMLInputElement | null => (cachedEl(id) || document.querySelector(`[data-status-id="${id}"]`)) as HTMLInputElement | null;
+  const $select = (id: string): HTMLSelectElement | null => (cachedEl(id) || document.querySelector(`[data-status-id="${id}"]`)) as HTMLSelectElement | null;
+  const $button = (id: string): HTMLButtonElement | null => (cachedEl(id) || document.querySelector(`[data-status-id="${id}"]`)) as HTMLButtonElement | null;
 
   // Tipos locales para los fixes TS (no cambian runtime).
   type CompliancePreset = { name: string; label: string; target_lufs: number; target_peak: number };
   type ComplianceMetrics = { lufs: number; tp: number; lra: number; isLive: boolean };
   type GonioParticle = { x: number; y: number; vx: number; vy: number; life: number; maxLife: number; active: boolean };
-  const escapeHtml = LG.ui?.escapeHtml || ((str: unknown) => String(str ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m] as string)));
   const getSelectedFile = (): File | null => (typeof LGMDM !== 'undefined' && LGMDM.state?.getSelectedFile?.()) || null;
   const getLastAnalysis = (): Record<string, unknown> | null => (typeof LGMDM !== 'undefined' && LGMDM.state?.getLastAnalysis?.()) || null;
   const LGMDM = LG;
@@ -70,10 +75,11 @@ import { audioEngine } from '../../core/audio-engine';
     audio: { tap: null }
   };
 
-  const _audioTap = LGMDM.proFeatures.audioTap;
+  const _audioTap = LGMDM.proFeatures?.audioTap;
+  if (!_audioTap) throw new Error('[premium-suite] proFeatures.audioTap bridge no disponible');
   const ensureAudioTap = _audioTap.ensure;
   const teardownAudioTap = _audioTap.teardown;
-  const _bandSpecs: BandSpec[] = _audioTap.bandSpecs;
+  const _bandSpecs: readonly BandSpec[] = _audioTap.bandSpecs;
 
   // Correlación Pearson sobre vectores de [-1..1]. Barata: O(n) con n ≤ 512.
   function pearsonCorrelation(x: ArrayLike<number>, y: ArrayLike<number>) {
@@ -95,19 +101,20 @@ import { audioEngine } from '../../core/audio-engine';
   // Gradient azul (silencio) → cyan (medio, --accent) → rojo (clipping, --danger).
   // F5.10 — LUT pre-computada 256×1 (offscreen canvas) para que el waterfall
   // pinte cada pixel con un solo drawImage, evitando el triple lerp por muestra.
+  const WATERFALL_LUT_W = 256;
   const _WATERFALL_LUT = (() => {
     const c = document.createElement('canvas');
-    c.width = 256; c.height = 1;
+    fitCanvas(c, WATERFALL_LUT_W, 1, 1, 'none');
     const g = c.getContext('2d');
     if (!g) return c;
-    const grd = g.createLinearGradient(0, 0, 256, 0);
+    const grd = g.createLinearGradient(0, 0, WATERFALL_LUT_W, 0);
     grd.addColorStop(0.00, '#070c24');
     grd.addColorStop(0.20, '#1a3f8a');
     grd.addColorStop(0.50, '#52f2bd');
     grd.addColorStop(0.78, '#ffd84d');
     grd.addColorStop(1.00, '#ff5f72');
     g.fillStyle = grd;
-    g.fillRect(0, 0, 256, 1);
+    g.fillRect(0, 0, WATERFALL_LUT_W, 1);
     return c;
   })();
 
@@ -136,17 +143,9 @@ import { audioEngine } from '../../core/audio-engine';
   // U-2: cache last-written innerHTML per stereo band — avoids 3 DOM re-parses
   // per frame when corr/verdict are unchanged. Reset on tab re-render (see tick).
   const _stereoBandLastHtml: string[] = [];
-  // TODO(U-2): tipar `drawGoniometerFrame(canvas, ctx, size, dataL, dataR,
-  // pearson)` (6 `: any`) requiere arreglar el caller (línea ~1024, en la
-  // región activa de Agent 3): `liveCanvas` viene de `el('lissajousCanvas')`
-  // (HTMLElement, no HTMLCanvasElement) y `ctx` de `getContext('2d')` (sin
-  // narrows `| null`). El body usa `canvas.width`/`ctx.X` sin guards. Migración
-  // pendiente: estrechar el caller con `as HTMLCanvasElement` + guard `ctx`, y
-  // firmar `drawGoniometerFrame(canvas: HTMLCanvasElement, ctx:
-  // CanvasRenderingContext2D, size: number, dataL: Uint8Array, dataR: Uint8Array,
-  // pearson: number = 0)`. Se tipó `renderCodecCard` (4 `: any` → `string`) que
-  // sí está fuera de la región de Agent 3.
-  function drawGoniometerFrame(canvas: any, ctx: any, size: any, dataL: any, dataR: any, pearson: any = 0) {
+  // U-2: tipado estricto — el caller estrecha con $canvas (HTMLCanvasElement)
+  // y guard de ctx nulo antes de llamar.
+  function drawGoniometerFrame(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, size: number, dataL: Uint8Array, dataR: Uint8Array, pearson: number = 0) {
     // FIX M5: use CSS size (the `size` arg) instead of canvas.width/height
     // (device pixels) — the caller applies ctx.scale(dpr,dpr), so the user
     // space is CSS. Using canvas.width double-scales on Retina.
@@ -288,13 +287,17 @@ import { audioEngine } from '../../core/audio-engine';
         if (Number.isFinite(Number(k))) state.demask.kickDepth = Math.max(0, Math.min(100, Number(k)));
         if (Number.isFinite(Number(v))) state.demask.voxDepth = Math.max(0, Math.min(100, Number(v)));
       }
-    } catch (_) {}
+    } catch (e) {
+      console.warn('[premium-suite] No se pudieron cargar los ajustes de demask:', e);
+    }
   }
 
   function saveDemaskSettings() {
     try {
       localStorage.setItem(STORAGE_KEY_DEMASK, JSON.stringify(state.demask));
-    } catch (_) {}
+    } catch (e) {
+      console.warn('[premium-suite] No se pudieron guardar los ajustes de demask:', e);
+    }
   }
 
   const PLATFORMS = [
@@ -326,7 +329,7 @@ import { audioEngine } from '../../core/audio-engine';
         </div>
         
         <!-- Navegación de pestañas premium -->
-        <div class="pro-tab-header">
+        <div class="pro-tab-header" role="tablist" aria-label="Herramientas premium">
           <button class="pro-tab-btn active" data-premium-tab="compliance"><span class="tab-num">01</span> Compliance</button>
           <button class="pro-tab-btn" data-premium-tab="abx"><span class="tab-num">02</span> Blind ABX</button>
           <button class="pro-tab-btn" data-premium-tab="stereo"><span class="tab-num">03</span> Stereo & Mono</button>
@@ -394,11 +397,13 @@ import { audioEngine } from '../../core/audio-engine';
     state.activeTab = tabName;
     modal.querySelectorAll<HTMLElement>('[data-premium-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.premiumTab === tabName);
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(b.dataset.premiumTab === tabName));
     });
     modal.classList.add('is-open');
-    LGMDM.ui.openModal({
+    openModal({
       modalEl: modal,
-      openerEl: document.getElementById('btnOpenPremiumSuite') || document.activeElement,
+      openerEl: (document.getElementById('btnOpenPremiumSuite') || document.activeElement) as HTMLElement | null,
       closeOnBackdrop: true,
       trapFocus: true,
       closeOnEscape: true,
@@ -410,8 +415,8 @@ import { audioEngine } from '../../core/audio-engine';
 
   function close() {
     const modal = el('premiumSuiteModal');
-    if (modal && LGMDM?.ui?.isModalOpen?.(modal)) {
-      LGMDM.ui.closeModal(modal);
+    if (modal && isModalOpen(modal)) {
+      closeModal(modal);
     } else {
       doCloseCleanup();
     }
@@ -439,7 +444,7 @@ import { audioEngine } from '../../core/audio-engine';
     const container = el('premiumTabContent');
     if (!container) return;
 
-    const analysis = getLastAnalysis() || LG.state?.analysis || (window as any).analysisData || null;
+    const analysis = getLastAnalysis() || LG.state?.analysis || (window as { analysisData?: Record<string, unknown> }).analysisData || null;
     const isLive = Boolean(analysis && (
       Number.isFinite(Number(analysis.lufs)) ||
       Number.isFinite(Number(analysis.integrated_lufs)) ||
@@ -462,7 +467,17 @@ import { audioEngine } from '../../core/audio-engine';
     // delegan a las funciones originales aquí definidas. El dispatch
     // llama primero al stub namespaced, y si está disponible lo usa;
     // caso contrario, llama a la función local.
-    const tab = (key: string): any => LGMDM?.proFeatures?.tabs?.[key] || (globalThis as any)[`_lgmdmRender${key.charAt(0).toUpperCase() + key.slice(1)}Tab`];
+    const tab = (key: string): TabRenderer | undefined => {
+      const fromTabs = LGMDM?.proFeatures?.tabs?.[key] as TabRenderer | undefined;
+      if (fromTabs) return fromTabs;
+      switch (key) {
+        case 'compliance': return window._lgmdmRenderComplianceTab;
+        case 'abx': return window._lgmdmRenderAbxTab;
+        case 'codec': return window._lgmdmRenderCodecTab;
+        case 'waterfall': return window._lgmdmRenderWaterfallTab;
+        default: return undefined;
+      }
+    };
     const TAB_RENDERERS: Record<string, (c: HTMLElement) => void> = {
       'compliance':       (c: HTMLElement) => (tab('compliance') || renderComplianceTab)(c, { lufs, tp, lra, isLive }),
       'abx':              (c: HTMLElement) => (tab('abx') || renderAbxTab)(c),
@@ -618,7 +633,7 @@ import { audioEngine } from '../../core/audio-engine';
   async function runComplianceRefresh(container: HTMLElement) {
     const file = getSelectedFile();
     if (!file) {
-      LGMDM.ui?.showToast?.('Cargá un archivo antes de re-analizar.', 'warning', 4000);
+      showToast('Cargá un archivo antes de re-analizar.', 'warning', 4000);
       return;
     }
     // Guard contra cambio de tab: si el usuario navega a otro tab durante
@@ -646,14 +661,14 @@ import { audioEngine } from '../../core/audio-engine';
       const safeLra = Number.isFinite(lra) ? lra : 6.5;
       renderComplianceTab(container, { lufs, tp, lra: safeLra, isLive: true });
       if (status) status.textContent = `✓ Re-análisis OK · LUFS ${lufs.toFixed(1)} · TP ${tp.toFixed(1)} dBTP`;
-      LGMDM.ui?.showToast?.(`Re-análisis completado · LUFS ${lufs.toFixed(1)} · TP ${tp.toFixed(1)} dBTP`, 'success', 3500);
+      showToast(`Re-análisis completado · LUFS ${lufs.toFixed(1)} · TP ${tp.toFixed(1)} dBTP`, 'success', 3500);
     } catch (err: unknown) {
       const e = err as Error;
       if (status) status.textContent = `❌ Error en re-análisis: ${e.message || e}`;
       const safeMessage = (e.message && e.message.length < 200 && !e.message.includes("\n"))
         ? `Error en re-análisis: ${e.message}`
         : "Error del servidor. Verificá tu conexión.";
-      LGMDM.ui?.showToast?.(safeMessage, 'error', 5000);
+      showToast(safeMessage, 'error', 5000);
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -663,8 +678,8 @@ import { audioEngine } from '../../core/audio-engine';
     if (state.compliancePresetsLoading) return;
     state.compliancePresetsLoading = true;
     try {
-      const data = await LGMDM.api.apiFetch('/presets') as Record<string, { label?: string; target_lufs?: number; target_peak?: number }>;
-      const presets = Object.entries(data || {}).map(([name, conf]: [string, any]) => ({
+      const data = await apiFetch('/presets') as Record<string, { label?: string; target_lufs?: number; target_peak?: number }>;
+      const presets = Object.entries(data || {}).map(([name, conf]) => ({
         name,
         label: conf?.label || name,
         target_lufs: Number(conf?.target_lufs ?? -14.0),
@@ -946,7 +961,7 @@ import { audioEngine } from '../../core/audio-engine';
 
             <div id="stereoTapStatus" class="pro-stereo-status">
               ${tap
-                ? `🔊 Tap activo · fuente: ${tap.sourceType === 'mixer' ? 'Mixer masterGain' : 'Preview &lt;audio&gt;'} · ${tap.ctx.sampleRate} Hz`
+                ? `🔊 Tap activo · fuente: ${tap.sourceType === 'mixer' ? 'Mixer masterGain' : 'Preview &lt;audio&gt;'} · ${tap.ctx?.sampleRate ?? 0} Hz`
                 : '⏳ Sin audio en reproducción. Activá el Live Preview en la consola principal y reproducí una pista.'}
             </div>
           </div>
@@ -968,11 +983,9 @@ import { audioEngine } from '../../core/audio-engine';
     if (!ctx) return;
     const cssSize = 320;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = cssSize * dpr;
-    canvas.height = cssSize * dpr;
+    fitCanvas(canvas, cssSize, cssSize, dpr, 'css');
     canvas.style.width = cssSize + 'px';
     canvas.style.height = cssSize + 'px';
-    ctx.scale(dpr, dpr);
 
     if (!tap) {
       ctx.fillStyle = 'rgba(7, 9, 18, 1)';
@@ -988,7 +1001,10 @@ import { audioEngine } from '../../core/audio-engine';
     } else {
       // Buffers reutilizables (sin allocs en RAF) — Uint8 para los bytes del
       // AnalyserNode, Float32 para el cómputo Pearson en [-1..1].
-      const N_GONIO = tap.analyserGonioL.fftSize;
+      const gonioL = tap.analyserGonioL;
+      const gonioR = tap.analyserGonioR;
+      if (!gonioL || !gonioR) return;
+      const N_GONIO = gonioL.fftSize;
       const N_BAND  = tap.bandAnalysers[0][0].fftSize;
       const bufGonioL = new Uint8Array(N_GONIO);
       const bufGonioR = new Uint8Array(N_GONIO);
@@ -1009,7 +1025,7 @@ import { audioEngine } from '../../core/audio-engine';
           state.stereo.rafId = null;
           return; // skip animation (P0 accessibility)
         }
-        const liveCanvas = el('lissajousCanvas');
+        const liveCanvas = $canvas('lissajousCanvas');
         if (!liveCanvas) { state.stereo.rafId = null; return; }
 
         if (now && _lastFrame && (now - _lastFrame) < _FRAME_INTERVAL) {
@@ -1019,8 +1035,8 @@ import { audioEngine } from '../../core/audio-engine';
         }
         _lastFrame = now || 0;
 
-        tap.analyserGonioL.getByteTimeDomainData(bufGonioL);
-        tap.analyserGonioR.getByteTimeDomainData(bufGonioR);
+        gonioL.getByteTimeDomainData(bufGonioL);
+        gonioR.getByteTimeDomainData(bufGonioR);
         // Pearson global sobre los buffers del goniómetro (para halo pulsante)
         let overallCorr = 0;
         {
@@ -1329,7 +1345,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunCodec')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile(null);
       if (!file) {
-        LGMDM.ui?.showToast?.('Cargá un archivo de audio en la consola para emular el códec.', 'warning', 4000);
+        showToast('Cargá un archivo de audio en la consola para emular el códec.', 'warning', 4000);
         return;
       }
       const codecId = state.codec.activeCodec || 'bypass';
@@ -1415,7 +1431,7 @@ import { audioEngine } from '../../core/audio-engine';
         if (outArea) outArea.style.display = 'block';
         if (status) status.textContent =
           `✓ Códec "${profile.label}" aplicado. ${isp} picos ISP · RMS ${rms.toFixed(1)} dBFS.`;
-        LGMDM.ui?.showToast?.(`Audio procesado con códec ${profile.label}.`, 'success', 3000);
+        showToast(`Audio procesado con códec ${profile.label}.`, 'success', 3000);
         setupABCompare('codec', originalBlob, url);
       } catch (err) {
         if (status) status.textContent = `❌ Error: simulador de códec falló`;
@@ -1448,7 +1464,7 @@ import { audioEngine } from '../../core/audio-engine';
         <canvas id="waterfallCanvas" width="940" height="340" class="pro-waterfall-canvas"></canvas>
         <div id="waterfallStatus" class="pro-waterfall-status">
           ${tap
-            ? `🔊 Tap activo · fuente: ${tap.sourceType === 'mixer' ? 'Mixer masterGain' : 'Preview &lt;audio&gt;'} · FFT ${tap.analyserWaterfall.fftSize} bins · ${tap.ctx.sampleRate} Hz`
+            ? `🔊 Tap activo · fuente: ${tap.sourceType === 'mixer' ? 'Mixer masterGain' : 'Preview &lt;audio&gt;'} · FFT ${tap.analyserWaterfall?.fftSize ?? 0} bins · ${tap.ctx?.sampleRate ?? 0} Hz`
             : '⏳ Sin audio en reproducción. Activá el Live Preview y reproducí una pista para ver el waterfall en vivo.'}
         </div>
       </div>
@@ -1462,11 +1478,9 @@ import { audioEngine } from '../../core/audio-engine';
     const cssW = canvas.clientWidth || 940;
     const cssH = 340;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.floor(cssW * dpr));
-    canvas.height = Math.max(1, Math.floor(cssH * dpr));
+    fitCanvas(canvas, cssW, cssH, dpr, 'css');
     canvas.style.width = cssW + 'px';
     canvas.style.height = cssH + 'px';
-    ctx.scale(dpr, dpr);
 
     state.waterfall.animating = !!tap;
 
@@ -1483,7 +1497,9 @@ import { audioEngine } from '../../core/audio-engine';
       ctx.fillText('Reproducí la pista en la consola principal.', cssW / 2, cssH / 2 + 16);
     } else {
       // Pre-asignar buffers reutilizables (cero alloc dentro del RAF).
-      const bins = tap.analyserWaterfall.frequencyBinCount;
+      const analyserW = tap.analyserWaterfall;
+      if (!analyserW) return;
+      const bins = analyserW.frequencyBinCount;
       const waterfallRow = new Uint8Array(bins);
 
       // Throttle 60 FPS — evita draws duplicados en monitores > 60Hz.
@@ -1507,7 +1523,7 @@ import { audioEngine } from '../../core/audio-engine';
         }
         _lastFrame = now || 0;
 
-        tap.analyserWaterfall.getByteFrequencyData(waterfallRow);
+        analyserW.getByteFrequencyData(waterfallRow);
         drawWaterfallFrame(liveCanvas, ctx, waterfallRow);
 
         state.waterfall.rafId = requestAnimationFrame(tick);
@@ -1515,7 +1531,7 @@ import { audioEngine } from '../../core/audio-engine';
 
       // Pintar la primera fila de inmediato para que la pantalla no quede negra
       // ni un frame antes del primer drawImage.
-      tap.analyserWaterfall.getByteFrequencyData(waterfallRow);
+      analyserW.getByteFrequencyData(waterfallRow);
       drawWaterfallFrame(canvas, ctx, waterfallRow);
       state.waterfall.rafId = requestAnimationFrame(tick);
     }
@@ -1523,7 +1539,7 @@ import { audioEngine } from '../../core/audio-engine';
     // Toggle: arranca o cancela el RAF; nunca deja un ciclo huérfano.
     el('btnToggle3D')?.addEventListener('click', () => {
       if (!tap) {
-        LGMDM.ui?.showToast?.('Necesitás audio en reproducción para activar el waterfall.', 'warning', 3500);
+        showToast('Necesitás audio en reproducción para activar el waterfall.', 'warning', 3500);
         return;
       }
       if (state.waterfall.animating) {
@@ -1533,11 +1549,13 @@ import { audioEngine } from '../../core/audio-engine';
         }
         state.waterfall.animating = false;
       } else {
+        const analyserW = tap.analyserWaterfall;
+        if (!analyserW) return;
         state.waterfall.animating = true;
         const liveCanvas = $canvas('waterfallCanvas');
         const liveCtx = liveCanvas && liveCanvas.getContext('2d');
         if (!liveCanvas || !liveCtx) return;
-        const bins = tap.analyserWaterfall.frequencyBinCount;
+        const bins = analyserW.frequencyBinCount;
         const waterfallRow2 = new Uint8Array(bins);
         let _lastFrameR = 0;
         const _FRAME_INTERVAL_R = 1000 / 60;
@@ -1556,7 +1574,7 @@ import { audioEngine } from '../../core/audio-engine';
             return;
           }
           _lastFrameR = now || 0;
-          tap.analyserWaterfall.getByteFrequencyData(waterfallRow2);
+          analyserW.getByteFrequencyData(waterfallRow2);
           drawWaterfallFrame(c, liveCtx, waterfallRow2);
           state.waterfall.rafId = requestAnimationFrame(tickResume);
         };
@@ -1684,7 +1702,7 @@ import { audioEngine } from '../../core/audio-engine';
             </div>
             <div class="pro-button-stack">
               <button class="pro-primary pro-flex-1" id="btnRunDemask">⚡ Procesar Cross-Demask</button>
-              <button class="pro-action-btn" id="btnApplyDemask" title="Guardar solo los parámetros de slider">💾</button>
+              <button class="pro-action-btn" id="btnApplyDemask" title="Guardar solo los parámetros de slider" aria-label="Guardar parámetros de sliders">💾</button>
             </div>
             <div id="demaskStatus" class="pro-status"></div>
           </div>
@@ -1724,7 +1742,7 @@ import { audioEngine } from '../../core/audio-engine';
 
     el('btnApplyDemask')?.addEventListener('click', () => {
       saveDemaskSettings();
-      LGMDM.ui?.showToast?.('Parámetros de desmascaramiento guardados', 'success', 2500);
+      showToast('Parámetros de desmascaramiento guardados', 'success', 2500);
     });
 
     el('btnRunDemask')?.addEventListener('click', async () => {
@@ -1734,7 +1752,7 @@ import { audioEngine } from '../../core/audio-engine';
       const maskingFile = maskingPicker && maskingPicker.files && maskingPicker.files[0] ? maskingPicker.files[0] : null;
 
       if (!targetFile || !maskingFile) {
-        LGMDM.ui?.showToast?.('Subí tanto el target stem como el masking stem para procesar.', 'warning', 4000);
+        showToast('Subí tanto el target stem como el masking stem para procesar.', 'warning', 4000);
         return;
       }
 
@@ -1767,7 +1785,7 @@ import { audioEngine } from '../../core/audio-engine';
         const metricsLine = formatDspMetrics(metrics);
         const baseMsg = `✓ Desenmascaramiento completado (depth=${depthDb} dB, sens=${(voxPct/100).toFixed(2)})`;
         if (status) status.textContent = metricsLine ? `${baseMsg}. ${metricsLine}` : `${baseMsg}.`;
-        LGMDM.ui?.showToast?.('Cross-demask aplicado con éxito.', 'success', 3500);
+        showToast('Cross-demask aplicado con éxito.', 'success', 3500);
       } catch (err) {
         if (status) status.textContent = `❌ Error: cross-demask falló`;
         LGMDM.errors?.safeToast?.('Cross-demask', err);
@@ -1778,21 +1796,17 @@ import { audioEngine } from '../../core/audio-engine';
   }
 
   async function apiPostDsp(endpoint: string, formData: FormData) {
-    // CRIT-X2: el token viaja SOLO en `Authorization` header (no en DOM,
-    // no en URL, no en logs). El fallback literal 'master_auth_token'
-    // espeja la constante `TOKEN_KEY` exportada de core/api.ts; cambiar
-    // el nombre allí requiere buscar este string también.
-    // TODO: cuando auth.py emita cookie httpOnly, eliminar ambos y usar
-    // `credentials: 'include'`.
+    // CRIT-X2 cerrado: sesión por cookie HttpOnly (credentials:'include'
+    // abajo); el header Authorization ya no se usa (core/api.ts).
     const apiBase = window.safeApiBase();
-    const token = (typeof LGMDM !== 'undefined' && LGMDM.api && typeof LGMDM.api.authToken === 'function')
-      ? LGMDM.api.authToken()
-      : (sessionStorage.getItem('master_auth_token') || '');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+    // Headers centrales (CSRF, sin Content-Type JSON): única fuente
+    // en core/api. El fetch sigue siendo manual para preservar el 404 →
+    // DSP_UNAVAILABLE de abajo (el cliente central lo enmascararía).
+    const headers = buildFormAuthHeaders('POST');
 
     const res = await fetch(`${apiBase}${endpoint}`, {
       method: 'POST',
+      credentials: 'include',
       headers,
       body: formData
     });
@@ -1858,7 +1872,7 @@ import { audioEngine } from '../../core/audio-engine';
 
   function renderTamerTab(container: HTMLElement) {
     const currentFile = getSelectedFile();
-    const currentName = currentFile ? LGMDM.ui.escapeHtml(currentFile.name) : 'Ningún archivo cargado en consola';
+    const currentName = currentFile ? escapeHtml(currentFile.name) : 'Ningún archivo cargado en consola';
     container.innerHTML = `
       <div>
         <h4 class="pro-h4-accent">🎯 Supresor Espectral de Resonancias (Soothe-Style Tamer)</h4>
@@ -1930,7 +1944,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunTamer')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile('tamerFileInput');
       if (!file) {
-        LGMDM.ui?.showToast?.('Por favor selecciona un archivo de audio o carga uno en la consola.', 'warning', 4000);
+        showToast('Por favor selecciona un archivo de audio o carga uno en la consola.', 'warning', 4000);
         return;
       }
       const status = el('tamerStatus');
@@ -1971,7 +1985,7 @@ import { audioEngine } from '../../core/audio-engine';
 
   function renderPhantomSubTab(container: HTMLElement) {
     const currentFile = getSelectedFile();
-    const currentName = currentFile ? LGMDM.ui.escapeHtml(currentFile.name) : 'Ningún archivo cargado en consola';
+    const currentName = currentFile ? escapeHtml(currentFile.name) : 'Ningún archivo cargado en consola';
     container.innerHTML = `
       <div>
         <h4 class="pro-h4-accent">🔊 Generador Psicoacústico de Graves (Phantom Sub Bass)</h4>
@@ -2043,7 +2057,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunPhantom')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile('phantomFileInput');
       if (!file) {
-        LGMDM.ui?.showToast?.('Por favor selecciona un archivo de audio o carga uno en la consola.', 'warning', 4000);
+        showToast('Por favor selecciona un archivo de audio o carga uno en la consola.', 'warning', 4000);
         return;
       }
       const status = el('phantomStatus');
@@ -2084,7 +2098,7 @@ import { audioEngine } from '../../core/audio-engine';
 
   function renderStemSepTab(container: HTMLElement) {
     const currentFile = getSelectedFile();
-    const currentName = currentFile ? LGMDM.ui.escapeHtml(currentFile.name) : 'Ningún archivo cargado en consola';
+    const currentName = currentFile ? escapeHtml(currentFile.name) : 'Ningún archivo cargado en consola';
     container.innerHTML = `
       <div>
         <h4 class="pro-h4-accent">🪄 Separador de Stems por IA (Demucs AI Studio)</h4>
@@ -2136,7 +2150,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunStemSep')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile('stemSepFileInput');
       if (!file) {
-        LGMDM.ui?.showToast?.('Por favor selecciona un archivo de audio o carga uno en la consola.', 'warning', 4000);
+        showToast('Por favor selecciona un archivo de audio o carga uno en la consola.', 'warning', 4000);
         return;
       }
       const status = el('stemSepStatus');
@@ -2168,23 +2182,25 @@ import { audioEngine } from '../../core/audio-engine';
 
         if (status) status.textContent = `Job ID: ${jobId.slice(0, 8)}… separando`;
 
-        const pollInterval = setInterval(async () => {
-          // FIX M-NEW-13: el `await jobRes.json()` (antes línea 2131) estaba
-          // FUERA del try/catch que cubría apiFetch → si json() fallaba,
-          // el callback async rechazaba y setInterval no lo atrapaba
-          // (unhandled rejection). Ahora todo está dentro de un try/catch.
+        // Single-flight recursivo (antes setInterval(async): un poll lento
+        // se solapaba con el siguiente). Timeout acotado por request.
+        let pollTimer: ReturnType<typeof setTimeout> | null = null;
+        const stopPoll = (): void => {
+          if (pollTimer !== null) { clearTimeout(pollTimer); _proIntervals.delete(pollTimer); pollTimer = null; }
+        };
+        const schedulePoll = (): void => {
+          pollTimer = setTimeout(() => { void poll(); }, 1500);
+          _proIntervals.add(pollTimer);
+        };
+        const poll = async (): Promise<void> => {
+          // FIX M-NEW-13: todo el callback dentro de try/catch (un json()
+          // fallido no debe quedar como unhandled rejection).
           try {
-            let jobRes;
-            try {
-              jobRes = await LGMDM.api.client.get(`${apiBase}/job/${jobId}`);
-            } catch (_) {
-              clearInterval(pollInterval); _proIntervals.delete(pollInterval);
-              if (status) status.textContent = `❌ Error: fallo de red consultando el job`;
-              if (btn) btn.disabled = false;
-              return;
-            }
+            const apiClient = LGMDM.api?.client;
+            if (!apiClient) throw new Error('api client no disponible');
+            const jobRes = await apiClient.get(`${apiBase}/job/${jobId}`, { timeoutMs: 5000, maxRetries: 0 });
             if (!jobRes.ok) {
-              clearInterval(pollInterval); _proIntervals.delete(pollInterval);
+              stopPoll();
               if (status) status.textContent = `❌ Error consultando el job: HTTP ${jobRes.status}`;
               if (btn) btn.disabled = false;
               return;
@@ -2195,7 +2211,7 @@ import { audioEngine } from '../../core/audio-engine';
             if (stage) stage.textContent = `${jobData.stage || 'Procesando'} (${pct}%)`;
 
             if (jobData.status === 'done') {
-              clearInterval(pollInterval); _proIntervals.delete(pollInterval);
+              stopPoll();
               if (btn) btn.disabled = false;
               const metrics = readDspMetrics(jobRes);
               const metricsLine = formatDspMetrics(metrics);
@@ -2203,18 +2219,22 @@ import { audioEngine } from '../../core/audio-engine';
                 ? `✓ Stems separados. ${metricsLine}`
                 : '✓ Stems separados con éxito.';
               if (stage) stage.textContent = '✨ ¡Separación completada! Los stems están listos en el sistema.';
-            } else if (jobData.status === 'error') {
-              clearInterval(pollInterval); _proIntervals.delete(pollInterval);
+              return;
+            } else if (jobData.status === 'error' || jobData.status === 'failed') {
+              stopPoll();
               if (btn) btn.disabled = false;
               if (status) status.textContent = `❌ Error: ${jobData.error || 'Fallo en la separación'}`;
+              return;
             }
           } catch (err) {
-            clearInterval(pollInterval); _proIntervals.delete(pollInterval);
+            stopPoll();
             if (btn) btn.disabled = false;
             if (status) status.textContent = `❌ Error: ${(err as Error).message || 'fallo inesperado'}`;
+            return;
           }
-        }, 1500);
-        _proIntervals.add(pollInterval);
+          schedulePoll();
+        };
+        schedulePoll();
 
       } catch (err) {
         if (status) status.textContent = `❌ Error: ${(err as Error).message}`;
@@ -2251,7 +2271,7 @@ import { audioEngine } from '../../core/audio-engine';
     'resonance-tamer':     { cls: 'resonanceTamerWidget',     endpoint: '/dsp/resonance-tamer' },
     'phantom-sub':         { cls: 'phantomSubWidget',         endpoint: '/dsp/phantom-sub' },
     'cross-demask':        { cls: 'crossDemaskWidget',        endpoint: '/dsp/cross-demask' }
-  };
+  } as const;
 
   const _proInstances = new Map();
 
@@ -2283,7 +2303,7 @@ import { audioEngine } from '../../core/audio-engine';
       try { window.removeEventListener('analysis-updated', _analysisUpdatedHandler); } catch (_) {}
       _analysisUpdatedHandler = null;
     }
-    LGMDM.proFeatures.audioTap.teardown();
+    LGMDM.proFeatures?.audioTap?.teardown();
     if (state.stereo && state.stereo.rafId) { cancelAnimationFrame(state.stereo.rafId); state.stereo.rafId = 0; }
     if (state.waterfall && state.waterfall.rafId) { cancelAnimationFrame(state.waterfall.rafId); state.waterfall.rafId = 0; }
     if (state.waterfall) state.waterfall.animating = false;
@@ -2333,24 +2353,31 @@ import { audioEngine } from '../../core/audio-engine';
     }
     try {
       const inst = new Cls();
-      inst.init(canvas, {});
+      inst.init?.(canvas, {});
       _proInstances.set(tabId, inst);
 
       // ── MX-06 — phase-rotation: invocar processAllBands al instanciar ──
       // Helper huérfano que recorre cada banda y llama /dsp/phase-rotation
       // por separado. Solo se dispara si hay un audio cargado en la consola
       // y el widget expone processAllBands en su clase.
-      if (tabId === 'phase-rotation' && typeof Cls.processAllBands === 'function') {
+      const processAllBands = (
+        Cls as ProWidgetClassLike & {
+          processAllBands?: (file: File, bands: unknown[], token?: string) => Promise<Array<Record<string, unknown>>>;
+        }
+      ).processAllBands;
+      if (tabId === 'phase-rotation' && typeof processAllBands === 'function') {
         const file = getSelectedFile();
-        if (file && inst.data && Array.isArray(inst.data.bands) && inst.data.bands.length > 0) {
-          Cls.processAllBands(file, inst.data.bands.slice(), '')
+        const bands = (inst as { data?: { bands?: unknown[] } }).data?.bands;
+        if (file && bands && Array.isArray(bands) && bands.length > 0) {
+          processAllBands(file, bands.slice(), '')
             .then((results: unknown) => {
               if (!Array.isArray(results)) return;
               const okBands = results
                 .filter((r) => r && r.ok)
                 .map((r) => ({ name: r.name, freq_hz: r.freq_hz, angle_deg: r.angle_deg, q: r.q }));
-              if (okBands.length && typeof inst.update === 'function') {
-                inst.update({ bands: okBands });
+              const upd = inst.update;
+              if (okBands.length && typeof upd === 'function') {
+                upd({ bands: okBands });
               }
             })
             .catch((err: unknown) => {
@@ -2491,7 +2518,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunPenalty')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile('loudnessPenaltyFile');
       if (!file) {
-        LGMDM.ui?.showToast?.('Cargá un archivo de audio para simular la penalización.', 'warning', 4000);
+        showToast('Cargá un archivo de audio para simular la penalización.', 'warning', 4000);
         return;
       }
       const codec = $select('penaltyCodec')?.value || 'opus';
@@ -2528,7 +2555,7 @@ import { audioEngine } from '../../core/audio-engine';
           });
         }
         if (status) status.textContent = `✓ Penalty ${penalty.toFixed(2)} dB · ${codec} ${bitrate}kbps`;
-        LGMDM.ui?.showToast?.(`Loudness Penalty: ${penalty.toFixed(2)} dB (${codec} ${bitrate}kbps).`, 'success', 3500);
+        showToast(`Loudness Penalty: ${penalty.toFixed(2)} dB (${codec} ${bitrate}kbps).`, 'success', 3500);
       } catch (err) {
         if (status) status.textContent = `❌ Error: Loudness Penalty falló`;
         LGMDM?.errors?.safeToast?.('Loudness Penalty', err);
@@ -2571,7 +2598,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunTilt')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile('spectralTiltFile');
       if (!file) {
-        LGMDM.ui?.showToast?.('Cargá un archivo de audio para aplicar Spectral Tilt.', 'warning', 4000);
+        showToast('Cargá un archivo de audio para aplicar Spectral Tilt.', 'warning', 4000);
         return;
       }
       const tilt = Number($input('tiltDb')?.value || 0);
@@ -2600,7 +2627,7 @@ import { audioEngine } from '../../core/audio-engine';
           inst.update({ tilt_db: tilt, pivot_hz: pivot, current_spectrum: [] });
         }
         if (status) status.textContent = `✓ Tilt ${tilt.toFixed(1)} dB @ ${pivot} Hz aplicado.`;
-        LGMDM.ui?.showToast?.(`Spectral Tilt aplicado (${tilt.toFixed(1)} dB @ ${pivot} Hz).`, 'success', 3500);
+        showToast(`Spectral Tilt aplicado (${tilt.toFixed(1)} dB @ ${pivot} Hz).`, 'success', 3500);
       } catch (err) {
         if (status) status.textContent = `❌ Error: Spectral Tilt falló`;
         LGMDM?.errors?.safeToast?.('Spectral Tilt', err);
@@ -2671,10 +2698,14 @@ import { audioEngine } from '../../core/audio-engine';
       const refPicker = $input('matchRefFile');
       const refFile = refPicker && refPicker.files && refPicker.files[0] ? refPicker.files[0] : null;
       if (!tgtFile || !refFile) return;
-      const RefWidgetCls = LGMDM?.proFeatures?.referenceMatchWidget;
-      if (typeof RefWidgetCls?.fetchMatch !== 'function') return;
+      const fetchMatch = (
+        LGMDM?.proFeatures?.referenceMatchWidget as
+          | (ProWidgetClassLike & { fetchMatch?: (target: Blob, reference: Blob, opts: { match_amount: number }) => Promise<unknown> })
+          | undefined
+      )?.fetchMatch;
+      if (typeof fetchMatch !== 'function') return;
       const matchAmt = Number($input('matchAmount')?.value || 65) / 100;
-      RefWidgetCls.fetchMatch(tgtFile, refFile, { match_amount: matchAmt })
+      fetchMatch(tgtFile, refFile, { match_amount: matchAmt })
         .then((result: unknown) => {
           const bands = (result as { applied_eq_bands?: unknown[] } | null | undefined)?.applied_eq_bands;
           if (!Array.isArray(bands)) return;
@@ -2694,7 +2725,7 @@ import { audioEngine } from '../../core/audio-engine';
       const refFile = refPicker && refPicker.files && refPicker.files[0] ? refPicker.files[0] : null;
 
       if (!tgtFile || !refFile) {
-        LGMDM.ui?.showToast?.('Por favor selecciona tanto la pista objetivo como la pista de referencia comercial.', 'warning', 4500);
+        showToast('Por favor selecciona tanto la pista objetivo como la pista de referencia comercial.', 'warning', 4500);
         return;
       }
 
@@ -2751,7 +2782,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunDr')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile('drMeterFile');
       if (!file) {
-        LGMDM.ui?.showToast?.('Cargá un archivo de audio para medir el DR.', 'warning', 4000);
+        showToast('Cargá un archivo de audio para medir el DR.', 'warning', 4000);
         return;
       }
       const status = el('drMeterStatus');
@@ -2773,7 +2804,7 @@ import { audioEngine } from '../../core/audio-engine';
           });
         }
         if (status) status.textContent = `✓ DR-${Number(json.dr_score).toFixed(1)} · LRA ${Number(json.lra).toFixed(1)} LU · ${json.genre_classification}`;
-        LGMDM.ui?.showToast?.(`DR Meter: DR-${Number(json.dr_score).toFixed(1)} · ${json.genre_classification}.`, 'success', 3500);
+        showToast(`DR Meter: DR-${Number(json.dr_score).toFixed(1)} · ${json.genre_classification}.`, 'success', 3500);
       } catch (err) {
         if (status) status.textContent = `❌ Error: DR Meter falló`;
         LGMDM?.errors?.safeToast?.('DR Meter', err);
@@ -2845,7 +2876,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunWarmer')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile('saturationFile') || getSelectedFile();
       if (!file) {
-        LGMDM.ui?.showToast?.('Cargá o seleccioná un archivo de audio primero.', 'warning', 4000);
+        showToast('Cargá o seleccioná un archivo de audio primero.', 'warning', 4000);
         return;
       }
       const status = el('warmerStatus');
@@ -2918,7 +2949,7 @@ import { audioEngine } from '../../core/audio-engine';
     el('btnRunPhase')?.addEventListener('click', async () => {
       const file = getActiveOrPickedFile('phaseRotationFile');
       if (!file) {
-        LGMDM.ui?.showToast?.('Cargá un archivo de audio para aplicar Phase Rotation.', 'warning', 4000);
+        showToast('Cargá un archivo de audio para aplicar Phase Rotation.', 'warning', 4000);
         return;
       }
       const freq = Number($input('phaseFreq')?.value || 1000);
@@ -2949,7 +2980,7 @@ import { audioEngine } from '../../core/audio-engine';
           });
         }
         if (status) status.textContent = `✓ Rotación ${angle}° @ ${freq} Hz (Q=${q}) aplicada.`;
-        LGMDM.ui?.showToast?.(`Phase Rotation aplicada (${angle}° @ ${freq} Hz).`, 'success', 3500);
+        showToast(`Phase Rotation aplicada (${angle}° @ ${freq} Hz).`, 'success', 3500);
       } catch (err) {
         if (status) status.textContent = `❌ Error: Phase Rotation falló`;
         LGMDM?.errors?.safeToast?.('Phase Rotation', err);
@@ -3026,9 +3057,7 @@ import { audioEngine } from '../../core/audio-engine';
         try {
           const f = getSelectedFile();
           if (!f) {
-            if (typeof LGMDM.ui.showToast === 'function') {
-              LGMDM.ui.showToast('Cargá un archivo antes de aplicar ISO 226', 'warning', 4000);
-            }
+            showToast('Cargá un archivo antes de aplicar ISO 226', 'warning', 4000);
             return;
           }
           const fd = new FormData();
@@ -3037,9 +3066,9 @@ import { audioEngine } from '../../core/audio-engine';
           fd.append('reference_phon', $select('isoReferencePhon')?.value || '80');
           fd.append('strength', (Number($input('isoStrength')?.value || 50) / 100).toFixed(3));
           await (await apiPostDsp('/dsp/iso-compensation', fd)).json();
-          if (typeof LGMDM.ui.showToast === 'function') LGMDM.ui.showToast('✅ ISO 226 aplicado', 'success');
+          showToast('✅ ISO 226 aplicado', 'success');
         } catch (err) {
-          if (typeof LGMDM.ui.showToast === 'function') LGMDM.ui.showToast(`❌ ${(err as Error).message}`, 'error');
+          showToast(`❌ ${(err as Error).message}`, 'error');
         } finally {
           runBtn.disabled = false;
           runBtn.textContent = '🎚 Aplicar compensación';
@@ -3248,8 +3277,8 @@ import { audioEngine } from '../../core/audio-engine';
 // master-console.ts:256 lo lee (`window.LGMDM?.visualizerRender?.drawWaterfallFrame`)
 // como renderer compartido del waterfall. Antes era opcional (con fallback inline);
 // ahora se expone para que master-console pueda usar la versión del premium-suite.
-const wLGMDM = (window.LGMDM = window.LGMDM || {}) as Record<string, any>;
-const existingVizRender = (wLGMDM.visualizerRender as Record<string, any> | undefined) || {};
+const wLGMDM = lgmdm();
+const existingVizRender = (wLGMDM.visualizerRender as { drawWaterfallFrame?: typeof drawWaterfallFrame } | undefined) || {};
 existingVizRender.drawWaterfallFrame = drawWaterfallFrame;
 wLGMDM.visualizerRender = existingVizRender;
 

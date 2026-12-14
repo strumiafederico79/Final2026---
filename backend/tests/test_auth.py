@@ -50,3 +50,21 @@ def test_auth_me_invalid_token(clean_client):
     """GET /auth/me con token inválido → 401."""
     resp = clean_client.get("/auth/me", headers={"Authorization": "Bearer fake-token-12345"})
     assert resp.status_code == 401
+
+
+def test_corrupt_users_db_fails_loud(tmp_path, monkeypatch):
+    """FIX M1: una DB de usuarios corrupta aborta con 500 al leerla — nunca
+    devuelve {"users": {}} en silencio (un _save posterior borraría la base)."""
+    import pytest
+    from fastapi import HTTPException
+
+    import auth
+
+    bad = tmp_path / "users_db.json"
+    bad.write_text("{esto no es json valido", encoding="utf-8")
+    monkeypatch.setattr(auth, "USERS_DB_PATH", str(bad))
+    with pytest.raises(HTTPException) as excinfo:
+        auth._load_db()
+    assert excinfo.value.status_code == 500
+    # Y el archivo real sigue intacto (no fue pisado por un {} vacío).
+    assert bad.read_text(encoding="utf-8") == "{esto no es json valido"

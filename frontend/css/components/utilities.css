@@ -12,29 +12,12 @@
         padding: var(--space-4);
       }
 
-      .panel-block-note {
-        background: rgba(255, 255, 255, 0.015);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        border-radius: var(--radius-lg);
-        padding: var(--space-4);
-      }
       .full-width {
         width: 100%;
       }
 
-      .stack-row {
-        display: flex;
-        gap: 0.75rem;
-        align-items: center;
-        flex-wrap: wrap;
-      }
-
       .space-top-sm {
         margin-top: 0.75rem;
-      }
-
-      .space-top-md {
-        margin-top: var(--space-4);
       }
 
       .section-header-row {
@@ -143,13 +126,6 @@
         min-width: 110px;
       }
 
-      .loading-placeholder {
-        opacity: 0.65;
-        padding: var(--space-2) var(--space-2);
-        font-size: var(--text-sm);
-        color: var(--ui-muted);
-      }
-
       .skeleton-loader {
         display: flex;
         flex-direction: column;
@@ -196,12 +172,12 @@
       }
       .empty-state-icon,
       .empty-state .big {
-        font-size: 2.4rem;
+        font-size: var(--text-xl);
         opacity: 0.65;
       }
       .empty-state h3 {
         margin: 0;
-        font-size: var(--space-4);
+        font-size: var(--text-lg);
         color: var(--ui-text);
       }
       .empty-state p {
@@ -212,9 +188,9 @@
       }
       .empty-state .btn { margin-top: var(--space-2); }
       .empty-state__hint {
-        font-size: 0.75rem;
+        font-size: var(--text-sm);
         color: var(--ui-faint);
-        font-family: var(--ui-font-mono, monospace);
+        font-family: var(--mono);
       }
       .empty-state.drop-zone-active {
         border-color: var(--ui-accent);
@@ -291,10 +267,6 @@
 
       .hidden-panel {
         display: none;
-      }
-
-      .detail-panel {
-        margin-bottom: var(--space-3);
       }
 
       .details-summary {
@@ -396,10 +368,6 @@
         margin-bottom: 0;
       }
 
-      .mb-base {
-        margin-bottom: var(--space-2);
-      }
-
       .divider-top-lg {
         margin-top: var(--space-3);
         border-top: 1px solid var(--ui-border);
@@ -411,10 +379,6 @@
         color: var(--ui-muted);
         line-height: 1.4;
         margin-bottom: var(--space-2);
-      }
-
-      .mt-base {
-        margin-top: var(--space-2);
       }
 
       .mt-lg {
@@ -477,7 +441,7 @@
 
       .canvas-block {
         width: 100%;
-        height: 50px;
+        height: var(--canvas-xs);
         background: var(--ui-surface-2, #0d0d1a);
         border-radius: 5px;
         display: block;
@@ -513,12 +477,6 @@
         display: flex;
         align-items: center;
         gap: var(--space-2);
-      }
-
-      .stack-xxs {
-        display: flex;
-        flex-direction: column;
-        gap: 0;
       }
 
       .range-value {
@@ -558,14 +516,6 @@
         border-radius: var(--radius-sm);
       }
 
-      .ref-metrics {
-        display: flex;
-        gap: var(--space-2);
-        flex-wrap: wrap;
-        font-size: var(--text-xs);
-        font-family: var(--mono);
-      }
-
       .range-compact {
         width: 70px;
       }
@@ -592,14 +542,6 @@
 
       .link-inline:hover {
         color: rgba(167, 139, 250, 0.95);
-      }
-
-      .select-field {
-        margin-top: var(--space-1);
-      }
-
-      .select-field--spaced {
-        margin-bottom: var(--space-2);
       }
 
       .field-group.accent2 input {
@@ -642,7 +584,7 @@
         border: 1px solid var(--ui-border);
         border-radius: var(--radius-md);
         color: var(--ui-text);
-        padding: var(--space-2) var(--space-2);
+        padding: 6px 12px;
         text-align: center;
         font-size: var(--text-xs);
         font-weight: 600;
@@ -651,10 +593,10 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        min-height: 32px;
-        display: inline-flex;
+        min-height: 38px;
+        display: flex;
         align-items: center;
-        justify-content: center;
+        justify-content: flex-start;
       }
 
       .preset-btn:hover,
@@ -705,20 +647,6 @@
       .delta.down {
         background: rgba(232, 48, 32, 0.15);
         color: var(--ui-danger);
-      }
-
-      /* ─ Workflow rail ─ */
-      .process-stack {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-      }
-
-      /* ─ content-grid ─ */
-      .content-grid > .meters-wrap,
-      .content-grid > .empty-state,
-      .content-grid > .preview-wrap {
-        min-width: 0;
       }
 
       /* ─ Studio process card override in the main content ─ */

@@ -1,3 +1,4 @@
+import { lgmdm } from '../../core/lgmdm';
 // index.ts — pro suite tab wrappers (compliance/abx/codec/waterfall)
 
 import { escapeHtml } from '../../core/ui';
@@ -5,9 +6,7 @@ import { escapeHtml } from '../../core/ui';
 type RenderFn = (container: HTMLElement, metrics?: unknown) => void;
 type DelegatedFn = ((container: HTMLElement, metrics?: unknown) => void) | undefined;
 
-function lgmdm(): { proFeatures?: { tabs?: Record<string, RenderFn> } } {
-  return (window as Window & { LGMDM?: { proFeatures?: { tabs?: Record<string, RenderFn> } } }).LGMDM || {};
-}
+// lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 
 function emptyState(tabName: string): string {
   return `<div class="empty-state" role="alert">
@@ -19,8 +18,13 @@ function emptyState(tabName: string): string {
 
 function getDelegatedFn(name: string): DelegatedFn {
   // The 34-premium-suite module sets these globals; read fresh at call time.
-  const fn = (window as unknown as Record<string, unknown>)[name];
-  return typeof fn === 'function' ? (fn as DelegatedFn) : undefined;
+  switch (name) {
+    case '_lgmdmRenderComplianceTab': return window._lgmdmRenderComplianceTab;
+    case '_lgmdmRenderAbxTab': return window._lgmdmRenderAbxTab;
+    case '_lgmdmRenderCodecTab': return window._lgmdmRenderCodecTab;
+    case '_lgmdmRenderWaterfallTab': return window._lgmdmRenderWaterfallTab;
+    default: return undefined;
+  }
 }
 
 function makeTabRenderer(tabName: string, delegatedGlobalName: string): RenderFn {
