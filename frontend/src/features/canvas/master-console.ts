@@ -699,7 +699,7 @@ interface ConsoleState {
     }
         byId('consoleABMaster')?.addEventListener('click',()=>setAB('master')); byId('consoleABOriginal')?.addEventListener('click',()=>setAB('original')); byId('consoleABToggle')?.addEventListener('click',toggleAB);
     document.querySelectorAll('.lg-stage-card').forEach((btn: Element) => btn.addEventListener('click', () => toggleStage((btn as HTMLElement).dataset.stage as 'input' | 'comp' | 'stereo' | 'limiter')));
-    document.querySelectorAll('.lg-chain-node').forEach((btn: Element) => btn.addEventListener('click', () => (document.querySelector(`.sidebar-tab[data-pane="${(btn as HTMLElement).dataset.pane}"]`) as HTMLElement | null)?.click()));
+    // FIX revisión: query .lg-chain-node eliminada (clase inexistente en el DOM).
     byId('consoleShowChain')?.addEventListener('click', () => (document.querySelector('.sidebar-tab[data-pane="pane-cadena"]') as HTMLElement | null)?.click());
     byId('btnAnalyze')?.addEventListener('click',()=>setStatus('Analizando audio…',true)); byId('btnMasterAsync')?.addEventListener('click',()=>setStatus('Mastering en cola…',true)); byId('btnMasterSync')?.addEventListener('click',()=>setStatus('Mastering en proceso…',true));
     byId('fileInput')?.addEventListener('change',syncTrackInfo);

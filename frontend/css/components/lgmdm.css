@@ -75,7 +75,6 @@
   gap: var(--space-2);
 }
 
-.lg-chain-control-strip,
 .lg-console-transport {
   display: flex;
   flex-wrap: wrap;
@@ -87,9 +86,6 @@
   background: var(--ui-surface);
 }
 
-.lg-stage-card,
-.lg-chain-node,
-.lg-mini-btn,
 .lg-transport-btn,
 .lg-ghost-btn,
 .lg-primary-btn {
@@ -101,12 +97,6 @@
   font-weight: 800;
   letter-spacing: .05em;
   padding: 8px var(--space-2);
-}
-
-.lg-chain-node.active {
-  color: var(--ui-accent);
-  border-color: color-mix(in srgb, var(--ui-accent) 42%, var(--ui-border));
-  background: color-mix(in srgb, var(--ui-accent) 8%, var(--ui-panel));
 }
 
 .lg-primary-btn {
@@ -146,19 +136,6 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, .02), transparent);
 }
 
-.lg-chain-node {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex: 1 1 135px;
-  min-width: 110px;
-  text-align: left;
-}
-
-.lg-chain-node.output {
-  color: var(--ui-accent-2);
-}
-
 .analysis-workspace.active {
   display: grid;
   gap: var(--space-2);
@@ -169,161 +146,10 @@
   gap: var(--space-2);
 }
 
-#auth-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  background: rgba(8, 11, 20, 0.88);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-6);
-}
-
-#auth-overlay.hidden,
 .hidden,
 .lgjs-hidden,
 .hidden-panel {
   display: none;
-}
-
-.auth-box {
-  width: min(420px, 94vw);
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-8);
-  box-shadow: var(--shadow-modal);
-  position: relative;
-  z-index: 1;
-  box-sizing: border-box;
-}
-
-.auth-logo {
-  font-size: var(--text-lg);
-  font-weight: 800;
-  letter-spacing: -.02em;
-  color: var(--ui-text);
-  text-align: center;
-  margin-bottom: var(--space-5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .5rem;
-}
-
-.auth-tabs {
-  display: flex;
-  gap: var(--space-1);
-  margin-bottom: var(--space-5);
-  background: var(--ui-panel);
-  padding: 4px;
-  border-radius: var(--radius);
-  border: 1px solid var(--ui-border-2);
-}
-
-.auth-tab {
-  flex: 1;
-  padding: .65rem .8rem;
-  border-radius: var(--radius-md);
-  border: none;
-  background: transparent;
-  color: var(--ui-muted, var(--ui-muted));
-  font-size: var(--text-base);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background .18s ease, color .18s ease;
-  text-align: center;
-}
-
-.auth-tab:hover {
-  color: var(--ui-text);
-  background: var(--ui-panel-strong);
-}
-
-.auth-tab.active {
-  background: var(--ui-accent-ghost);
-  color: var(--ui-text);
-  border: 1px solid var(--ui-border-strong);
-  box-shadow: var(--shadow-sm);
-  font-weight: 700;
-}
-
-.auth-form {
-  display: flex;
-  flex-direction: column;
-  gap: .9rem;
-}
-
-.auth-form input {
-  width: 100%;
-  padding: .75rem var(--space-4);
-  border-radius: var(--radius);
-  border: 1px solid var(--ui-border);
-  background: var(--ui-surface-2);
-  color: var(--ui-text, var(--ui-text));
-  font-size: var(--text-base);
-  outline: none;
-  transition: border-color .18s, box-shadow .18s;
-  box-sizing: border-box;
-}
-
-.auth-form input:focus-visible {
-  border-color: var(--ui-accent);
-  box-shadow: 0 0 0 3px var(--ui-accent-ghost);
-}
-
-.auth-form input::placeholder {
-  color: var(--ui-muted, var(--ui-muted));
-}
-
-.auth-submit {
-  width: 100%;
-  padding: .75rem var(--space-4);
-  border-radius: var(--radius);
-  border: 1px solid var(--ui-border-strong);
-  background: var(--ui-accent);
-  color: var(--ui-text-on-accent);
-  font-weight: 800;
-  font-size: var(--text-base);
-  cursor: pointer;
-  transition: transform .18s ease, box-shadow .18s ease;
-  box-shadow: var(--shadow-sm);
-  margin-top: .4rem;
-  text-align: center;
-}
-
-.auth-submit:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-elev);
-}
-
-.auth-submit:disabled {
-  opacity: .5;
-  cursor: not-allowed;
-}
-
-.auth-msg {
-  padding: .65rem .85rem;
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  text-align: center;
-  margin-top: .4rem;
-  line-height: 1.4;
-}
-
-.auth-msg.error {
-  background: color-mix(in srgb, var(--ui-danger) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ui-danger) 35%, transparent);
-  color: var(--ui-danger);
-}
-
-.auth-msg.success {
-  background: color-mix(in srgb, var(--ui-good) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ui-good) 35%, transparent);
-  color: var(--ui-good);
 }
 
 #auth-user-bar {

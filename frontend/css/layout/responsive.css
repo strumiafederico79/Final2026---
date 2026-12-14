@@ -209,7 +209,6 @@
     font-size: var(--text-xs);
   }
 
-  .lg-chain-control-strip,
   .lg-console-transport {
     padding: 8px;
     gap: var(--space-1);

@@ -265,7 +265,7 @@ body::before {
 /* ─────────────────────────────────────────────────────────────
    4. RACK MODULES & PROCESS CARDS (FROSTED GLASS HARDWARE)
    ───────────────────────────────────────────────────────────── */
-.process-card, .control-card, .panel-block, .panel-block-secondary, .lg-stage-card, .ai-panel {
+.process-card, .control-card, .panel-block, .panel-block-secondary, .ai-panel {
   background: linear-gradient(175deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 35%, rgba(0, 0, 0, 0.4) 100%), var(--ui-surface) !important;
   border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-lg) !important;
@@ -288,7 +288,7 @@ body::before {
     0 0 35px var(--ui-accent-ghost) !important;
 }
 
-.process-card::before, .lg-stage-card::before {
+.process-card::before {
   content: "";
   position: absolute;
   inset: var(--space-3) auto var(--space-3) 0;
@@ -522,7 +522,7 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* Secondary & Ghost Buttons */
-.btn, .lg-ghost-btn, .lg-mini-btn, .lg-transport-btn, .btn-secondary {
+.btn, .lg-ghost-btn, .lg-transport-btn, .btn-secondary {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
   border: 1px solid var(--ui-border) !important;
   color: var(--ui-text-soft) !important;
@@ -533,7 +533,6 @@ input[type="range"]:active::-moz-range-thumb {
 
 .btn:not(:disabled):hover,
 .lg-ghost-btn:not(:disabled):hover,
-.lg-mini-btn:not(:disabled):hover,
 .lg-transport-btn:not(:disabled):hover,
 .btn-secondary:not(:disabled):hover {
   border-color: var(--ui-accent) !important;

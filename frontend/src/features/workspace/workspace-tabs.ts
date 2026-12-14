@@ -85,11 +85,9 @@ function initWorkspaceTabs(): void {
     }, { signal });
   });
 
-  // Chain buttons jump back to Console while opening the requested pane.
-  document.querySelectorAll<HTMLElement>('.lg-chain-node[data-pane], .lg-chain-control-strip [data-stage]').forEach((el) => {
-    el.addEventListener('click', () => setWorkspace('console'), { signal });
-  });
-
+  // FIX revisión: bloque .lg-chain-node/.lg-chain-control-strip eliminado
+  // (esas clases no existen en el DOM; el wiring real es initSignalFlowRibbon
+  // sobre .dsp-node en master-visual-suite).
   ensurePlaceholder('presetGrid', 'Los presets aparecerán aquí cuando estén disponibles.');
 
   // Build the preset workspace from the already-wired preset buttons.

@@ -364,21 +364,8 @@
   overflow: hidden;
 }
 
-/* ── Chain (componente reactivo de masterización) ── */
-.lg-chain {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-1);
-  align-items: stretch;
-  padding: 8px;
-  background: var(--ui-panel-strong);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius);
-}
-.lg-chain-panel { flex: 1; min-width: 0; }
-.lg-chain-arrow {
-  display: none;
-}
+/* FIX revisión: bloque .lg-chain/.lg-chain-panel/.lg-chain-arrow eliminado
+   (0 elementos en index.html ni creación dinámica en src). */
 
 /* ── Mixer side panel ── */
 .mxr-side-panel {
