@@ -110,7 +110,7 @@
       }
       .btn-automaster {
         background: linear-gradient(135deg, var(--ui-warn-2) 0%, var(--ui-warn) 50%, color-mix(in srgb, var(--ui-warm-soft) 95%, transparent) 100%);
-        color: var(--ui-bg, #0a0907);
+        color: var(--ui-bg, #070812);
         font-weight: 700;
         box-shadow: 0 2px 14px color-mix(in srgb, var(--ui-warm-soft) 22%, transparent);
         position: relative;

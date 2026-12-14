@@ -79,5 +79,7 @@
   --z-handle:      400;   /* resize handles */
   --z-insert-rack: 1000;  /* pro insert rack flotante */
   --z-toast:       1100;  /* toast notifications */
+  --z-ai-fab:      1100;  /* FAB AI (mismo nivel que toast) */
+  --z-ai-panel:    1150;  /* panel AI flotante (sobre FAB/toast) */
   --z-modal:       1200;  /* modals (auth, pro-overlay) */
 }

@@ -26,7 +26,7 @@
         /* L2.1: hit-area 24px; banda visual de 4px vía background-clip (sin cambio visual) */
         height: 24px;
         box-sizing: border-box;
-        padding: calc((24px - var(--lg-range-h, 4px)) / 2) 0;
+        padding: calc((var(--space-6) - var(--lg-range-h, 4px)) / 2) 0;
         background-clip: content-box;
         border-radius: 2px;
         cursor: pointer;
@@ -129,7 +129,7 @@
         /* L2.1: hit-area 24px; banda visual de 4px vía background-clip (sin cambio visual) */
         height: 24px;
         box-sizing: border-box;
-        padding: calc((24px - var(--lg-range-h, 4px)) / 2) 0;
+        padding: calc((var(--space-6) - var(--lg-range-h, 4px)) / 2) 0;
         background-clip: content-box;
         border-radius: 2px;
         background: linear-gradient(90deg, var(--ui-warn) var(--pct, 30%), var(--ui-surface-3) var(--pct, 30%));

@@ -4,7 +4,7 @@
         position: fixed;
         right: var(--space-6);
         bottom: var(--space-6);
-        z-index: 1100;
+        z-index: var(--z-ai-fab, 1100);
         width: 52px;
         height: 52px;
         border-radius: 50%;
@@ -33,7 +33,7 @@
         position: fixed;
         right: var(--space-6);
         bottom: var(--space-8);
-        z-index: 1150;
+        z-index: var(--z-ai-panel, 1150);
         width: 370px;
         max-width: calc(100vw - var(--space-8));
         height: min(540px, calc(100vh - 8rem));

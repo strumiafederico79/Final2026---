@@ -153,7 +153,7 @@
 .auth-logout-btn {
   height: 26px;
   padding: 0 8px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm, 6px);
   font-size: var(--text-sm);
   font-weight: 700;
   cursor: pointer;
@@ -169,14 +169,14 @@
   justify-content: center;
   height: 26px;
   padding: 0 8px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm, 6px);
   border: 1px solid var(--ui-warn-glow);
   background: var(--ui-warn-glow);
   color: var(--ui-warn);
   font-size: var(--text-sm);
   font-weight: 700;
   cursor: pointer;
-  transition: all .18s ease;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke .18s ease;
 }
 
 .auth-admin-btn:hover,

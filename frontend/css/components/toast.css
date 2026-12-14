@@ -5,8 +5,8 @@
 
 .toast-container {
   position: fixed;
-  top: 1rem;
-  right: 1rem;
+  top: var(--space-4);
+  right: var(--space-4);
   z-index: var(--z-toast, 1100);
   display: flex;
   flex-direction: column;
@@ -17,7 +17,7 @@
 
 .toast {
   pointer-events: auto;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem var(--space-4);
   border-radius: 10px;
   font-size: var(--text-md);
   font-weight: 600;

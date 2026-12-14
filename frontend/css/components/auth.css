@@ -16,7 +16,7 @@
   background: linear-gradient(145deg, rgba(16, 22, 38, 0.95), rgba(24, 28, 50, 0.95));
   border: 1px solid rgba(125, 232, 255, 0.22);
   border-radius: 22px;
-  padding: 2.2rem 2rem;
+  padding: 2.2rem var(--space-8);
   box-shadow:
     0 30px 80px rgba(0, 0, 0, 0.7),
     0 0 45px rgba(66, 232, 255, 0.07);
@@ -76,7 +76,7 @@
   font-weight: 600;
   border-radius: 9px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease;
   text-align: center;
 }
 
@@ -96,7 +96,7 @@
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .form-group {
@@ -114,14 +114,14 @@
 
 .form-input {
   width: 100%;
-  padding: 0.8rem 1rem;
+  padding: 0.8rem var(--space-4);
   border-radius: 11px;
   border: 1px solid rgba(125, 232, 255, 0.22);
   background: rgba(13, 19, 36, 0.85);
   color: #f1f5f9;
   font-size: var(--text-lg);
   outline: none;
-  transition: all 0.2s ease;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease;
 }
 
 .form-input:focus {
@@ -141,7 +141,7 @@
 
 .auth-submit-btn {
   width: 100%;
-  padding: 0.85rem 1rem;
+  padding: 0.85rem var(--space-4);
   margin-top: 0.4rem;
   border-radius: 11px;
   border: 1px solid rgba(92, 232, 255, 0.4);
@@ -151,7 +151,7 @@
   font-weight: 800;
   letter-spacing: 0.02em;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease;
   box-shadow: 0 4px 18px rgba(66, 217, 255, 0.28);
 }
 
@@ -250,12 +250,12 @@ body.login-page {
     radial-gradient(800px 500px at 85% 90%, rgba(82, 242, 189, 0.08), transparent 60%),
     linear-gradient(145deg, #070913 0%, #0d1222 100%);
   color: #f1f5f9;
-  padding: 1.5rem;
+  padding: var(--space-6);
   overflow-x: hidden;
 }
 
 .noscript-card {
-  margin: 2rem auto;
+  margin: var(--space-8) auto;
   max-width: 420px;
   text-align: center;
 }

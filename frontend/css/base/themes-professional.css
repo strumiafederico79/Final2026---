@@ -236,6 +236,13 @@
   --ui-accent2-ghost: rgba(85,88,187,.09);
   --ui-surface-ghost: rgba(0,0,0,.04);
   --ui-shadow: 0 14px 32px rgba(18,32,44,.10);
+  /* FIX revisión M9 (agente 3): --shadow-* no se redeclaraban en light y el
+     tema claro heredaba las sombras dark (rgba(0,0,0,.4-.5)) — demasiado
+     duras sobre fondo claro. Mismas estructuras, alfa suave. */
+  --shadow-sm:    0 1px 3px rgba(18,32,44,.10);
+  --shadow:       0 4px 16px rgba(18,32,44,.10);
+  --shadow-elev:  0 8px 24px rgba(18,32,44,.12);
+  --shadow-modal: 0 16px 40px rgba(18,32,44,.15);
   --ui-heading-warm: #7a6a42;
   --ui-text-warm: #3a2f1a;
   --ui-text-on-accent: #ffffff;

@@ -15,7 +15,7 @@
 .rt-row label, .ps-grid label, .ic-grid label, .cd-controls label, .cd-stems label {
   display: block;
   font-size: var(--text-sm);
-  color: var(--ui-muted, #94a3b8);
+  color: var(--ui-muted, #8995b0);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin-bottom: var(--space-1);
@@ -61,7 +61,7 @@
 .rt-row output, .ps-grid output, .ic-grid output, .cd-controls output {
   display: block;
   font-size: var(--text-sm);
-  color: var(--ui-accent, #42e8ff);
+  color: var(--ui-accent, #23e7ff);
   font-family: var(--mono);
   text-align: right;
   margin-top: 0.15rem;
@@ -70,7 +70,7 @@
 .ic-select, .cd-select {
   width: 100%;
   background: rgba(255, 255, 255, 0.04);
-  color: var(--ui-text, #eef3ff);
+  color: var(--ui-text, #f4f7ff);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
@@ -95,7 +95,7 @@
   align-items: center;
   margin-top: var(--space-2);
   font-size: var(--text-sm);
-  color: var(--ui-muted, #94a3b8);
+  color: var(--ui-muted, #8995b0);
   font-family: var(--mono);
 }
 
@@ -103,7 +103,7 @@
 .ps-harmonics > label {
   display: block;
   font-size: var(--text-sm);
-  color: var(--ui-muted, #94a3b8);
+  color: var(--ui-muted, #8995b0);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin-bottom: var(--space-1);
@@ -115,16 +115,16 @@
   border-radius: var(--radius-md);
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
-  color: var(--ui-muted, #94a3b8);
+  color: var(--ui-muted, #8995b0);
   font-size: var(--text-sm);
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.18s, color 0.18s, border-color 0.18s, transform 0.18s;
 }
-.ps-pill:hover { color: var(--ui-text, #eef3ff); border-color: var(--ui-accent, #42e8ff); }
+.ps-pill:hover { color: var(--ui-text, #f4f7ff); border-color: var(--ui-accent, #23e7ff); }
 .ps-pill.active {
   background: rgba(92, 232, 255, 0.15);
-  border-color: var(--ui-accent, #42e8ff);
+  border-color: var(--ui-accent, #23e7ff);
   color: #fff;
 }
 
@@ -134,7 +134,7 @@
   border: 1px dashed rgba(125, 232, 255, 0.3);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
-  color: var(--ui-muted, #94a3b8);
+  color: var(--ui-muted, #8995b0);
   font-family: var(--mono);
   text-align: center;
 }
@@ -151,7 +151,7 @@
 }
 .cd-apply:disabled {
   background: rgba(255, 255, 255, 0.08);
-  color: var(--ui-muted, #94a3b8);
+  color: var(--ui-muted, #8995b0);
   cursor: not-allowed;
   box-shadow: none;
 }
@@ -159,14 +159,14 @@
 
 .rt-bypass, .ps-bypass, .ic-bypass, .cd-bypass {
   font-size: var(--text-sm);
-  color: var(--ui-muted, #94a3b8);
+  color: var(--ui-muted, #8995b0);
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   cursor: pointer;
 }
 .rt-bypass input, .ps-bypass input, .ic-bypass input, .cd-bypass input {
-  accent-color: var(--ui-accent, #42e8ff);
+  accent-color: var(--ui-accent, #23e7ff);
 }
 
 /* FIX MX-12 — hint de stems faltantes (warning gate para Apply) */
@@ -178,7 +178,7 @@
   border-radius: var(--radius-sm);
   background: rgba(255, 184, 0, 0.08);
   border: 1px solid rgba(255, 184, 0, 0.28);
-  color: var(--ui-warn, #ffb800);
+  color: var(--ui-warn, #ffbd4a);
 }
 .cd-stem-hint[hidden] { display: none; }
 

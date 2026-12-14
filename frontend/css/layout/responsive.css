@@ -57,7 +57,7 @@
 
   /* Inputs */
   input[type="range"] {
-    height: var(--lg-range-h, 8px);
+    height: var(--lg-range-h, 4px);
   }
 
   .live-spectrum-wrap canvas,
@@ -75,7 +75,10 @@
 @media (max-width: 599px) {
   html, body {
     font-size: var(--text-base);
-    overflow-x: hidden;
+    /* FIX revisión M7 (agente 2): clip en vez de hidden — hidden convierte
+       a html/body en scroll container y puede romper position:sticky;
+       clip recorta igual sin crear scroll container. */
+    overflow-x: clip;
   }
 
   /* HEADER */
@@ -108,17 +111,20 @@
     font-size: var(--text-lg);
   }
 
+  /* ≤1100px (comentario original): el chip CPU/RAM cede espacio para que
+     SUITE PRO/RACK/TEMA nunca queden fuera de pantalla a la derecha.
+     FIX revisión M8 (agente 2): el @media (max-width:1100px) venía anidado
+     dentro de este bloque ≤599px — redundante (599 ⊂ 1100): las reglas
+     quedan inline en el breakpoint que ya las gobierna (≤599). OJO: el
+     comportamiento NO cambia; si se quisiera ocultar el chip hasta 1100px,
+     hay que sacar estas reglas de acá y ponerlas en un @media propio. */
+  .system-stats {
+    display: none !important;
+  }
+
   /* F5.9 — En ≤360px: header sin texto, solo iconos. Oculta historyToggleBtn
      (icon-only clock) para liberar espacio. Mantiene theme-switcher-btn
      + logout-btn como iconos accesibles via aria-label. */
-  /* ≤1100px: el chip CPU/RAM cede espacio para que SUITE PRO/RACK/TEMA
-     nunca queden fuera de pantalla a la derecha del header. */
-  @media (max-width: 1100px) {
-    .system-stats {
-      display: none !important;
-    }
-  }
-
   @media (max-width: 360px) {
     .header-btn > span:not([aria-hidden]) {
       display: none;
@@ -415,8 +421,8 @@
 
   /* from pro-insert-rack.css (floating) */
   .pro-insert-rack--floating {
-    left: 16px;
-    top: 16px;
+    left: var(--space-4);
+    top: var(--space-4);
     width: calc(100vw - 32px);
   }
 

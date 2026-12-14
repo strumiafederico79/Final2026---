@@ -32,7 +32,7 @@
 
       label:has(> input[type="checkbox"]:checked) {
         border-color: var(--ui-warn);
-        background: var(--ui-warn-glow, color-mix(in srgb, var(--ui-warm) 10%, transparent));
+        background: var(--ui-warn-glow, rgba(251, 191, 36, 0.15));
         color: var(--ui-text);
       }
 /* Base desktop styling for .app-footer */
@@ -40,7 +40,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 16px;
+  padding: 8px var(--space-4);
   background: var(--ui-surface);
   border-top: 1px solid var(--ui-border);
   color: var(--ui-muted);
@@ -66,6 +66,8 @@
 .sr-only-focusable:focus,
 .sr-only-focusable:active {
   position: static;
+  /* FIX revisión M5 (agente 2): el focus vuelve el skip-link a flujo
+     (position: static); su z-index anterior era ignorado — fuera. */
   width: auto;
   height: auto;
   padding: var(--space-2) var(--space-4);
@@ -75,7 +77,8 @@
   white-space: normal;
   background: var(--ui-warn);
   color: var(--ui-bg);
-  z-index: var(--z-modal, 1200);
+  /* FIX revisión M5 (agente 2): antes había acá z-index: var(--z-modal, 1200)
+     — position:static (arriba) lo ignoraba: declaración muerta, fuera. */
 }
 
 /* FIX revisión: overlay <noscript> de index.html (MAJ-2/CSP: sin inline
@@ -89,7 +92,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2rem;
+  padding: var(--space-8);
   font-family: var(--sans);
   z-index: 2147483647;
 }

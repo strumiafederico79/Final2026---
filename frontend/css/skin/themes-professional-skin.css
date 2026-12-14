@@ -106,7 +106,7 @@ body::before {
   border: 1px solid var(--ui-border) !important;
   color: var(--ui-text-soft) !important;
   border-radius: var(--radius-md)!important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
 
@@ -178,7 +178,7 @@ body::before {
   background: rgba(255, 42, 95, 0.12) !important;
   border: 1px solid rgba(255, 42, 95, 0.3) !important;
   color: #ff5e8a !important;
-  transition: all 0.2s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
 }
 
 .auth-logout-btn:hover {
@@ -192,7 +192,7 @@ body::before {
   background: rgba(255, 184, 0, 0.12) !important;
   border: 1px solid rgba(255, 184, 0, 0.3) !important;
   color: #ffbd4a !important;
-  transition: all 0.2s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
 }
 
 .auth-admin-btn:hover {
@@ -223,7 +223,7 @@ body::before {
   font-weight: 600 !important;
   color: var(--ui-muted) !important;
   border: 1px solid transparent !important;
-  transition: all 0.2s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
 }
 
 .sidebar-tab:hover {
@@ -339,13 +339,13 @@ input[type="range"] {
      (antes height:6px anulaba el hit-area de forms.css por !important). */
   height: 24px !important;
   box-sizing: border-box !important;
-  padding: calc((24px - var(--lg-range-h)) / 2) 0 !important;
+  padding: calc((var(--space-6) - var(--lg-range-h)) / 2) 0 !important;
   background-clip: content-box !important;
   border-radius: 3px!important;
   background: linear-gradient(90deg, var(--ui-accent) var(--pct, 30%), rgba(255, 255, 255, 0.08) var(--pct, 30%)) !important;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 10px var(--ui-accent-ghost) !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -432,7 +432,7 @@ input[type="range"]:active::-moz-range-thumb {
   position: relative !important;
   cursor: pointer !important;
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95), 0 1px 2px rgba(255, 255, 255, 0.06) !important;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
   flex-shrink: 0 !important;
   outline: none !important;
 }
@@ -508,7 +508,7 @@ input[type="range"]:active::-moz-range-thumb {
   border-radius: var(--radius-md)!important;
   box-shadow: 0 0 28px var(--ui-accent-ghost), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.35) !important;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
   position: relative;
   overflow: hidden;
 }
@@ -528,7 +528,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: var(--ui-text-soft) !important;
   border-radius: var(--radius-sm)!important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .btn:not(:disabled):hover,
@@ -551,7 +551,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: var(--ui-text-soft) !important;
   font-weight: 700 !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 3px 8px rgba(0, 0, 0, 0.45) !important;
-  transition: all 0.2s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
 }
 
 .preset-btn:hover,
@@ -624,7 +624,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: var(--ui-muted) !important;
   background: rgba(255, 255, 255, 0.02) !important;
   border: 1px solid transparent !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .lg-workspace-workspace-tab:hover {
@@ -662,7 +662,7 @@ input[type="range"]:active::-moz-range-thumb {
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   border-radius: var(--radius-lg, 14px)!important;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-  padding: 16px !important;
+  padding: var(--space-4) !important;
   position: relative !important;
   gap: 12px !important;
 }
@@ -681,15 +681,15 @@ input[type="range"]:active::-moz-range-thumb {
   pointer-events: none !important;
   z-index: 2 !important;
 }
-.lg-console::before { top: 9px !important; left: 10px !important; }
-.lg-console::after { top: 9px !important; right: 10px !important; }
+.lg-console::before { top: 9px !important; left: var(--space-2) !important; }
+.lg-console::after { top: 9px !important; right: var(--space-2) !important; }
 
 /* Console Topbar — Brushed Machined Header */
 .lg-console-topbar {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.35) 100%), #0e121e !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: var(--radius-md)!important;
-  padding: var(--space-2) 16px !important;
+  padding: var(--space-2) var(--space-4) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 8px rgba(0, 0, 0, 0.6) !important;
 }
 
@@ -742,10 +742,10 @@ input[type="range"]:active::-moz-range-thumb {
   font-size: var(--text-sm) !important;
   letter-spacing: 0.12em !important;
   border-radius: var(--radius-sm)!important;
-  padding: 8px 16px !important;
+  padding: 8px var(--space-4) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.5) !important;
   cursor: pointer !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .lg-console-actions .lg-ghost-btn:hover {
@@ -767,7 +767,7 @@ input[type="range"]:active::-moz-range-thumb {
   padding: 8px 22px !important;
   box-shadow: 0 0 24px var(--ui-accent-ghost), 0 4px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
   cursor: pointer !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .lg-console-actions .lg-primary-btn:hover {
@@ -949,7 +949,7 @@ input[type="range"]:active::-moz-range-thumb {
 .lg-meter-pair {
   display: flex !important;
   justify-content: center !important;
-  gap: 16px !important;
+  gap: var(--space-4) !important;
   margin: var(--space-2) 0 !important;
   flex: 1 !important;
   align-items: stretch !important;
@@ -978,7 +978,7 @@ input[type="range"]:active::-moz-range-thumb {
   border-radius: 2px!important;
   padding: 1px 4px !important;
   text-align: center !important;
-  transition: all 0.2s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
 }
 
 .lg-meter-track {
@@ -1170,7 +1170,7 @@ input[type="range"]:active::-moz-range-thumb {
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   color: var(--ui-text-soft) !important;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.9) !important;
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -1279,7 +1279,7 @@ input[type="range"]:active::-moz-range-thumb {
   background: linear-gradient(180deg, #101524 0%, #0c101c 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.09) !important;
   border-radius: var(--radius-lg)!important;
-  padding: 16px !important;
+  padding: var(--space-4) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 40px rgba(0, 0, 0, 0.7) !important;
   margin-top: var(--space-3) !important;
 }
@@ -1318,7 +1318,7 @@ input[type="range"]:active::-moz-range-thumb {
 
 .meters-grid {
   margin-top: 12px !important;
-  gap: 16px !important;
+  gap: var(--space-4) !important;
 }
 
 .meter-col .meter-name {
@@ -1420,7 +1420,7 @@ input[type="range"]:active::-moz-range-thumb {
   font-weight: 700 !important;
   letter-spacing: 0.03em !important;
   color: #cbd5e1 !important;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .preset-led {
@@ -1470,9 +1470,9 @@ input[type="range"]:active::-moz-range-thumb {
   background: radial-gradient(ellipse at 50% 30%, rgba(0, 229, 255, 0.05) 0%, rgba(10, 14, 24, 0.95) 75%) !important;
   border: 1.5px dashed rgba(0, 229, 255, 0.3) !important;
   border-radius: var(--radius-md)!important;
-  padding: 24px 16px !important;
+  padding: var(--space-6) var(--space-4) !important;
   box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.8), 0 0 24px rgba(0, 0, 0, 0.4) !important;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
   overflow: hidden !important;
 }
 
@@ -1503,7 +1503,7 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 .drop-zone-svg {
-  color: var(--ui-accent, #00e5ff) !important;
+  color: var(--ui-accent, #23e7ff) !important;
   filter: drop-shadow(0 0 6px rgba(0, 229, 255, 0.6)) !important;
   transition: transform 0.25s ease, filter 0.25s ease !important;
 }
@@ -1605,7 +1605,7 @@ input[type="range"]:active::-moz-range-thumb {
   padding: var(--space-2) var(--space-3) !important;
   border-radius: var(--radius-sm)!important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 18px rgba(0, 229, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -1720,7 +1720,7 @@ input[type="range"]:active::-moz-range-thumb {
   letter-spacing: 0.06em !important;
   text-transform: uppercase !important;
   box-shadow: 0 4px 14px rgba(2, 132, 199, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
-  padding: var(--space-2) 16px !important;
+  padding: var(--space-2) var(--space-4) !important;
   border-radius: var(--radius-sm)!important;
 }
 
@@ -1750,7 +1750,7 @@ input[type="range"]:active::-moz-range-thumb {
   align-items: center !important;
   justify-content: center !important;
   cursor: pointer !important;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .ai-fab:hover {
@@ -1788,7 +1788,7 @@ input[type="range"]:active::-moz-range-thumb {
 .ai-panel-head {
   background: linear-gradient(180deg, #111827 0%, #090e17 100%) !important;
   border-bottom: 1px solid rgba(0, 229, 255, 0.15) !important;
-  padding: 12px 16px !important;
+  padding: 12px var(--space-4) !important;
 }
 
 .ai-avatar {
@@ -1813,9 +1813,9 @@ input[type="range"]:active::-moz-range-thumb {
   background: linear-gradient(180deg, #0e131d 0%, #070a10 100%) !important;
   border: 1px solid rgba(0, 229, 255, 0.2) !important;
   border-radius: var(--radius-sm)!important;
-  padding: 16px 18px !important;
+  padding: var(--space-4) 18px !important;
   box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8), 0 4px 16px rgba(0, 0, 0, 0.5) !important;
-  margin-top: 16px !important;
+  margin-top: var(--space-4) !important;
 }
 
 .loudness-meter h3 {
@@ -1824,7 +1824,7 @@ input[type="range"]:active::-moz-range-thumb {
   font-weight: 800 !important;
   letter-spacing: 0.1em !important;
   text-transform: uppercase !important;
-  color: var(--ui-muted, #94a3b8) !important;
+  color: var(--ui-muted, #8995b0) !important;
   margin-bottom: 12px !important;
 }
 
@@ -1894,7 +1894,7 @@ input[type="range"]:active::-moz-range-thumb {
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
   border-radius: var(--radius-sm)!important;
-  padding: var(--space-3) 16px !important;
+  padding: var(--space-3) var(--space-4) !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6) !important;
 }
 
@@ -2055,7 +2055,7 @@ input[type="range"]:active::-moz-range-thumb {
   font-size: var(--text-sm) !important;
   border-radius: var(--radius-xs)!important;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5) !important;
-  transition: all 0.18s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.18s ease !important;
 }
 
 .pir-btn:hover {
@@ -2077,7 +2077,7 @@ input[type="range"]:active::-moz-range-thumb {
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   border-radius: var(--radius-sm)!important;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 .pir-card[data-active="true"] {
@@ -2111,7 +2111,7 @@ input[type="range"]:active::-moz-range-thumb {
 .pro-dialog-head {
   background: linear-gradient(180deg, #111724 0%, #0a0e17 100%) !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
-  padding: 16px 22px !important;
+  padding: var(--space-4) 22px !important;
 }
 
 .pro-eyebrow {
@@ -2144,7 +2144,7 @@ input[type="range"]:active::-moz-range-thumb {
   justify-content: center !important;
   font-size: var(--text-lg) !important;
   cursor: pointer !important;
-  transition: all 0.18s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.18s ease !important;
 }
 
 .pro-close:hover {
@@ -2171,7 +2171,7 @@ input[type="range"]:active::-moz-range-thumb {
   border-radius: var(--radius-xs)!important;
   color: #94a3b8 !important;
   padding: var(--space-1) 12px !important;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: var(--space-1) !important;
@@ -2273,7 +2273,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #94a3b8 !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .mxr-btn-ms[data-action="mute"].active-mute {
@@ -2499,8 +2499,8 @@ input[type="range"]:active::-moz-range-thumb {
 
 .dsp-flow-bus-line {
   position: absolute !important;
-  left: 10px !important;
-  right: 10px !important;
+  left: var(--space-2) !important;
+  right: var(--space-2) !important;
   top: 50% !important;
   height: 2px !important;
   background: rgba(0, 240, 255, 0.2) !important;
@@ -2547,7 +2547,7 @@ input[type="range"]:active::-moz-range-thumb {
   font-weight: 700 !important;
   color: #94a3b8 !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
   white-space: nowrap !important;
 }
 
@@ -2814,7 +2814,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #64748b !important;
   padding: 2px var(--space-1) !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .meter-view-btn.active {
@@ -3009,9 +3009,9 @@ input[type="range"]:active::-moz-range-thumb {
 
 .tube-reflection-left {
   position: absolute !important;
-  top: 6px !important;
+  top: var(--space-1) !important;
   left: 2px !important;
-  bottom: 6px !important;
+  bottom: var(--space-1) !important;
   width: 2px !important;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, transparent 100%) !important;
   border-radius: 1px!important;
@@ -3019,9 +3019,9 @@ input[type="range"]:active::-moz-range-thumb {
 
 .tube-reflection-right {
   position: absolute !important;
-  top: 6px !important;
+  top: var(--space-1) !important;
   right: 2px !important;
-  bottom: 6px !important;
+  bottom: var(--space-1) !important;
   width: 1px !important;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, transparent 100%) !important;
 }
@@ -3338,7 +3338,7 @@ input[type="range"]:active::-moz-range-thumb {
   font-weight: 800 !important;
   color: #64748b !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .lg-crt-btn.active {
@@ -3400,7 +3400,7 @@ input[type="range"]:active::-moz-range-thumb {
   padding: 5px 8px !important;
   min-height: 24px !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .chassis-btn.active {
@@ -3718,7 +3718,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #64748b !important;
   padding: 2px var(--space-1) !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .spec-view-btn.active {
@@ -3774,7 +3774,10 @@ input[type="range"]:active::-moz-range-thumb {
   font-size: var(--text-2xs) !important;
   font-weight: 800 !important;
   color: #d97706 !important;
-  transform: translate(-50%, -50%) rotate(var(--step-deg)) translateY(-28px) rotate(calc(-1 * var(--step-deg))) !important;
+  /* FIX revisión M6 (agente 2): --step-deg se setea inline en index.html
+     (5 .step-tick); fallback 0deg para que la regla no se invalide si algún
+     tick nuevo nace sin la variable (antes: transform completo a:none). */
+  transform: translate(-50%, -50%) rotate(var(--step-deg, 0deg)) translateY(-28px) rotate(calc(-1 * var(--step-deg, 0deg))) !important;
   pointer-events: none !important;
 }
 
@@ -4228,7 +4231,7 @@ input[type="range"]:active::-moz-range-thumb {
   background: radial-gradient(circle at 40% 40%, #f87171 0%, #dc2626 50%, #7f1d1d 100%) !important;
   box-shadow: 0 0 4px rgba(220, 38, 38, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.8) !important;
   clip-path: polygon(50% 0%, 85% 15%, 100% 50%, 85% 85%, 50% 100%, 15% 85%, 0% 50%, 15% 15%) !important;
-  transition: all 0.08s ease-out !important;
+  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.08s ease-out !important;
 }
 
 .vintage-jewel-lamp.flashing .jewel-facet-glass {

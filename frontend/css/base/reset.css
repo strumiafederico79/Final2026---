@@ -76,7 +76,7 @@ button:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [role="slider"]:focus-visible {
-  outline: 2px solid var(--ui-accent, #4ad9ff);
+  outline: 2px solid var(--ui-accent, #23e7ff);
   outline-offset: 2px;
 }
 
@@ -88,7 +88,7 @@ textarea:focus-visible,
 }
 
 html {
-  scroll-margin-top: var(--lg-header-h, 64px);
+  scroll-margin-top: var(--lg-header-h, var(--lg-shell-header-h));
 }
 
 @supports (padding: max(0px)) {

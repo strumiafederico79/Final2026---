@@ -68,29 +68,29 @@
 
 /* ── Chain output (pro-insert-rack) ── */
 .chain-output-wrap {
-  margin-top: var(--space-2, 0.5rem);
-  padding: var(--space-3, 0.6rem);
+  margin-top: var(--space-2, var(--space-2));
+  padding: var(--space-3, var(--space-3));
   border: 1px solid rgba(125, 232, 255, 0.25);
   border-radius: var(--radius-lg);
   background: linear-gradient(160deg, rgba(17, 22, 37, 0.9), rgba(26, 30, 54, 0.85));
   display: grid;
-  gap: var(--space-2, 0.4rem);
+  gap: var(--space-2, var(--space-2));
 }
 .chain-output-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  color: var(--ui-text, #f1f5f9);
+  color: var(--ui-text, #f4f7ff);
 }
 .chain-output-head strong {
-  color: var(--ui-accent, #52f2bd);
+  color: var(--ui-accent, #23e7ff);
   font-size: var(--text-md);
 }
 .chain-output-meta {
   font-family: var(--mono);
   font-size: var(--text-xs);
-  color: var(--ui-muted, #94a3b8);
+  color: var(--ui-muted, #8995b0);
 }
 .chain-output-wrap audio {
   width: 100%;

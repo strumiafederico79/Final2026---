@@ -126,7 +126,7 @@
 .pro-meter-card select {
   background: var(--ui-surface-2);
   color: #fff;
-  border: 1px solid var(--ui-border, rgba(147, 164, 255, 0.16));
+  border: 1px solid var(--ui-border, rgba(155,92,255,.18));
   border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-lg);
@@ -136,7 +136,7 @@
 .pro-grid-2col {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: var(--space-4);
 }
 .pro-grid-asym {
   display: grid;
@@ -189,7 +189,7 @@
   display: flex;
   justify-content: center;
   gap: var(--space-3);
-  margin-bottom: 20px;
+  margin-bottom: var(--space-5);
 }
 .pro-row-gap-8 {
   display: flex;
@@ -210,12 +210,12 @@
 .pro-h4-accent {
   margin: 0;
   font-size: var(--text-lg);
-  color: var(--ui-accent, var(--ui-good));
+  color: var(--ui-accent, #23e7ff);
 }
 .pro-section-subtitle {
   color: var(--ui-muted);
   font-size: var(--text-lg);
-  margin: 4px 0 16px;
+  margin: 4px 0 var(--space-4);
 }
 .pro-section-subtitle-tight {
   color: var(--ui-muted);
@@ -225,7 +225,7 @@
 .pro-section-subtitle-wide {
   color: var(--ui-muted);
   font-size: var(--text-base);
-  margin: var(--space-1) 0 16px;
+  margin: var(--space-1) 0 var(--space-4);
 }
 .pro-caption-muted {
   font-size: var(--text-lg);
@@ -242,11 +242,11 @@
 }
 .pro-card-title-accent {
   font-size: var(--text-lg);
-  color: var(--ui-accent, var(--ui-accent));
+  color: var(--ui-accent, #23e7ff);
 }
 .pro-card-title-accent-strong {
   font-size: var(--text-lg);
-  color: var(--ui-accent, var(--ui-accent));
+  color: var(--ui-accent, #23e7ff);
   font-weight: 800;
 }
 .pro-label-muted {
@@ -269,7 +269,7 @@
   margin-top: var(--space-3);
 }
 .pro-mt-16 {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 .pro-vgap-10 {
   margin: var(--space-2) 0;
@@ -300,7 +300,7 @@
   background: var(--ui-shadow);
 }
 .pro-text-strong { color: var(--ui-text); }
-.pro-text-accent { color: var(--ui-accent, var(--ui-accent)); }
+.pro-text-accent { color: var(--ui-accent, #23e7ff); }
 .pro-section-desc {
   color: var(--ui-muted);
   font-size: var(--text-lg);
@@ -316,7 +316,7 @@
 .pro-status {
   font-size: var(--text-lg);
   margin-top: 8px;
-  color: var(--ui-accent, var(--ui-accent));
+  color: var(--ui-accent, #23e7ff);
 }
 .pro-status-feedback {
   margin-top: var(--space-3);
@@ -327,11 +327,11 @@
 .pro-status-feedback-info {
   margin-top: var(--space-3);
   font-size: var(--text-lg);
-  color: var(--ui-accent, var(--ui-accent));
+  color: var(--ui-accent, #23e7ff);
   font-weight: 700;
 }
 .pro-output-area {
-  margin-top: 16px;
+  margin-top: var(--space-4);
   display: none;
 }
 .pro-file-input {
@@ -371,7 +371,7 @@
   border: 1px solid var(--ui-border);
 }
 .pro-codec-card-active {
-  border: 1px solid var(--ui-accent, var(--ui-accent));
+  border: 1px solid var(--ui-accent, #23e7ff);
 }
 .pro-codec-emulate {
   margin-top: 8px;
@@ -384,7 +384,7 @@
   border: 1px solid var(--ui-border);
 }
 .pro-codec-active {
-  color: var(--ui-accent, var(--ui-accent));
+  color: var(--ui-accent, #23e7ff);
 }
 .pro-codec-stats {
   font-size: var(--text-lg);
@@ -441,7 +441,7 @@
   margin-top: var(--space-1);
 }
 .pro-eyebrow-accent {
-  color: var(--ui-accent, var(--ui-good));
+  color: var(--ui-accent, #23e7ff);
 }
 .pro-action-btn-center {
   min-width: 120px;
@@ -468,7 +468,7 @@
   gap: 8px;
 }
 .pro-progress-area {
-  margin-top: 16px;
+  margin-top: var(--space-4);
   display: none;
 }
 .pro-progress-bar-bg {
@@ -479,7 +479,7 @@
   overflow: hidden;
 }
 .pro-progress-bar {
-  background: var(--ui-accent, var(--ui-good));
+  background: var(--ui-accent, #23e7ff);
   width: 0%;
   height: 100%;
   transition: width 0.3s ease;
@@ -514,8 +514,8 @@
   background: var(--ui-shadow);
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-lg);
-  padding: 16px;
-  margin-bottom: 20px;
+  padding: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 .pro-abx-prompt {
   font-size: var(--text-lg);
@@ -621,7 +621,7 @@
   min-width: 620px;
 }
 .pro-cert-export {
-  padding: 8px 16px;
+  padding: 8px var(--space-4);
 }
 .pro-metrics-line {
   margin: 2px 0 0;
@@ -639,7 +639,7 @@
   padding: 0 var(--space-2);
   font-weight: 800;
   font-size: var(--text-2xs);
-  color: var(--ui-accent, var(--ui-good));
+  color: var(--ui-accent, #23e7ff);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -704,7 +704,7 @@
 
 /* Codec Simulator output area — pure playback UI */
 .pro-codec-output-card {
-  margin-top: 16px;
+  margin-top: var(--space-4);
   border-radius: var(--radius);
   background: var(--ui-shadow);
   border: 1px solid var(--ui-border);
@@ -728,7 +728,7 @@
   margin-top: 3px;
 }
 .pro-codec-active-label {
-  color: var(--ui-accent, var(--ui-accent));
+  color: var(--ui-accent, #23e7ff);
 }
 .pro-codec-meta {
   font-size: var(--text-lg);

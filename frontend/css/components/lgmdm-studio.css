@@ -101,7 +101,7 @@
 }
 .lg-wave-marker {
   position: absolute;
-  top: 6px;
+  top: var(--space-1);
   font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
   color: var(--ui-muted);
   pointer-events: none;
@@ -123,7 +123,7 @@
 
 /* ── Meter rack (L/R meters) ── */
 .lg-meter-rack {
-  gap: 16px;
+  gap: var(--space-4);
 }
 .lg-meter-head { line-height: normal;
   color: var(--ui-accent);
@@ -290,7 +290,8 @@
 .mxr-ch-name { line-height: normal; flex: 1; }
 .mxr-ch-details { font-family: var(--ui-font-mono, monospace); font-weight: 500; font-size: var(--text-2xs); line-height: normal; color: var(--ui-muted); }
 .mxr-ch-close {
-  width: 22px; height: 22px;
+  /* FIX revisión hit-areas (22→24px): objetivo táctil mínimo WCAG 2.2 (AA). */
+  width: 24px; height: 24px;
 }
 .mxr-ch-close:hover { border-color: var(--ui-danger); }
 

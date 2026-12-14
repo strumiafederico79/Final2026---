@@ -13,9 +13,11 @@
 body:has(.pro-insert-rack--docked):not(:has(.pro-insert-rack--docked[data-minimized="true"])):not(:has(.pro-insert-rack--docked[data-hidden="true"])) .content-area {
   padding-bottom: calc(var(--lg-content-pad-y) + var(--lg-pir-docked-h));
 }
-body:has(.pro-insert-rack--docked) .theme-toast,
+/* FIX revisión M3 (agente 2): .theme-toast no existe en el markup — el
+   contenedor real es .toast-container (toast.css / toast.ts). */
+body:has(.pro-insert-rack--docked) .toast-container,
 body:has(.pro-insert-rack--docked) .ai-panel {
-  bottom: calc(var(--lg-pir-docked-h) + 24px);
+  bottom: calc(var(--lg-pir-docked-h) + var(--space-6));
 }
 
 html, body {
@@ -29,8 +31,11 @@ body {
   min-height: 100dvh;
   /* overflow interno manejado por .app-container y .sidebar
      (overflow-y: auto en cada uno). Solo bloqueamos scroll horizontal
-     accidental en body para no romper el grid de 100vw. */
-  overflow-x: hidden;
+     accidental en body para no romper el grid de 100vw.
+     FIX revisión M7 (agente 2): clip en vez de hidden — hidden convierte a
+     body en scroll container y puede romper position:sticky; clip recorta
+     igual sin crear scroll container. */
+  overflow-x: clip;
 }
 
 .app-container {
@@ -203,7 +208,7 @@ body {
 .main-container.sidebar-collapsed #sidebarUncollapseBtn:not([hidden]),
 .main-container.sidebar-collapsed .sidebar-uncollapse-btn:not([hidden]) {
   position: fixed;
-  left: 6px;
+  left: var(--space-1);
   top: 64px;
   z-index: 500;
   width: 28px;

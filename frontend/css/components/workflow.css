@@ -352,7 +352,7 @@
         top: -3px;
         width: 2px;
         height: 14px;
-        background: var(--ui-accent-2, #e08a4a);
+        background: var(--ui-accent-2, #9b5cff);
         transform: translateX(-1px);
       }
       .match-bar-values {

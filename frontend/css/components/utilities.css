@@ -165,7 +165,7 @@
         min-height: 180px;
         text-align: center;
         color: var(--ui-muted);
-        border: 1px dashed var(--ui-border-2, var(--ui-border));
+        border: 1px dashed var(--ui-border-2, rgba(255,255,255,.05));
         border-radius: var(--radius);
         background: var(--ui-panel);
       }
@@ -440,7 +440,7 @@
       .canvas-block {
         width: 100%;
         height: var(--canvas-xs);
-        background: var(--ui-surface-2, #0d0d1a);
+        background: var(--ui-surface-2, #12182a);
         border-radius: 5px;
         display: block;
       }

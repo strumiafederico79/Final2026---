@@ -10,11 +10,11 @@
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  height: var(--lg-shell-header-h, 56px) !important;
-  min-height: var(--lg-shell-header-h, 56px) !important;
-  max-height: var(--lg-shell-header-h, 56px) !important;
-  padding: 0 16px !important;
-  gap: 16px !important;
+  height: var(--lg-shell-header-h, clamp(56px, 5vh, 72px)) !important;
+  min-height: var(--lg-shell-header-h, clamp(56px, 5vh, 72px)) !important;
+  max-height: var(--lg-shell-header-h, clamp(56px, 5vh, 72px)) !important;
+  padding: 0 var(--space-4) !important;
+  gap: var(--space-4) !important;
   box-sizing: border-box !important;
   width: 100% !important;
   flex-shrink: 0 !important;
@@ -149,8 +149,8 @@
   width: auto !important;
   min-width: 34px !important;
   max-width: none !important;
-  padding: 0 10px !important;
-  gap: 6px !important;
+  padding: 0 var(--space-2) !important;
+  gap: var(--space-1) !important;
   font-size: var(--text-md) !important;
   flex-shrink: 0 !important;
 }
@@ -190,7 +190,7 @@
   padding: 0 8px !important;
   font-size: var(--text-sm) !important;
   font-weight: 700 !important;
-  border-radius: var(--radius-sm, 4px) !important;
+  border-radius: var(--radius-sm, 6px) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
