@@ -595,39 +595,7 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   8. THEME SWITCHER MENU & TOASTS
-   ───────────────────────────────────────────────────────────── */
-.theme-switcher-menu {
-  background: rgba(14, 18, 30, 0.96) !important;
-  border: 1px solid var(--ui-border-strong) !important;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), 0 0 40px var(--ui-accent2-ghost) !important;
-  backdrop-filter: blur(28px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-  border-radius: var(--radius-lg) !important;
-}
-
-.theme-switcher-title {
-  color: var(--ui-accent) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.14em !important;
-  text-shadow: 0 0 10px var(--ui-accent-ghost) !important;
-}
-
-.theme-option:hover {
-  background: linear-gradient(135deg, var(--ui-accent-ghost), rgba(255, 255, 255, 0.04)) !important;
-  border-color: var(--ui-border-strong) !important;
-  color: #ffffff !important;
-}
-
-.theme-option.active {
-  background: linear-gradient(135deg, var(--ui-accent-ghost) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
-  border-color: var(--ui-accent) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 18px var(--ui-accent-ghost) !important;
-}
-
-/* ─────────────────────────────────────────────────────────────
-   9. FLAGSHIP MASTER CONSOLE & METERING BRIDGE (STUDIO PRO)
+   8. FLAGSHIP MASTER CONSOLE & METERING BRIDGE (STUDIO PRO)
    ───────────────────────────────────────────────────────────── */
 
 /* Workspace Selector Bar */
@@ -1424,7 +1392,7 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   10. TACTILE HARDWARE DETAILS: PRESETS, DROPZONES, BADGES & DSP ACTIONS
+   9. TACTILE HARDWARE DETAILS: PRESETS, DROPZONES, BADGES & DSP ACTIONS
    ───────────────────────────────────────────────────────────── */
 
 /* Preset Hardware Buttons & Bi-Color Micro-LEDs */
@@ -1837,7 +1805,7 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   11. FLAGSHIP TELEMETRY, PRO INSERT RACK, PREMIUM SUITE & STEM MIXER
+   10. FLAGSHIP TELEMETRY, PRO INSERT RACK, PREMIUM SUITE & STEM MIXER
    ───────────────────────────────────────────────────────────── */
 
 /* Loudness Meter (EBU R128 Broadcast Display) */

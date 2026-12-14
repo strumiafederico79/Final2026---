@@ -402,8 +402,9 @@
     ───────────────────────────────────────────────────────────────────────── */
 
 @media (max-width: 760px) {
-  /* (theme-switcher-menu/btn: reglas muertas eliminadas — el switcher es
-     #theme-switcher-btn por id, sin menú desplegable) */
+  /* (theme-switcher-menu: sin markup ni CSS en ninguna parte — el switcher
+     es #theme-switcher-btn por id, sin menú desplegable; la skin y este
+     archivo ya no tienen reglas del menú) */
 
   /* from pro-insert-rack.css (docked) */
   .pro-insert-rack--docked {
