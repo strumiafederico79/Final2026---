@@ -38,6 +38,35 @@ def test_ws_ref_stream_handshake_marker_only(client, auth_token):
         assert msg["event"] in ("need_upload", "error")
 
 
+def test_ws_ping_before_config_gets_pong(client, auth_token):
+    """WS8: un ping antes de la config se responde pong y NO se interpreta
+    como config (session_id=None habría derivado en need_upload igual, pero
+    el loop de config debe seguir esperando el mensaje útil)."""
+    session_id = f"test-{uuid.uuid4().hex}"
+    with client.websocket_connect(
+        "/ws/ref-stream", subprotocols=["lgmdm-ws-ticket", auth_token]
+    ) as ws:
+        ws.send_json({"event": "ping"})
+        assert ws.receive_json()["event"] == "pong"
+        ws.send_json({"session_id": session_id})
+        assert ws.receive_json()["event"] == "need_upload"
+
+
+def test_ws_ping_during_upload_gets_pong(client, auth_token):
+    """WS8: durante el loop de upload, un ping recibe pong y el upload sigue."""
+    session_id = f"test-{uuid.uuid4().hex}"
+    with client.websocket_connect(
+        "/ws/ref-stream", subprotocols=["lgmdm-ws-ticket", auth_token]
+    ) as ws:
+        ws.send_json({"session_id": session_id})
+        assert ws.receive_json()["event"] == "need_upload"
+        ws.send_json({"event": "ping"})
+        assert ws.receive_json()["event"] == "pong"
+        ws.send_bytes(_make_stereo_wav())
+        ws.send_json({"event": "upload_complete"})
+        assert ws.receive_json()["event"] == "need_upload_ref"
+
+
 def test_ws_ref_stream_stale_params_only_does_not_truncate_upload(client, auth_token):
     """P2-10: un `params_only` rezagado (ack de un use_cache anterior) con
     0 bytes recibidos NO debe cortar el loop de upload.

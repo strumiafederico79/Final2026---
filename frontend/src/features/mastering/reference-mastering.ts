@@ -597,8 +597,9 @@ async function submitReferenceMasterJob(): Promise<void> {
       // "lgmdm-ws-ticket" y Chrome cierra con 1006 si no lo ofrecimos.
       refWs = new WebSocket(wsTarget, protocols);
       refWs.binaryType = 'arraybuffer';
-      // WS8 heartbeat activity-based (mismo criterio que mixer-engine): sin
-      // handler pong en el backend, la vida se mide por tráfico entrante.
+      // WS8 heartbeat: el backend responde {"event":"pong"} a cada ping
+      // (en config, upload y entre chunks — routers/streaming.py). La vida
+      // se mide por tráfico entrante + pong explícito en onmessage.
       // Recién exige actividad tras el primer chunk — en upload el server
       // está silencioso y un watchdog ciego cerraría sockets sanos.
       refLastActivityAt = Date.now();
@@ -720,6 +721,9 @@ async function submitReferenceMasterJob(): Promise<void> {
             : '▶ Reproduciendo preview…';
         }
         drawEqCurve(msg.eq_curve as Array<{ freq_hz: number; gain_db: number }>);
+      } else if (msg.event === 'pong') {
+        // WS8: vida confirmada por el backend — refLastActivityAt ya se
+        // actualizó al entrar a onmessage, el watchdog de 30s no cierra.
       } else if (msg.event === 'chunk') {
         wsChannels = (msg.channels as number) || 2;
         wsSr = (msg.sample_rate as number) || 44100;
@@ -743,8 +747,8 @@ async function submitReferenceMasterJob(): Promise<void> {
       console.warn('[ref-stream] WS error', e);
       if (status) status.textContent = 'Error de conexión WebSocket.';
     };
-    // WS8: heartbeat activity-based implementado en launchRefPreview
-    // (ping 15s + close tras 30s sin tráfico con streaming activo).
+    // WS8: heartbeat en launchRefPreview (ping 15s con pong del backend +
+    // close tras 30s sin tráfico con streaming activo).
     refWs.onclose = (ev: CloseEvent) => {
       refWs = null;
       if (refHeartbeatId) { clearInterval(refHeartbeatId); refHeartbeatId = null; }

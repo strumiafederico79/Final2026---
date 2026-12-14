@@ -63,11 +63,12 @@ import '../features/workspace/workspace-tabs'; // console/analysis/presets works
 import '../features/workspace/flex-layout'; // sidebar resize + collapse
 import '../features/pro/upgrades'; // mini-metrics bar + undo manager patches
 import '../features/editor/undo-redo'; // Ctrl+Z / Ctrl+H history panel
-// WS9 TODO: /ws/master-stream (routers/streaming.py:195) es backend-only — sin
-// consumer frontend (verificado: grep "master-stream" frontend/src → 0 matches;
-// no existe API.md en el repo). El preview en vivo usa /preview + /preview/meters
-// polling (preview-controller.ts) en lugar de este WS. No implementar consumer
-// acá sin antes decidir si el endpoint se mantiene o se remueve del backend.
+// WS9 RESUELTO (decisión): /ws/master-stream (routers/streaming.py) es
+// backend-only POR DISEÑO — sin consumer frontend (grep "master-stream" en
+// frontend/src → 0 matches, salvo este comentario). El preview en vivo usa
+// /preview + /preview/meters polling (preview-controller.ts). El endpoint se
+// mantiene para clientes externos/smoke y está listado en `backend_only` de
+// GET / (routers/info.py). No crear consumer acá sin reabrir la decisión.
 import '../features/canvas/visualizer-helpers'; // exposes window.LGMDM.ab (audioTap reads getGainNode) + visualizers
 import '../features/canvas/master-console'; // exposes window.LGMDM.console (getChainOverrides, isPlaying)
 import '../features/canvas/params-builder'; // exposes window.LGMDM.params (collect/build/renderPreview)

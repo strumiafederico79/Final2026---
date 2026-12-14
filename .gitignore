@@ -230,7 +230,7 @@ frontend/dist/
 backend/processed/
 backend/uploads/
 backend/__pycache__/
-data/
+/data/
 processed/
 
 # User databases and secrets

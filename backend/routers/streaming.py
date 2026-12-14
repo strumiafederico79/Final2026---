@@ -200,6 +200,64 @@ def run_mix_job(job_id, stem_paths, sr, s_params_dict, m_params_dict, cleanup_pa
                 pass
 
 
+# ── WS8: heartbeat ping/pong a nivel aplicación ─────────────────────────────
+# Antes el backend no tenía handler: el FE mandaba {"event":"ping"} cada 15s
+# en el vacío y medía vida solo por tráfico entrante (activity-based), porque
+# durante el cómputo (matching/chunks en threadpool) nadie leía el socket.
+# Ahora el server responde {"event":"pong"} en las tres fases del handler:
+# config (antes del JSON útil), upload (loops de bytes) y streaming (poll
+# entre chunks vía _ws_poll_ping). El FE conserva su watchdog, pero ahora un
+# `pong` es señal explícita de vida y actualiza la actividad en onmessage.
+async def _ws_receive_config(websocket: WebSocket) -> dict:
+    """Primer mensaje útil del cliente, respondiendo pings previos.
+
+    El heartbeat del FE arranca al abrir el socket; si un ping llega antes
+    que la config, se responde pong y se sigue esperando la config en vez de
+    interpretarla como config vacía (session_id=None → error espurio).
+    """
+    while True:
+        message = await websocket.receive()
+        if message.get("type") == "websocket.disconnect":
+            raise WebSocketDisconnect()
+        text = message.get("text")
+        if text is None:
+            continue
+        data = json.loads(text)
+        if isinstance(data, dict) and data.get("event") == "ping":
+            await websocket.send_json({"event": "pong"})
+            continue
+        return data
+
+
+async def _ws_poll_ping(websocket: WebSocket, timeout: float = 0.05) -> None:
+    """Poll no bloqueante entre chunks: responde ping y detecta disconnect.
+
+    En fase streaming el único mensaje legítimo del cliente es el ping de
+    heartbeat (la config ya se leyó y no hay uploads en curso); cualquier
+    otro texto/binario rezagado se ignora. Un disconnect levanta
+    WebSocketDisconnect, que los handlers ya capturan para cortar el stream.
+    """
+    try:
+        message = await asyncio.wait_for(websocket.receive(), timeout=timeout)
+    except asyncio.TimeoutError:
+        return
+    if message.get("type") == "websocket.disconnect":
+        raise WebSocketDisconnect()
+    text = message.get("text")
+    if text:
+        try:
+            ctrl = json.loads(text)
+        except Exception:
+            return
+        if isinstance(ctrl, dict) and ctrl.get("event") == "ping":
+            await websocket.send_json({"event": "pong"})
+
+
+# DECISIÓN (WS9): /ws/master-stream se MANTIENE como endpoint backend-only,
+# sin consumer en el FE por diseño (el preview en vivo usa /preview +
+# /preview/meters polling en preview-controller.ts). Comparte el motor
+# (master_stream_to_pcm16) con /ws/ref-stream y puede servir a clientes
+# externos; listarlo en backend_only de GET / deja la decisión explícita.
 @router.websocket("/ws/master-stream")
 async def ws_master_stream(websocket: WebSocket):
     token = extract_ws_token(websocket)
@@ -209,7 +267,7 @@ async def ws_master_stream(websocket: WebSocket):
     await websocket.accept(subprotocol=WS_SUBPROTOCOL)
     tmp_path = None
     try:
-        config_msg = await websocket.receive_json()
+        config_msg = await _ws_receive_config(websocket)
         chunk_seconds = float(config_msg.get("chunk_seconds", 1.0))
         preset_name = config_msg.get("preset")
         platform = config_msg.get("platform_target")
@@ -300,6 +358,9 @@ async def ws_master_stream(websocket: WebSocket):
                         ctrl = json.loads(message["text"])
                     except Exception:
                         ctrl = {}
+                    if ctrl.get("event") == "ping":
+                        await websocket.send_json({"event": "pong"})
+                        continue
                     # "upload_complete" = flujo viejo; "params_only" = flujo nuevo con caché
                     if ctrl.get("event") in ("upload_complete", "params_only"):
                         break
@@ -442,6 +503,7 @@ async def ws_master_stream(websocket: WebSocket):
                 return _SENTINEL
 
         while True:
+            await _ws_poll_ping(websocket)
             # Aplicar gain LUFS en cuanto esté listo (sin bloquear el stream)
             # BUGFIX: antes se recreaba chunk_gen, lo que causaba repetición/pérdida de chunks.
             # Ahora solo almacenamos el gain y lo aplicamos al PCM ya generado.
@@ -584,7 +646,7 @@ async def ws_ref_stream(websocket: WebSocket):
     tmp_src = tmp_ref = None
     try:
         # ── 1. Configuración ───────────────────────────────────────────────────
-        cfg = await websocket.receive_json()
+        cfg = await _ws_receive_config(websocket)
 
         session_id     = cfg.get("session_id")      # caché del archivo propio
         ref_session_id = cfg.get("ref_session_id")  # caché de la referencia
@@ -670,6 +732,9 @@ async def ws_ref_stream(websocket: WebSocket):
                 elif msg.get("text"):
                     ctrl = json.loads(msg["text"])
                     ev = ctrl.get("event")
+                    if ev == "ping":
+                        await websocket.send_json({"event": "pong"})
+                        continue
                     if ev == "upload_complete":
                         break
                     # FIX P2-10: un `params_only` con 0 bytes es un ack
@@ -731,6 +796,9 @@ async def ws_ref_stream(websocket: WebSocket):
                 elif msg.get("text"):
                     ctrl = json.loads(msg["text"])
                     ev = ctrl.get("event")
+                    if ev == "ping":
+                        await websocket.send_json({"event": "pong"})
+                        continue
                     if ev == "upload_complete":
                         break
                     # FIX P2-10: ver loop de arriba. Este es el caso reporte:
@@ -882,6 +950,7 @@ async def ws_ref_stream(websocket: WebSocket):
                 return _SENTINEL
 
         while True:
+            await _ws_poll_ping(websocket)
             item = await run_in_threadpool(_next_ref_chunk)
             if item is _SENTINEL:
                 break
@@ -991,7 +1060,7 @@ async def ws_mix_stream(websocket: WebSocket):
     """
     await websocket.accept(subprotocol=WS_SUBPROTOCOL)
     try:
-        config_msg = await websocket.receive_json()
+        config_msg = await _ws_receive_config(websocket)
         session_id = config_msg.get("session_id")
         stem_names = config_msg.get("stem_names") or []
         stem_library_ids = config_msg.get("stem_library_ids") or {}
@@ -1095,6 +1164,7 @@ async def ws_mix_stream(websocket: WebSocket):
                 return _SENTINEL
 
         while True:
+            await _ws_poll_ping(websocket)
             item = await run_in_threadpool(_next_chunk)
             if item is _SENTINEL:
                 break

@@ -431,9 +431,9 @@ async function runServerPreview(): Promise<void> {
       let pcmBytes = 0;
       const PCM_CAP_BYTES = 20 * 1024 * 1024; // 20 MB
       let gotDone = false;
-      // WS8 heartbeat activity-based: el backend no tiene handler ping/pong
-      // (verificado: grep "ping|pong" en routers/streaming.py → 0 matches), así
-      // que la señal de vida es el tráfico entrante (chunks cada ~1s). Ping
+      // WS8 heartbeat: el backend responde {"event":"pong"} a cada ping
+      // (routers/streaming.py, entre chunks del stream). La señal de vida es
+      // el tráfico entrante (chunks cada ~1s + pong). Ping
       // cada 15s (inofensivo: en esta fase el server no lee) y close si, ya
       // empezado el streaming, hay >30s sin mensajes → onclose resuelve con
       // el audio parcial (WS7) en vez de colgar el preview para siempre.
@@ -470,6 +470,8 @@ async function runServerPreview(): Promise<void> {
             if (typeof msg.sample_rate === 'number') sampleRate = msg.sample_rate;
             if (typeof msg.channels === 'number') channels = msg.channels;
           }
+          // WS8: pong = vida confirmada (lastActivityAt ya se actualizó arriba).
+          if (msg.event === 'pong') { /* noop explícito */ }
           if (msg.event === 'error') reject(new Error(msg.message || 'Error de preview'));
           if (msg.event === 'done' && !resolved) { gotDone = true; resolved = true; resolve(); }
         } else {
@@ -490,7 +492,7 @@ async function runServerPreview(): Promise<void> {
       // WS4: loguear el error event (antes se descartaba sin log).
       ws.onerror = (e) => { console.warn('[mix-stream] WS error', e); reject(new Error('No se pudo abrir /ws/mix-stream')); };
       // WS5: No reconnect — 12s preview, user can re-click.
-      // WS8: heartbeat activity-based (bloque sobre onmessage).
+      // WS8: heartbeat ping/pong (bloque sobre onmessage).
       ws.onclose = (ev: CloseEvent) => {
         clearInterval(heartbeatId);
         if (!resolved) {

@@ -649,7 +649,11 @@ def create_router(**dependencies):
         return {"job_id": job_id, "status": "queued", "poll_url": f"/job/{job_id}"}
 
     # ─── /master/reference/sync ───────────────────────────────────────
-    @router.post("/master/reference/sync", tags=["Mastering"], dependencies=[Depends(get_current_user)])
+    # DECISIÓN (WS9/endpoints huérfanos): se MANTIENE como API backend-only.
+    # El FE usa el async /master/reference con polling, pero el smoke test
+    # (skills/run-lgmdm-studio/driver.mjs) y clientes sync externos dependen
+    # de esta ruta; `deprecated=True` la marca en OpenAPI sin romperla.
+    @router.post("/master/reference/sync", tags=["Mastering"], dependencies=[Depends(get_current_user)], deprecated=True)
     async def master_with_reference_sync(
         file: UploadFile = File(...),
         reference_file: UploadFile = File(...),
@@ -784,7 +788,9 @@ def create_router(**dependencies):
         }
 
     # ─── /master/normalize ─────────────────────────────────────────────
-    @router.post("/master/normalize", tags=["Mastering"], dependencies=[Depends(get_current_user)])
+    # DECISIÓN: se mantiene backend-only (deprecated en OpenAPI); el FE
+    # usa /master/normalize/sync. Ver nota en /master/reference/sync.
+    @router.post("/master/normalize", tags=["Mastering"], dependencies=[Depends(get_current_user)], deprecated=True)
     async def master_normalize(
         background_tasks: BackgroundTasks,
         file: UploadFile = File(...),

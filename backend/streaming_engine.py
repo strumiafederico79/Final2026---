@@ -73,6 +73,13 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
     if audio is None:
         return
 
+    # Estado del limiter compartido entre chunks de ESTE stream: sin esto la
+    # ganancia suavizada resetea a 1.0 en cada chunk y las primeras muestras
+    # pasan sin limitar (el soft-knee de _to_pcm era solo un paliativo). Si
+    # el caller ya trajo un dict (tests/reuso explícito) se respeta.
+    if not isinstance(chain_params.get("limiter_state"), dict):
+        chain_params["limiter_state"] = {}
+
     if audio.ndim == 1:
         audio_2d = audio[np.newaxis, :]
         input_is_mono = True
@@ -287,14 +294,14 @@ def master_stream_to_pcm(audio: np.ndarray, sr: int,
     def _to_pcm(processed: np.ndarray) -> bytes:
         block = processed.T if processed.ndim == 2 else processed
         # Soft-knee safety net (CC-2): avoids hard-clip fold-back aliasing on
-        # limiter overshoots at chunk boundaries, where the limiter's prev=1.0
-        # state resets per chunk (mastering.py:1534,1568 for the numpy limiter
-        # path, :834 for the numba-jitted path) and the first samples of each
-        # chunk pass unlimitted. Identity for |x| <= 0.98, gentle saturation
-        # above (asymptote to 1.0, no fold-back).
-        # TODO: proper long-term fix is to carry the limiter's `prev` state across
-        # chunks (refactor `limiter` to accept/return state). This soft-knee
-        # eliminates the fold-back aliasing in the meantime.
+        # limiter overshoots at chunk boundaries. Identity for |x| <= 0.98,
+        # gentle saturation above (asymptote to 1.0, no fold-back).
+        # FIX estado entre chunks: `iter_mastering_chunks` ahora pasa UN dict
+        # `limiter_state` a la cadena y el limiter arranca cada chunk desde
+        # la última ganancia suavizada del anterior (ya no resetea a 1.0 —
+        # ese era el TODO histórico de este bloque). El soft-knee queda como
+        # red de seguridad ante overshoots residuales de borde (lookahead /
+        # resample por chunk), no como mecanismo principal.
         _KNEE = 0.98
         _abs_block = np.abs(block)
         clipped = np.sign(block) * np.where(

@@ -822,10 +822,10 @@ if HAS_NUMBA:
         return gr
 
     @nb.jit(nopython=True, cache=False, fastmath=True, nogil=True)
-    def _limiter_gain_numba(instant_gain: np.ndarray, release_coef: float) -> np.ndarray:
+    def _limiter_gain_numba(instant_gain: np.ndarray, release_coef: float, prev_init: float = 1.0) -> np.ndarray:
         n = len(instant_gain)
         smoothed = np.empty(n, dtype=np.float64)
-        prev = 1.0
+        prev = prev_init
         for i in range(n):
             g = instant_gain[i]
             # Denormal flush (CC-1): zero sub-audible gain state.
@@ -1492,7 +1492,8 @@ def audio_clipper(audio: np.ndarray, sr: int,
 
 def limiter(audio: np.ndarray, sr: int,
             ceiling: float = 0.95, release_ms: float = 80.0,
-            lookahead_ms: float = 5.0, oversample: int = DEFAULT_DSP_OVERSAMPLE) -> np.ndarray:
+            lookahead_ms: float = 5.0, oversample: int = DEFAULT_DSP_OVERSAMPLE,
+            state: dict | None = None) -> np.ndarray:
     """True Peak limiter brick-wall con lookahead, ganancia suavizada, oversampling
     y detección LINKEADA entre canales (estéreo).
 
@@ -1511,7 +1512,17 @@ def limiter(audio: np.ndarray, sr: int,
     imagen estéreo con la música. Un limiter de máster debe estar linkeado:
     se detecta el pico máximo entre canales y se aplica LA MISMA curva de
     ganancia a ambos, preservando el panorama exactamente como estaba.
+
+    `state` (opcional): dict mutable para streaming por chunks. Si se pasa,
+    la ganancia suavizada arranca desde la última ganancia del chunk anterior
+    (`state["prev_gain"]` / `state["prev_gain_up"]`) en vez de resetear a 1.0
+    — sin esto las primeras muestras de cada chunk pasan sin reducción
+    aunque el chunk anterior estuviera limitando fuerte. El caller crea UN
+    dict por stream y lo reusa en cada llamada; sin `state` el comportamiento
+    es el de siempre (stateless, para render offline de archivo completo).
+    El `prev` resultante queda guardado en el dict (última muestra suavizada).
     """
+    _state = state if isinstance(state, dict) else None
     release_coef = float(np.exp(-1.0 / (sr * (release_ms / 1000.0) + 1e-9)))
     lookahead_samples = max(1, int(sr * lookahead_ms / 1000.0))
     ovs = max(1, int(oversample))
@@ -1539,17 +1550,20 @@ def limiter(audio: np.ndarray, sr: int,
             else:
                 abs_up_la = abs_up
             ig_up = np.minimum(1.0, ceiling / (abs_up_la + 1e-9)).astype(np.float64)
+            _prev_up_init = float(_state.get("prev_gain_up", 1.0)) if _state is not None else 1.0
             if HAS_NUMBA:
-                smoothed_up = _limiter_gain_numba(ig_up, float(np.exp(-1.0 / (sr * ovs * (release_ms / 1000.0) + 1e-9))))
+                smoothed_up = _limiter_gain_numba(ig_up, float(np.exp(-1.0 / (sr * ovs * (release_ms / 1000.0) + 1e-9))), _prev_up_init)
             else:
                 rc = float(np.exp(-1.0 / (sr * ovs * (release_ms / 1000.0) + 1e-9)))
                 n = len(ig_up)
                 smoothed_up = np.empty(n, dtype=np.float64)
-                prev = 1.0
+                prev = _prev_up_init
                 for i in range(n):
                     g = ig_up[i]
                     prev = g if g < prev else rc * prev + (1.0 - rc) * g
                     smoothed_up[i] = prev
+            if _state is not None and len(smoothed_up):
+                _state["prev_gain_up"] = float(smoothed_up[-1])
             smoothed_raw = resample_poly(smoothed_up, 1, ovs)
             n = len(abs_signal)
             if len(smoothed_raw) < n:
@@ -1575,15 +1589,21 @@ def limiter(audio: np.ndarray, sr: int,
             else:
                 abs_ch_la = abs_ch
             ig = np.minimum(1.0, ceiling / (abs_ch_la + 1e-9)).astype(np.float64)
+            _prev_init = float(_state.get("prev_gain", 1.0)) if _state is not None else 1.0
             if HAS_NUMBA:
-                return _limiter_gain_numba(ig, release_coef)
+                smoothed = _limiter_gain_numba(ig, release_coef, _prev_init)
+                if _state is not None and len(smoothed):
+                    _state["prev_gain"] = float(smoothed[-1])
+                return smoothed
             n = len(ig)
             smoothed = np.empty(n, dtype=np.float64)
-            prev = 1.0
+            prev = _prev_init
             for i in range(n):
                 g = ig[i]
                 prev = g if g < prev else release_coef * prev + (1.0 - release_coef) * g
                 smoothed[i] = prev
+            if _state is not None and len(smoothed):
+                _state["prev_gain"] = float(smoothed[-1])
             return smoothed
 
     if audio.ndim == 1:
@@ -4048,6 +4068,7 @@ def apply_mastering_chain(
     adv_iso_strength: float = 0.5,
     progress_cb=None,
     progress_range: tuple = (0, 100),
+    limiter_state: dict | None = None,
     **_ignored,
 ) -> tuple:
     """
@@ -4483,7 +4504,8 @@ def apply_mastering_chain(
         limiter_meters = {"bypass": True, "gr_db": 0.0}
     else:
         audio = limiter(audio, sr, ceiling=limiter_ceiling, release_ms=limiter_release_ms, lookahead_ms=5.0,
-                        oversample=ovs)
+                        oversample=ovs,
+                        state=limiter_state if isinstance(limiter_state, dict) else None)
         limiter_meters = {"bypass": False, "gr_db": 0.0}
 
 

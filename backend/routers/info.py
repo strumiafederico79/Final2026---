@@ -25,6 +25,16 @@ def create_info_router(*, app, jobs, upload_dir: str, processed_dir: str, stems_
                 "/presets", "/preset/{name}", "/platform-targets",
                 "/dashboard", "/ws/dashboard", "/ws/master-stream", "/ws/mix-stream",
             ],
+            # DECISIÓN (ítem WS9/endpoints huérfanos): estas rutas se
+            # MANTIENEN como API backend-only, sin consumidor en el FE por
+            # diseño (el preview usa /preview + polling; el dashboard usa
+            # GET /dashboard). Borrarlas rompería el smoke test del driver
+            # y clientes externos sin ahorro real de mantenimiento.
+            "backend_only": [
+                "/ws/master-stream", "/ws/dashboard",
+                "/master/reference/sync", "/master/normalize",
+                "/mix/submit", "/mix/upload-stem",
+            ],
         }
 
     @router.get("/health", tags=["Info"])
