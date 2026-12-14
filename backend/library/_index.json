@@ -1,0 +1,62 @@
+{
+  "5632e2dc18114375a80dcf80ae65d9bc": {
+    "id": "5632e2dc18114375a80dcf80ae65d9bc",
+    "original_filename": "mi primera mezcla.flac",
+    "stored_filename": "5632e2dc18114375a80dcf80ae65d9bc.flac",
+    "size_bytes": 14416808,
+    "uploaded_at": 1796964421.7914305,
+    "duration_sec": 232.44,
+    "sample_rate": 48000,
+    "channels": 1
+  },
+  "093d36ad3c7d4330b7adf5b7c9951be4": {
+    "id": "093d36ad3c7d4330b7adf5b7c9951be4",
+    "original_filename": "Calle Angosta_spotdown.org.mp3",
+    "stored_filename": "093d36ad3c7d4330b7adf5b7c9951be4.mp3",
+    "size_bytes": 5232068,
+    "uploaded_at": 1796964444.2038713,
+    "duration_sec": 177.83,
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "c78772dda4fb4f96b5cbf345e6449821": {
+    "id": "c78772dda4fb4f96b5cbf345e6449821",
+    "original_filename": "Calle Angosta_spotdown.org.mp3",
+    "stored_filename": "c78772dda4fb4f96b5cbf345e6449821.mp3",
+    "size_bytes": 5232068,
+    "uploaded_at": 1796965402.1075256,
+    "duration_sec": 177.83,
+    "sample_rate": 44100,
+    "channels": 2
+  },
+  "50bad8e55fd34653b6ce5349f6d40216": {
+    "id": "50bad8e55fd34653b6ce5349f6d40216",
+    "original_filename": "cata.flac",
+    "stored_filename": "50bad8e55fd34653b6ce5349f6d40216.flac",
+    "size_bytes": 26461633,
+    "uploaded_at": 1796967129.2756243,
+    "duration_sec": 232.44,
+    "sample_rate": 48000,
+    "channels": 2
+  },
+  "fcd37484c07f4fc4a51b408362d8720a": {
+    "id": "fcd37484c07f4fc4a51b408362d8720a",
+    "original_filename": "mi primera mezcla.flac",
+    "stored_filename": "fcd37484c07f4fc4a51b408362d8720a.flac",
+    "size_bytes": 14416808,
+    "uploaded_at": 1797050540.7326524,
+    "duration_sec": 232.44,
+    "sample_rate": 48000,
+    "channels": 1
+  },
+  "e08b5061aac04cc994ea55dbb7346ae4": {
+    "id": "e08b5061aac04cc994ea55dbb7346ae4",
+    "original_filename": "Calle Angosta_spotdown.org.mp3",
+    "stored_filename": "e08b5061aac04cc994ea55dbb7346ae4.mp3",
+    "size_bytes": 5232068,
+    "uploaded_at": 1797050561.3720899,
+    "duration_sec": 177.83,
+    "sample_rate": 44100,
+    "channels": 2
+  }
+}

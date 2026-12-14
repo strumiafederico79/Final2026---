@@ -1,0 +1,42 @@
+/* ═══════════════════════════════════════════════════════════
+   themes.css — Theme switcher UI ONLY.
+   El namespace legacy `--bg/--surface/--accent/--text/--muted` se eliminó
+   (Fase 2 del plan consolidado). Todos los tokens de color viven en
+   themes-professional.css bajo el namespace canónico `--ui-*`.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════════════
+   SMOOTH TRANSITIONS ENTRE TEMAS
+   ═══════════════════════════════════════════════════════════ */
+
+html {
+  transition: background-color 300ms ease, color 300ms ease;
+}
+
+:root[data-theme] body,
+:root[data-theme] .app-header,
+:root[data-theme] .sidebar,
+:root[data-theme] .content-area,
+:root[data-theme] .modal,
+:root[data-theme] .btn,
+:root[data-theme] .panel,
+:root[data-theme] .card {
+  transition: background-color 250ms ease,
+              border-color 250ms ease,
+              color 250ms ease,
+              box-shadow 250ms ease;
+}
+
+/* Excluir transiciones en elementos que cambian frecuentemente */
+:root[data-theme] input,
+:root[data-theme] textarea,
+:root[data-theme] canvas {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  :root[data-theme] * {
+    transition: none !important;
+  }
+}

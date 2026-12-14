@@ -221,3 +221,23 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Node dependencies
+frontend/node_modules/
+frontend/dist/
+
+# Runtime directories
+backend/processed/
+backend/uploads/
+backend/__pycache__/
+data/
+processed/
+
+# User databases and secrets
+backend/users_db.json
+backend/.env
+
+# IDE / runtime
+.frontend/
+.venv/
+.env*

@@ -1,0 +1,3 @@
+# Dependencias de desarrollo/tests — NO instalar en producción.
+# Uso: backend/.venv/bin/python -m pip install -r backend/requirements-dev.txt
+pytest>=8
