@@ -58,6 +58,8 @@ export class IsoCompensationWidget {
   private _listeners: BoundListener[] = [];
   private _raf = 0;
   private _destroyed = false;
+  // FIX revisión: handler nombrado para poder removerlo en teardown (antes leak por instancia).
+  private _beforeUnload = (): void => { try { this.teardown(); } catch (_) { /* noop */ } };
 
   constructor() {
     /* noop — state initialised in field defaults. */
@@ -115,7 +117,7 @@ export class IsoCompensationWidget {
     this._wire();
     this._drawCurve();
 
-    window.addEventListener('beforeunload', () => this.teardown(), { once: true });
+    window.addEventListener('beforeunload', this._beforeUnload, { once: true });
   }
 
   update(data: IsoCompensationUpdate = {}): void {
@@ -161,6 +163,7 @@ export class IsoCompensationWidget {
   }
 
   teardown(): void {
+    window.removeEventListener('beforeunload', this._beforeUnload);
     if (this._destroyed) return;
     this._destroyed = true;
     this._listeners.forEach(({ el, type, fn }) => el.removeEventListener(type, fn));

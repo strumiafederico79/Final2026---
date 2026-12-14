@@ -136,6 +136,10 @@ function ensureModalMounted(): OverlayWithController {
     overlay = container.firstElementChild as OverlayWithController;
     document.body.appendChild(overlay);
     wireModalEvents(overlay);
+  } else if (!overlay._pcAbortController) {
+    // FIX revisión: tras cerrar con ✕ el controller se aborta y queda
+    // undefined; sin re-wirear, el modal reabierto queda sin handlers.
+    wireModalEvents(overlay);
   }
   return overlay;
 }
@@ -215,9 +219,8 @@ function hidePitchCorrectionPanel(): void {
 async function loadPitchCorrectionLibrary(): Promise<void> {
   const select = document.getElementById('pitchCorrectionLibrary') as HTMLSelectElement | null;
   if (!select) return;
-  const api = lgApi();
-  if (!api) return;
   try {
+    const api = lgApi();
     const r = await api.client.get(`${api.apiBase()}/library`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json() as { files?: Array<{ id: string; original_filename?: string; filename?: string }> };
@@ -298,7 +301,6 @@ async function applyPitchCorrection(): Promise<void> {
     // never-initialized `_csrfToken` global. Same pattern as
     // `submitMasterSync` in mastering-actions.ts:200.
     const api = lgApi();
-    if (!api) throw new Error('API bridge no inicializada (window.LGMDM.api)');
     const response = await api.client.post(pitchUrl, { body: formData });
 
     if (!response.ok) {

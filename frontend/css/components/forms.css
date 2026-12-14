@@ -104,31 +104,7 @@
         margin-top: var(--space-1);
         font-family: var(--mono);
       }
-      .uppy-picker {
-        margin-top: var(--space-3);
-        display: flex;
-        justify-content: center;
-      }
-      .uppy-picker .uppy-FileInput-container {
-        width: 100%;
-      }
-      .uppy-picker .uppy-FileInput-btn {
-        width: 100%;
-        padding: var(--space-2) var(--space-3);
-        border: 1px solid var(--ui-border-2);
-        border-radius: var(--radius-sm);
-        background: var(--ui-surface-2);
-        color: var(--ui-text);
-        font-family: var(--sans);
-        font-size: var(--text-xs);
-        font-weight: 500;
-        cursor: pointer;
-        transition: background 0.15s, border-color 0.15s, color 0.15s;
-      }
-      .uppy-picker .uppy-FileInput-btn:hover {
-        border-color: var(--ui-warn);
-        background: var(--ui-surface-3);
-      }
+      /* FIX revisión: CSS .uppy-picker eliminado (componente Uppy nunca montado). */
 
       /* ═══════════════════════════════════════════════════════════
    SELECT
@@ -156,7 +132,13 @@
       }
 
       /* ── Sliders modernos ── */
+      /* FIX revisión (A11Y): hit-area ≥24px sin engordar la banda visual
+         (clip en content-box preserva track/thumb delgados). */
       input[type="range"] {
+        height: 24px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        background-clip: content-box;
         -webkit-appearance: none;
         appearance: none;
         width: 100%;

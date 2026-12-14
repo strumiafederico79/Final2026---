@@ -78,6 +78,8 @@ export class MsImagerWidget {
   private _ro: ResizeObserver | null = null;
   private _abort: AbortController | null = null;
   private _destroyed = false;
+  // FIX revisión: handler nombrado para poder removerlo en teardown (antes leak por instancia).
+  private _beforeUnload = (): void => { try { this.teardown(); } catch (_) { /* noop */ } };
   // FIX P4: estado del arrastre del slider Width (antes solo se dibujaba).
   private _draggingWidth = false;
   private _dragStartX = 0;
@@ -142,7 +144,7 @@ export class MsImagerWidget {
       }
     });
 
-    window.addEventListener('beforeunload', () => this.teardown(), { once: true });
+    window.addEventListener('beforeunload', this._beforeUnload, { once: true });
   }
 
   onResize(): void {
@@ -285,6 +287,7 @@ export class MsImagerWidget {
   }
 
   teardown(): void {
+    window.removeEventListener('beforeunload', this._beforeUnload);
     if (this._destroyed) return;
     this._destroyed = true;
     if (this._abort) {

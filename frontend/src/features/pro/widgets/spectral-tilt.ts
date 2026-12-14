@@ -291,11 +291,8 @@ export class SpectralTiltWidget {
   }
 
   update(data: Partial<SpectralTiltData> = {}): void {
-    this.data = {
-      tilt_db: data?.tilt_db ?? 3,
-      pivot_hz: data?.pivot_hz ?? 1000,
-      current_spectrum: data?.current_spectrum ?? [],
-    };
+    // FIX revisión: merge parcial — un update({tilt_db}) ya no resetea el pivote.
+    this.data = { ...this.data, ...data };
     this._updateAria();
     if (this._destroyed) return;
     this._render();

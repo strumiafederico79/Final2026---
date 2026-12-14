@@ -162,7 +162,7 @@ function saveState(s: RackPersistedState): void {
 }
 
 // ── Estado del módulo ─────────────────────────────────────────
-const rackController = new AbortController();
+let rackController = new AbortController();
 let chainObserver: MutationObserver | null = null;
 let detailModalOpen = false;
 
@@ -464,6 +464,14 @@ function mount(rootEl: HTMLElement | null = null): HTMLElement | null {
   const grid = shell.querySelector<HTMLElement>('#pirGrid');
   if (!grid) return shell;
 
+  // FIX revisión: si teardown() abortó el controller, recrearlo (antes los
+  // listeners nuevos nacían con la señal ya abortada y postDsp siempre fallaba).
+  if (rackController.signal.aborted) {
+    rackController = new AbortController();
+    delete shell.dataset.mounted;
+  }
+  teardownDone = false;
+
   // Re-render idempotente: limpiar el grid antes de volver a poblar
   // (HMR o un mount() doble no debe duplicar cards).
   grid.replaceChildren();
@@ -511,6 +519,14 @@ function mount(rootEl: HTMLElement | null = null): HTMLElement | null {
     const spec = findInsertDef(id);
     if (spec) grid.appendChild(buildCard(spec, bypass[id] === true));
   });
+
+  // FIX revisión: segundo mount sobre el mismo shell = solo re-render de
+  // cards; los listeners ya están (antes se duplicaban: bypass ×2, runChain ×2).
+  if (shell.dataset.mounted === 'true') {
+    updateActiveCount();
+    return shell;
+  }
+  shell.dataset.mounted = 'true';
 
   wireDragAndDrop(grid);
   wireKeyboardReorder(grid);

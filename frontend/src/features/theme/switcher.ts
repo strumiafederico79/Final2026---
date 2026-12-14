@@ -35,6 +35,12 @@ function writeTheme(theme: Theme): void {
 function applyTheme(theme: Theme): void {
   const html = document.documentElement;
   html.setAttribute('data-theme', theme);
+  // Estado visible del selector: aria-pressed + tooltip con el tema vigente.
+  const btn = document.getElementById('theme-switcher-btn');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(theme === 'light'));
+    btn.title = `Tema ${theme === 'light' ? 'claro' : 'oscuro'} — clic para cambiar`;
+  }
   // Notify other modules (theme manager, chassis skin, etc.).
   window.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
 }

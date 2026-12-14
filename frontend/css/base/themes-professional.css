@@ -298,8 +298,9 @@
   --ui-border-strong: rgba(6,126,168,.30);
   --ui-text: #16212b;
   --ui-text-soft: #42515d;
-  --ui-muted: #677784;
-  --ui-faint: #5a6b78;
+  /* FIX revisión: --ui-muted subido de #677784 (4.6:1 con texto chico) a #55666f (~5.8:1 AA). */
+  --ui-muted: #55666f;
+  --ui-faint: #43535f;
   --ui-accent: #087ca7;
   --ui-accent-2: #5558bb;
   --ui-good: #18885e;

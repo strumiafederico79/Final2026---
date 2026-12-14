@@ -95,6 +95,8 @@ export class MultibandTransientWidget {
   private ac: AbortController | null = null;
   private _onApply: ((payload: MultibandTransientPayload) => void) | null = null;
   private _destroyed = false;
+  // FIX revisión: handler nombrado para poder removerlo en teardown (antes leak por instancia).
+  private _beforeUnload = (): void => { try { this.teardown(); } catch (_) { /* noop */ } };
 
   constructor() {
     // Standalone class; fields initialised above.
@@ -136,7 +138,7 @@ export class MultibandTransientWidget {
 
     if (typeof opts.onApply === 'function') this._onApply = opts.onApply;
 
-    window.addEventListener('beforeunload', () => this.teardown(), { once: true });
+    window.addEventListener('beforeunload', this._beforeUnload, { once: true });
   }
 
   update(data: MultibandTransientUpdate | null): void {
@@ -277,6 +279,7 @@ export class MultibandTransientWidget {
   }
 
   teardown(): void {
+    window.removeEventListener('beforeunload', this._beforeUnload);
     if (this._destroyed) return;
     this._destroyed = true;
     if (this.rafId !== null) {

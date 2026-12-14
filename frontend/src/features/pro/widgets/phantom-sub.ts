@@ -54,6 +54,8 @@ export class PhantomSubWidget {
   private readonly _uid = ++_psUid;
   private _listeners: BoundListener[] = [];
   private _destroyed = false;
+  // FIX revisión: handler nombrado para poder removerlo en teardown (antes leak por instancia).
+  private _beforeUnload = (): void => { try { this.teardown(); } catch (_) { /* noop */ } };
 
   constructor() {
     /* noop — state initialised in field defaults. */
@@ -110,7 +112,7 @@ export class PhantomSubWidget {
     this.cardEl = card;
     this._wire();
 
-    window.addEventListener('beforeunload', () => this.teardown(), { once: true });
+    window.addEventListener('beforeunload', this._beforeUnload, { once: true });
   }
 
   update(data: PhantomSubUpdate = {}): void {
@@ -127,6 +129,7 @@ export class PhantomSubWidget {
   }
 
   teardown(): void {
+    window.removeEventListener('beforeunload', this._beforeUnload);
     if (this._destroyed) return;
     this._destroyed = true;
     this._listeners.forEach(({ el, type, fn }) => el.removeEventListener(type, fn));

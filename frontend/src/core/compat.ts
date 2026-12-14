@@ -1,8 +1,9 @@
 // core/compat.ts — Browser compatibility check.
 // Port simplificado de /root/aporte/js/00-compat.js.
 // Soportados: Chrome 108+, Firefox 108+, Opera 94+.
-// Wall para Safari, IE11, Edge Legacy, etc. — se muestra un mensaje al usuario
-// y se evita cargar el bundle si falta una capability crítica.
+// El gate real es por CAPACIDADES (hasRequiredCapabilities): cualquier
+// navegador que las tenga pasa, incluidos Safari/Edge modernos. Los mínimos
+// por versión de UA solo aplican a Chrome/Firefox/Opera (UA parseable).
 
 interface BrowserInfo {
   name: 'opera' | 'edge' | 'chrome' | 'firefox' | 'safari' | 'unknown';
@@ -42,10 +43,10 @@ function hasRequiredCapabilities(): boolean {
 
 const MIN_VERSION: Record<BrowserInfo['name'], number> = {
   opera: 94,
-  edge: 0, // Edge Legacy (Chromium-based < 108) — we treat as unsupported
+  edge: 0, // Sin gate por versión: Edge moderno es Chromium; manda el chequeo de capacidades.
   chrome: 108,
   firefox: 108,
-  safari: 0, // Safari no soportado (verificado por capabilities)
+  safari: 0, // Sin gate por versión de UA; manda el chequeo de capacidades.
   unknown: 0,
 };
 

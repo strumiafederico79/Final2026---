@@ -20,6 +20,8 @@
   .chain-family-tab {
     flex: 1 1 0;
     min-width: 0;
+    /* FIX revisión: hit-area ≥24px en mobile. */
+    min-height: 24px;
     padding: var(--space-1) 8px;
     border: 1px solid var(--ui-border, rgba(125, 232, 255, 0.18));
     border-radius: var(--radius-sm);

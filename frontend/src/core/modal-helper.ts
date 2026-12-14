@@ -151,6 +151,8 @@ export function openModal(opts?: ModalOptions): ModalHandle | null {
   if (typeof onOpen === 'function') onOpen(modalEl);
 
   requestAnimationFrame(() => {
+    // FIX revisión: si el modal ya cerró en este frame, no robar el foco.
+    if (!_open.has(modalEl)) return;
     const items = _focusable(modalEl);
     const target: HTMLElement =
       items.find((el) => !el.hasAttribute('autofocus-disabled')) || items[0] || modalEl;

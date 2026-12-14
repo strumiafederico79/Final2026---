@@ -78,6 +78,8 @@
         padding: 0.15rem var(--space-2);
         cursor: pointer;
         margin-top: var(--space-1);
+        /* FIX revisión: hit-area ≥24px. */
+        min-height: 24px;
       }
       .btn-tertiary:hover {
         border-color: var(--ui-warn);

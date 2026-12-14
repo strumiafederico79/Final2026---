@@ -4,6 +4,10 @@
   color-scheme: dark;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 .drop-zone small,
 .small-text {
   font-size: var(--text-xs);
@@ -163,10 +167,6 @@
 .presets-workspace.active {
   display: grid;
   gap: var(--space-2);
-}
-
-#aiPanel {
-  z-index: 90;
 }
 
 #auth-overlay {

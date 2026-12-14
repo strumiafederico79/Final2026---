@@ -37,6 +37,9 @@ async function* walk(dir) {
 async function processHtml(htmlPath) {
   let html = await readFile(htmlPath, 'utf8');
   let changed = false;
+  // FIX revisión: assets locales inexistentes → fail-loud (antes se ignoraban
+  // en silencio y el tag quedaba sin integrity = sin SRI, sin aviso alguno).
+  const missing = [];
 
   const inject = async (match, attrs, refRe, baseDir) => {
     const refMatch = attrs.match(refRe);
@@ -51,7 +54,8 @@ async function processHtml(htmlPath) {
       changed = true;
       return match.replace(/>$/, ` integrity="${integrity}">`);
     } catch {
-      return match; // asset not found — skip
+      missing.push(relPath); // asset not found — se reporta abajo (fail-loud)
+      return match;
     }
   };
 
@@ -84,7 +88,7 @@ async function processHtml(htmlPath) {
       const newTag = m[0].replace(/>$/, ` integrity="${integrity}">`);
       html = html.replace(m[0], newTag);
       changed = true;
-    } catch { /* skip */ }
+    } catch { missing.push(relPath); }
   }
   // FIX B9: loop para modulepreload (mismo patrón que link stylesheet).
   const modulepreloadMatches = [...html.matchAll(MODULEPRELOAD_RE)];
@@ -102,7 +106,13 @@ async function processHtml(htmlPath) {
       const newTag = m[0].replace(/>$/, ` integrity="${integrity}">`);
       html = html.replace(m[0], newTag);
       changed = true;
-    } catch { /* skip */ }
+    } catch { missing.push(relPath); }
+  }
+
+  if (missing.length) {
+    throw new Error(
+      `SRI fail-loud: assets locales inexistentes en ${htmlPath.replace(DIST, '.')}: ${missing.join(', ')}`,
+    );
   }
 
   if (changed) {

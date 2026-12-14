@@ -77,3 +77,26 @@
   color: var(--ui-bg);
   z-index: var(--z-modal, 1200);
 }
+
+/* FIX revisión: overlay <noscript> de index.html (MAJ-2/CSP: sin inline
+   styles). Vivía en auth.css, que la consola principal no importa → el
+   overlay se veía sin estilos. Movido acá (base.css lo carga index.ts). */
+.js-required-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 11, 20, 0.95);
+  color: #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  font-family: var(--sans);
+  z-index: 2147483647;
+}
+.js-required-card {
+  max-width: 480px;
+  text-align: center;
+}
+.js-required-title {
+  color: #52f2bd;
+}

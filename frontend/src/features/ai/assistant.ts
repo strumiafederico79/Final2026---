@@ -232,9 +232,8 @@ function aiRenderSuggestions(): void {
 }
 
 async function aiCheckStatus(): Promise<void> {
-  const api = lgApi();
-  if (!api) return;
   try {
+    const api = lgApi();
     const res = await api.client.get(`${api.apiBase()}/ai/status`);
     const data = await res.json() as { available?: boolean; reason?: string };
     aiAvailable = Boolean(data.available);
@@ -250,14 +249,11 @@ async function aiCheckStatus(): Promise<void> {
     aiAvailable = false;
     aiRequired('aiStatusLine', '11-ai-assistant-ux:status').textContent = 'Sin conexión al backend';
     (aiRequired('aiSend', '11-ai-assistant-ux:status') as HTMLButtonElement).disabled = true;
-    aiAppendNote('No se pudo conectar con el backend (' + (api.apiBase()) + ') para consultar el asistente.');
+    aiAppendNote('No se pudo conectar con el backend para consultar el asistente.');
   }
 }
 
 async function aiSendMessage(): Promise<void> {
-  const api = lgApi();
-  if (!api) return;
-
   const input = aiRequired('aiInput', '11-ai-assistant-ux:send') as HTMLTextAreaElement;
   const send = aiRequired('aiSend', '11-ai-assistant-ux:send') as HTMLButtonElement;
   const suggestions = aiRequired('aiSuggestions', '11-ai-assistant-ux:send');
@@ -271,6 +267,7 @@ async function aiSendMessage(): Promise<void> {
   send.disabled = true;
 
   try {
+    const api = lgApi();
     const res = await api.client.post(`${api.apiBase()}/ai/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

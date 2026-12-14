@@ -132,6 +132,10 @@ function normalizeShortcut(e: KeyboardEvent): string {
 
   if (key === 'spacebar') {
     parts.push(' ');
+  } else if (key === '?') {
+    // FIX revisión: Shift+/ produce e.key='?' → normalizar a '/' (el atajo
+    // registrado es 'shift+/'; con '?' nunca matcheaba).
+    parts.push('/');
   } else if (key.length === 1) {
     parts.push(key);
   } else if (e.code) {

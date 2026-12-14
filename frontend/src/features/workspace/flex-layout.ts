@@ -143,13 +143,19 @@ function initFlexLayout(): void {
   handle.addEventListener('keydown', (rawE) => {
     const e = rawE as KeyboardEvent;
     if (!sidebar) return;
+    // FIX revisión: persistir también el resize por teclado (antes se perdía al recargar).
+    let target: number | null = null;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      apply(sidebar.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? -16 : 16));
+      target = sidebar.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? -16 : 16);
     } else if (e.key === 'Home') {
-      e.preventDefault(); apply(MIN);
+      target = MIN;
     } else if (e.key === 'End') {
-      e.preventDefault(); apply(maxW());
+      target = maxW();
+    }
+    if (target !== null) {
+      e.preventDefault();
+      const px = apply(target);
+      if (px !== null) save(px);
     }
   }, { signal });
   if (collapseBtn) collapseBtn.addEventListener('click', () => {

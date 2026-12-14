@@ -152,6 +152,8 @@ export class PhaseRotationWidget {
   private ac: AbortController | null = null;
   private options: PhaseRotationInitOptions = {};
   private _destroyed = false;
+  // FIX revisión: handler nombrado para poder removerlo en teardown (antes leak por instancia).
+  private _beforeUnload = (): void => { try { this.teardown(); } catch (_) { /* noop */ } };
 
   constructor() {
     // Standalone class; fields initialised above.
@@ -167,7 +169,7 @@ export class PhaseRotationWidget {
     this._buildHeatmap();
     this._startRaf();
 
-    window.addEventListener('beforeunload', () => this.teardown(), { once: true });
+    window.addEventListener('beforeunload', this._beforeUnload, { once: true });
   }
 
   update(data: Partial<PhaseRotationState> | null): void {
@@ -192,6 +194,7 @@ export class PhaseRotationWidget {
   }
 
   teardown(): void {
+    window.removeEventListener('beforeunload', this._beforeUnload);
     if (this._destroyed) return;
     this._destroyed = true;
     if (this.rafId !== null) {

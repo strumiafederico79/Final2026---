@@ -192,11 +192,8 @@ export class ReferenceMatchWidget {
   }
 
   update(data: Partial<ReferenceMatchData> = {}): void {
-    this.data = {
-      target: data?.target ?? [],
-      current: data?.current ?? [],
-      applied_eq_bands: data?.applied_eq_bands ?? [],
-    };
+    // FIX revisión: merge parcial — no borrar curvas al actualizar solo bandas EQ.
+    this.data = { ...this.data, ...data };
     if (this._destroyed) return;
     this._render();
   }

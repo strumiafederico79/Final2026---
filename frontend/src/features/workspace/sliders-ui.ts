@@ -207,6 +207,7 @@ function commitTypedValue(): void {
 }
 
 // Delegación única (menú singleton): acciones + entrada numérica (C4.1/C4.9).
+// FIX revisión: los tres listeners llevan {signal} (antes sobrevivían al teardown).
 sliderMenu.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
   if (!btn) return;
@@ -247,19 +248,21 @@ sliderMenu.addEventListener('click', (e) => {
       s.focus();
     })();
   }
-});
+}, { signal });
 
 sliderMenu.addEventListener('keydown', (e) => {
   const ke = e as KeyboardEvent;
-  if (ke.key === 'Escape') { ke.preventDefault(); closeMenu(); menuTarget?.focus(); }
+  // FIX revisión: guardar el target ANTES de closeMenu() (que lo anula);
+  // antes menuTarget?.focus() era siempre no-op.
+  if (ke.key === 'Escape') { ke.preventDefault(); const s = menuTarget; closeMenu(); s?.focus(); }
   else if (ke.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
     ke.preventDefault();
     commitTypedValue();
   }
-});
+}, { signal });
 sliderMenu.addEventListener('focusout', (e) => {
   if (!sliderMenu.contains(e.relatedTarget as Node)) closeMenu();
-});
+}, { signal });
 
 // Cierre global: clic fuera, Esc, scroll o resize (menú modal ligero).
 document.addEventListener('pointerdown', (e) => {
@@ -292,6 +295,10 @@ function snapToStep(s: HTMLInputElement, val: number): number {
 // Idempotente vía dataset.grammarBound en el caller + poda de entradas
 // detached (los tabs Pro re-renderizan con innerHTML: nodos nuevos cada vez).
 export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fmt: Fmt): void {
+  // FIX revisión: guard interno (los binds estáticos no seteaban el flag →
+  // un re-bind duplicaba listeners, p. ej. wheel con doble paso).
+  if (s.dataset.grammarBound) return;
+  s.dataset.grammarBound = '1';
   sliderActions.forEach((_actions, el) => { if (!el.isConnected) sliderActions.delete(el); });
   const applyVal = (val: number): void => {
     s.value = String(snapToStep(s, val));
@@ -445,25 +452,21 @@ const mbTabs = Array.from(document.querySelectorAll<HTMLElement>('.mb-tab'));
 function selectMbTab(idx: number): void {
   const tab = mbTabs[idx];
   if (!tab) return;
+  // FIX revisión: validar ANTES de mutar clases; si falta data-band/panel se
+  // conserva la UI anterior en vez de dejar todo sin panel activo (y sin throw).
+  const band = tab.dataset.band;
+  const panel = band ? document.getElementById(`mb-panel-${band}`) : null;
+  if (!band || !panel) {
+    console.error(`[LGMDM DOM CONTRACT] 02-sliders-ui: .mb-tab sin data-band o panel mb-panel-${band ?? '?'} no encontrado`);
+    return;
+  }
   mbTabs.forEach((t, i) => {
     const selected = i === idx;
     t.classList.toggle('active', selected);
     t.setAttribute('aria-selected', String(selected));
     t.setAttribute('tabindex', selected ? '0' : '-1');
   });
-  const band = tab.dataset.band;
-  if (!band) {
-    const error = new Error('[LGMDM DOM CONTRACT] 02-sliders-ui: .mb-tab is missing data-band');
-    console.debug(error);
-    throw error;
-  }
   document.querySelectorAll<HTMLElement>('.mb-panel').forEach((p) => p.classList.remove('active'));
-  const panel = document.getElementById(`mb-panel-${band}`);
-  if (!panel) {
-    const error = new Error(`[LGMDM DOM CONTRACT] 02-sliders-ui: mb-panel-${band} not found`);
-    console.debug(error);
-    throw error;
-  }
   panel.classList.add('active');
 }
 

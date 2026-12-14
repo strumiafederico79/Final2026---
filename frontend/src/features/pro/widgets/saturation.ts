@@ -126,6 +126,8 @@ export class SaturationWidget {
   private ac: AbortController | null = null;
   private options: SaturationInitOptions = {};
   private _destroyed = false;
+  // FIX revisión: handler nombrado para poder removerlo en teardown (antes leak por instancia).
+  private _beforeUnload = (): void => { try { this.teardown(); } catch (_) { /* noop */ } };
 
   constructor() {
     // Standalone class; fields initialised above.
@@ -162,7 +164,7 @@ export class SaturationWidget {
     this._bindEvents();
     this._startRaf();
 
-    window.addEventListener('beforeunload', () => this.teardown(), { once: true });
+    window.addEventListener('beforeunload', this._beforeUnload, { once: true });
   }
 
   update(data: Partial<SaturationState> | null): void {
@@ -183,6 +185,7 @@ export class SaturationWidget {
   }
 
   teardown(): void {
+    window.removeEventListener('beforeunload', this._beforeUnload);
     if (this._destroyed) return;
     this._destroyed = true;
     if (this.rafId !== null) {

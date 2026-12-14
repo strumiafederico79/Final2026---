@@ -99,6 +99,8 @@ export class LoudnessPenaltyWidget {
   private hoverIdx = -1;
   private ac: AbortController | null = null;
   private _destroyed = false;
+  // FIX revisión: handler nombrado para poder removerlo en teardown (antes leak por instancia).
+  private _beforeUnload = (): void => { try { this.teardown(); } catch (_) { /* noop */ } };
 
   /** Mapping plataformas → codec/bitrate del backend. */
   static PLATFORM_PARAMS: Record<string, { codec: string; bitrate: number }> = {
@@ -121,78 +123,10 @@ export class LoudnessPenaltyWidget {
     this._bindMouse();
     this._startRaf();
 
-    window.addEventListener('beforeunload', () => this.teardown(), { once: true });
+    window.addEventListener('beforeunload', this._beforeUnload, { once: true });
   }
 
-  /**
-   * Recorre las 3 plataformas de streaming y consulta `/loudness-penalty`
-   * por cada una. Un 404 marca la plataforma como `unavailable` (el DSP aún
-   * no está desplegado); otros errores caen a valores neutros.
-   */
-  static async fetchPlatforms(
-    file: File,
-    _token?: string,
-  ): Promise<LoudnessPenaltyState> {
-    const results: LoudnessPenaltyPlatform[] = [];
-    for (const [name, p] of Object.entries(LoudnessPenaltyWidget.PLATFORM_PARAMS)) {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('codec', p.codec);
-      fd.append('bitrate', String(p.bitrate));
-      try {
-        const res = await fetch(apiUrl('/dsp/loudness-penalty'), {
-          method: 'POST',
-          body: fd,
-          headers: buildAuthHeaders('POST'),
-          credentials: 'include',
-        });
-        if (res.status === 404) {
-          results.push({
-            name,
-            unavailable: true,
-            reason: 'DSP endpoint no disponible — se habilitará pronto',
-            penalty_db: 0,
-            orig_lufs: -14,
-            post_lufs: -14,
-          });
-        } else if (!res.ok) {
-          // Non-404 error: surface as neutral values.
-          results.push({ name, penalty_db: 0, orig_lufs: -14, post_lufs: -14 });
-        } else {
-          const data = (await res.json()) as {
-            penalty_db?: number;
-            X_Penalty_DB?: number;
-            orig_lufs?: number;
-            X_Orig_LUFS?: number;
-            post_lufs?: number;
-            X_Post_LUFS?: number;
-          };
-          results.push({
-            name,
-            penalty_db: data.penalty_db ?? data.X_Penalty_DB ?? 0,
-            orig_lufs: data.orig_lufs ?? data.X_Orig_LUFS ?? -14,
-            post_lufs: data.post_lufs ?? data.X_Post_LUFS ?? -14,
-          });
-        }
-      } catch (err) {
-        // `fetch`/parse failure (network, abort, 404-via-apiError). If the
-        // wrapper translated a 404 into an ApiError, still mark unavailable.
-        if (err && typeof err === 'object' && (err as ApiError).status === 404) {
-          results.push({
-            name,
-            unavailable: true,
-            reason: 'DSP endpoint no disponible — se habilitará pronto',
-            penalty_db: 0,
-            orig_lufs: -14,
-            post_lufs: -14,
-          });
-        } else {
-          results.push({ name, penalty_db: 0, orig_lufs: -14, post_lufs: -14 });
-        }
-      }
-    }
-    return { platforms: results };
-  }
+  // FIX revisión: fetchPlatforms eliminado (0 callers; premium reimplementa inline).
 
   update(data: Partial<LoudnessPenaltyState> | null): void {
     this.state = { platforms: (data && data.platforms) || [] };
@@ -205,6 +139,7 @@ export class LoudnessPenaltyWidget {
   }
 
   teardown(): void {
+    window.removeEventListener('beforeunload', this._beforeUnload);
     if (this._destroyed) return;
     this._destroyed = true;
     if (this.rafId !== null) {

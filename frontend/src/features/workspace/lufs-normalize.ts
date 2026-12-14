@@ -39,8 +39,11 @@ if (btn) {
       setStatus('Seleccioná un archivo primero', 'error');
       return;
     }
-    const api = lgApi();
-    if (!api) {
+    // FIX revisión: lgApi() lanza si falta el bridge (el guard if(!api) era muerto).
+    let api: ReturnType<typeof lgApi>;
+    try {
+      api = lgApi();
+    } catch {
       setStatus('Error: API no inicializada', 'error');
       return;
     }

@@ -1,6 +1,6 @@
 // Audio routing tap — single Splitter/AnalyserNode connected to the active
 // audio source (mixer master out, A/B node, or preview <audio> element).
-// Reused by goniometer, waterfall, aurora and multiband visualizers.
+// Reused by goniometer, waterfall and multiband visualizers.
 
 import { audioEngine } from './audio-engine';
 import { lgmdm } from './lgmdm';
@@ -74,7 +74,9 @@ export function ensureAudioTap(candidate?: AudioNode | HTMLAudioElement): AudioT
   // If already ready, check if the source changed.
   if (tap.ready) {
     if (isNode && tap.source !== candidate) teardownAudioTap();
-    else if (audioEl && tap.sourceType === 'media-element' && tap.sourceEl !== audioEl) teardownAudioTap();
+    // FIX revisión: un <audio> candidato explícito distinto invalida el tap
+    // aunque el tap venga de mixer/ab (antes seguía leyendo la fuente vieja).
+    else if (audioEl && tap.sourceEl !== audioEl && (tap.sourceType === 'media-element' || isAudioEl)) teardownAudioTap();
     else if (abPlaying && abGain && tap.source !== abGain) teardownAudioTap();
     else return tap;
   }

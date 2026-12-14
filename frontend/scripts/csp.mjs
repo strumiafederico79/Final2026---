@@ -4,7 +4,8 @@
 //
 // What it does:
 //  - Removes `http://127.0.0.1:8000 http://localhost:8000 ws://127.0.0.1:8000
-//    ws://localhost:8000` from `connect-src` (dev-only origins — in production a
+//    ws://localhost:8000 wss://127.0.0.1:8000 wss://localhost:8000`
+//    from `connect-src` (dev-only origins — in production a
 //    reverse proxy handles routing, so the user's browser should never connect
 //    to their own localhost).
 //  - Removes the duplicate `wss://masteringstudio-api.duckdns.org` entry.
@@ -36,6 +37,10 @@ const DEV_ORIGINS = [
   'ws://127.0.0.1:8001',
   'ws://localhost:8000',
   'ws://localhost:8001',
+  'wss://127.0.0.1:8000',
+  'wss://127.0.0.1:8001',
+  'wss://localhost:8000',
+  'wss://localhost:8001',
 ];
 
 async function* walk(dir) {

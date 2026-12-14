@@ -808,36 +808,7 @@
 /* ═══════════════════════════════════════════════════════════
    AURORA SPECTRUM — visualizador FFT transversal
    ═══════════════════════════════════════════════════════════ */
-.aurora-spectrum {
-  display: none;
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 64px;
-  background: linear-gradient(180deg, rgba(13,16,32,.6), rgba(7,8,18,.92));
-  border-top: 1px solid var(--ui-border);
-  backdrop-filter: blur(8px);
-  overflow: hidden;
-  z-index: var(--z-aurora);
-  pointer-events: none;
-  will-change: transform;
-  contain: layout paint;
-}
-.aurora-spectrum-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.aurora-spectrum-label {
-  position: absolute;
-  top: 4px;
-  left: 8px;
-  font-size: var(--text-xs);
-  color: var(--ui-muted);
-  text-transform: uppercase;
-  letter-spacing: .12em;
-  pointer-events: none;
-}
+/* FIX revisión: bloque aurora eliminado (componente nunca instanciado). */
+
 
 

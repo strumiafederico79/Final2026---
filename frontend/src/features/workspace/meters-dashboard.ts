@@ -94,6 +94,8 @@ previewTriggerIds.forEach((id) => {
 // pero nunca se asignaba a un WebSocket real. El backend /ws/dashboard
 // existe pero el FE no lo usa (solo hace polling HTTP). Eliminado.
 let dashboardPollTimer: number | null = null;
+// FIX revisión: generación del poll — stopDashboard() ya no resucita polls en vuelo.
+let dashboardPollSeq = 0;
 
 function paintSystemStats(stats: Record<string, unknown>): void {
   if (!stats) return;
@@ -130,21 +132,30 @@ function paintSystemStats(stats: Record<string, unknown>): void {
 
 function startDashboardPolling(): void {
   stopDashboard();
-  const api = lgApi();
-  if (!api) return;
+  const seq = dashboardPollSeq;
+  // FIX revisión: lgApi() lanza si falta el bridge (el guard if(!api) era muerto).
+  let api: LgApiRequired;
+  try {
+    api = lgApi();
+  } catch {
+    return;
+  }
   let pollFailures = 0;
   let delayMs = 5000;
   // Single-flight con setTimeout recursivo (antes setInterval+async: un poll
   // lento/reintentado se solapaba con el siguiente y martillaba un backend
   // caído). Backoff exponencial hasta 30s entre fallos; corta tras 12.
   const schedule = (): void => {
+    if (seq !== dashboardPollSeq) return;
     dashboardPollTimer = window.setTimeout(() => { void poll(); }, delayMs);
   };
   const poll = async (): Promise<void> => {
+    if (seq !== dashboardPollSeq) return;
     try {
       // FIX K4: client.get lanza ApiError en !ok (incluido 401/403). Revisamos
       // .status en el error para detener el polling si la sesión expiró.
       const res = await api.client.get(`${api.apiBase()}/dashboard`);
+      if (seq !== dashboardPollSeq) return;
       if (res.ok) {
         pollFailures = 0;
         delayMs = 5000;
@@ -152,6 +163,7 @@ function startDashboardPolling(): void {
         paintSystemStats(stats);
       }
     } catch (e) {
+      if (seq !== dashboardPollSeq) return;
       const status = (e as { status?: number }).status;
       if (status === 401 || status === 403) { stopDashboard(); return; }
       pollFailures++;
@@ -164,6 +176,7 @@ function startDashboardPolling(): void {
 }
 
 function stopDashboard(): void {
+  dashboardPollSeq++;
   if (dashboardPollTimer) {
     clearTimeout(dashboardPollTimer);
     dashboardPollTimer = null;

@@ -87,6 +87,8 @@
   align-items: center !important;
   justify-content: center !important;
   flex: 1 1 auto !important;
+  gap: var(--space-2) !important;
+  min-width: 0 !important;
   pointer-events: none;
 }
 
@@ -146,13 +148,24 @@
 }
 
 /* Square Icon Buttons */
-#historyToggleBtn,
-#theme-switcher-btn {
+#historyToggleBtn {
   width: 34px !important;
   min-width: 34px !important;
   max-width: 34px !important;
   padding: 0 !important;
   font-size: var(--text-md) !important;
+}
+
+/* Selector de tema (claro/oscuro): botón con ícono + texto, siempre visible.
+   Antes era icon-only 34px sin label — fácil de no encontrar en el header. */
+#theme-switcher-btn {
+  width: auto !important;
+  min-width: 34px !important;
+  max-width: none !important;
+  padding: 0 10px !important;
+  gap: 6px !important;
+  font-size: var(--text-md) !important;
+  flex-shrink: 0 !important;
 }
 
 /* User & Session Bar */

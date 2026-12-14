@@ -37,10 +37,9 @@
     "noUncheckedIndexedAccess": false,
     "outDir": "./dist",
     "noEmit": true,
-    "rootDir": "./src",
     "declaration": false,
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "vite.config.ts"],
   "exclude": ["node_modules", "dist", "upstream-frontend"]
 }

@@ -117,14 +117,7 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
     return c;
   })();
 
-  function colorForMagnitude(mag: number) {
-    // Mantenido por compatibilidad con consumidores que esperan [r,g,b].
-    const idx = Math.max(0, Math.min(255, Math.round(mag * 255)));
-    const gctx = _WATERFALL_LUT.getContext('2d');
-    if (!gctx) return [0, 0, 0];
-    const px = gctx.getImageData(idx, 0, 1, 1).data;
-    return [px[0], px[1], px[2]];
-  }
+  // FIX revisión: colorForMagnitude eliminado (0 callers verificado por grep).
 
   // U-2: pre-allocated particle pool (240 slots, reused via `active` flag).
   // Eliminates 2 object allocs/frame + splice churn on the stereo scope.
@@ -355,7 +348,7 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
         </div>
 
         <!-- Cuerpo dinámico de la pestaña activa -->
-        <div class="pro-dialog-body pro-dialog-content" id="premiumTabContent">
+        <div class="pro-dialog-body pro-dialog-content" id="premiumTabContent" role="tabpanel" aria-label="Contenido de la pestaña activa">
           <!-- Se inyecta dinámicamente -->
         </div>
       </div>
@@ -368,7 +361,11 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
 
     modal.querySelectorAll<HTMLElement>('[data-premium-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        modal.querySelectorAll<HTMLElement>('[data-premium-tab]').forEach((b) => b.classList.remove('active'));
+        modal.querySelectorAll<HTMLElement>('[data-premium-tab]').forEach((b) => {
+          b.classList.remove('active');
+          // FIX revisión: aria-selected también al cambiar por clic (antes solo en open()).
+          b.setAttribute('aria-selected', String(b === btn));
+        });
         btn.classList.add('active');
         // FIX P0: siempre teardown antes de remount, evitando instancias huérfanas
         // y race conditions entre renderActiveTab() y setupProFeatures(tabId).
@@ -376,8 +373,11 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
         state.activeTab = btn.dataset.premiumTab || 'compliance';
         modal.classList.add('pro-tab-leaving');
         requestAnimationFrame(() => {
+          // FIX revisión: si el modal se cerró en el medio, no resucitar el widget.
+          if (!modal.classList.contains('is-open')) return;
           renderActiveTab();
           requestAnimationFrame(() => {
+            if (!modal.classList.contains('is-open')) return;
             modal.classList.remove('pro-tab-leaving');
             // F5.1/F5.2 — Inicializar widget del nuevo tab DESPUÉS de render
             // (antes el canvas aún no existía → setupProFeatures salía con null).
@@ -470,7 +470,7 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
     scope.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach((s) => {
       const fmt = PRO_SLIDER_FMT[s.id];
       if (!fmt || s.dataset.grammarBound) return;
-      s.dataset.grammarBound = '1';
+      // El flag lo setea bindSliderGrammar internamente (guard único).
       const row = s.closest('.pro-control-row');
       const label = row?.querySelector<HTMLLabelElement>('label') ?? null;
       const out = row?.querySelector<HTMLOutputElement>('output') ?? null;
@@ -707,11 +707,15 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
       window.dispatchEvent(new CustomEvent('analysis-updated', { detail: data }));
       const safeLra = Number.isFinite(lra) ? lra : 6.5;
       renderComplianceTab(container, { lufs, tp, lra: safeLra, isLive: true });
-      if (status) status.textContent = `✓ Re-análisis OK · LUFS ${lufs.toFixed(1)} · TP ${tp.toFixed(1)} dBTP`;
+      // FIX revisión: renderComplianceTab reemplaza el innerHTML — `status` quedó
+      // detached; re-consultar el nodo vigente (antes el mensaje nunca se veía).
+      const freshStatus = el('certNotice');
+      if (freshStatus) freshStatus.textContent = `✓ Re-análisis OK · LUFS ${lufs.toFixed(1)} · TP ${tp.toFixed(1)} dBTP`;
       showToast(`Re-análisis completado · LUFS ${lufs.toFixed(1)} · TP ${tp.toFixed(1)} dBTP`, 'success', 3500);
     } catch (err: unknown) {
       const e = err as Error;
-      if (status) status.textContent = `❌ Error en re-análisis: ${e.message || e}`;
+      const freshStatus = el('certNotice');
+      if (freshStatus) freshStatus.textContent = `❌ Error en re-análisis: ${e.message || e}`;
       const safeMessage = (e.message && e.message.length < 200 && !e.message.includes("\n"))
         ? `Error en re-análisis: ${e.message}`
         : "Error del servidor. Verificá tu conexión.";
@@ -2230,12 +2234,23 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
 
         if (status) status.textContent = `Job ID: ${jobId.slice(0, 8)}… separando`;
 
+        // FIX revisión: deadline 10 min + guard anti-solape (antes polling infinito).
+        const pollStartedAt = Date.now();
+        let pollInFlight = false;
         const pollInterval = setInterval(async () => {
+          if (pollInFlight) return;
+          pollInFlight = true;
           // FIX M-NEW-13: el `await jobRes.json()` (antes línea 2131) estaba
           // FUERA del try/catch que cubría apiFetch → si json() fallaba,
           // el callback async rechazaba y setInterval no lo atrapaba
           // (unhandled rejection). Ahora todo está dentro de un try/catch.
           try {
+            if (Date.now() - pollStartedAt > 600_000) {
+              clearInterval(pollInterval); _proIntervals.delete(pollInterval);
+              if (status) status.textContent = '❌ Error: la separación tardó más de 10 minutos. Reintentá.';
+              if (btn) btn.disabled = false;
+              return;
+            }
             let jobRes;
             try {
               const apiClient = LGMDM.api?.client;
@@ -2277,6 +2292,7 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
             if (btn) btn.disabled = false;
             if (status) status.textContent = `❌ Error: ${(err as Error).message || 'fallo inesperado'}`;
           }
+          pollInFlight = false;
         }, 1500);
         _proIntervals.add(pollInterval);
 
@@ -2343,10 +2359,9 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
     _proObjectUrls.clear();
     _proIntervals.forEach(id => { try { clearInterval(id); } catch (_) {} });
     _proIntervals.clear();
-    if (_analysisUpdatedHandler) {
-      try { window.removeEventListener('analysis-updated', _analysisUpdatedHandler); } catch (_) {}
-      _analysisUpdatedHandler = null;
-    }
+    // FIX revisión: _analysisUpdatedHandler NO se remueve acá. Se registra una
+    // sola vez en init() y teardown corre en cada open()/tab-switch; removerlo
+    // dejaba la suite sin re-render ante nuevos análisis para siempre.
     LGMDM.proFeatures?.audioTap?.teardown();
     if (state.stereo && state.stereo.rafId) { cancelAnimationFrame(state.stereo.rafId); state.stereo.rafId = 0; }
     if (state.waterfall && state.waterfall.rafId) { cancelAnimationFrame(state.waterfall.rafId); state.waterfall.rafId = 0; }
@@ -2439,6 +2454,23 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
         initOpts.onMatchRequest = () => {
           const btn = $button('btnRunMatchEq');
           if (btn) btn.click();
+        };
+      } else if (tabId === 'multiband-transient') {
+        // FIX revisión: "Aplicar" era no-op con toast de éxito. Ahora vuelca
+        // los parámetros a la instancia del insert en el Rack (bootstrap del
+        // widget la registra), que es lo que procesa audio al correr la cadena.
+        initOpts.onApply = (payload: { amount: number; attack_ms: number[]; release_ms: number[] }) => {
+          try {
+            const rack = (window.LGMDM as unknown as {
+              proInsertRack?: { registry?: Record<string, { params?: Record<string, unknown> } | undefined> };
+            } | undefined)?.proInsertRack;
+            const inst = rack?.registry?.['multiband-transient'];
+            if (inst?.params) {
+              inst.params.amount = payload.amount;
+              inst.params.attack_ms = payload.attack_ms;
+              inst.params.release_ms = payload.release_ms;
+            }
+          } catch (_) { /* sin rack: queda local al widget */ }
         };
       }
       inst.init?.(canvas, initOpts);
@@ -2736,7 +2768,7 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
     container.innerHTML = _proPanelShell(
       'multiband-transient',
       '🥁 Multiband Transient Designer (Low / Mid / High)',
-      'Esculpe transitorios por banda con Attack/Release y Amount global. Sin backend — DSP local.',
+      'Esculpe transitorios por banda con Attack/Release y Amount global. Aplicar guarda los parámetros en el insert Multiband Transient del Rack.',
       ''
     );
   }
@@ -3305,8 +3337,10 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
       setActive('proc');
     }
 
-    origBtn.addEventListener('click', () => switchTo('orig'));
-    procBtn.addEventListener('click', () => switchTo('proc'));
+    // FIX revisión: onclick (reemplaza, no acumula) — antes cada llamada sumaba
+    // un listener con su closure/URLs, ejecutando N switchTo por clic.
+    origBtn.onclick = () => switchTo('orig');
+    procBtn.onclick = () => switchTo('proc');
 
     // Cleanup defensivo: si el bloque se reemplaza, libera el object URL.
     if (abArea) {

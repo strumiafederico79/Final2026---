@@ -265,26 +265,6 @@ body.login-page {
   font-weight: 700;
 }
 
-/* MAJ-2 (CSP): extract noscript fullscreen alert styles from index.html:2331-2333
-   to classes — removes the only static `style="..."` attributes in the
-   <noscript> block. Dynamic styles elsewhere (CSS custom properties for
-   step ticks, JS-set .style.display for meter views) must remain inline. */
-.js-required-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(8, 11, 20, 0.95);
-  color: #f1f5f9;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem;
-  font-family: var(--sans);
-  z-index: 2147483647;
-}
-.js-required-card {
-  max-width: 480px;
-  text-align: center;
-}
-.js-required-title {
-  color: #52f2bd;
-}
+/* FIX revisión: .js-required-* movido a css/components/base.css — index.ts
+   importa base.css pero NO auth.css (solo login), así que el overlay
+   <noscript> de la consola principal quedaba sin estilos. */

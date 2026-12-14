@@ -304,6 +304,10 @@
         margin-bottom: var(--space-2);
         user-select: none;
         letter-spacing: 0.05em;
+        /* FIX revisión: hit-area ≥24px (antes summary nativo ~16px). */
+        min-height: 24px;
+        display: inline-flex;
+        align-items: center;
         text-transform: uppercase;
       }
 

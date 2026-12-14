@@ -722,7 +722,10 @@ function startPolling(jobId: string): void {
       console.debug('Poll error:', e);
       pollFailures++;
       if (pollFailures >= JOB_POLL_MAX_FAILURES) {
+        // FIX revisión: avisar y re-habilitar el botón (antes quedaba disabled para siempre).
         stopPoll();
+        showStatus('Error: no se pudo contactar el servidor para seguir el job de mastering. Verificá tu conexión y reintentá.', 'error');
+        document.getElementById('btnMaster')?.removeAttribute('disabled');
       } else {
         schedule();
       }

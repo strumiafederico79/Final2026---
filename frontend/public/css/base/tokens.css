@@ -47,7 +47,7 @@
   --lg-sidebar-w:      clamp(250px, 22vw, 520px);
   --lg-sidebar-min-w:  250px;
   --lg-sidebar-max-w:  min(620px, 65vw);
-  --lg-handle-w:       8px;
+  --lg-handle-w:       12px; /* L2.1: hit zone ≥12px en controles de borde */
   --lg-content-pad-x:  clamp(8px, 1.2vw, 20px);
   --lg-content-pad-y:  clamp(8px, 1.2vh, 18px);
   --lg-range-h:        4px;
@@ -76,11 +76,7 @@
   /* ── Z-index scale (semantic) ── */
   --z-base:        0;
   --z-handle:      400;   /* resize handles */
-  --z-aurora:      90;    /* aurora spectrum bottom strip */
   --z-insert-rack: 1000;  /* pro insert rack flotante */
   --z-toast:       1100;  /* toast notifications */
   --z-modal:       1200;  /* modals (auth, pro-overlay) */
-  --z-admin:       1300;  /* admin (must beat modal) */
-  --z-switcher:    1400;  /* theme switcher (must beat modal+admin) */
-  --z-compat:      2147483647; /* compat wall */
 }

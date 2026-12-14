@@ -111,6 +111,14 @@
   /* F5.9 — En ≤360px: header sin texto, solo iconos. Oculta historyToggleBtn
      (icon-only clock) para liberar espacio. Mantiene theme-switcher-btn
      + logout-btn como iconos accesibles via aria-label. */
+  /* ≤1100px: el chip CPU/RAM cede espacio para que SUITE PRO/RACK/TEMA
+     nunca queden fuera de pantalla a la derecha del header. */
+  @media (max-width: 1100px) {
+    .system-stats {
+      display: none !important;
+    }
+  }
+
   @media (max-width: 360px) {
     .header-btn > span:not([aria-hidden]) {
       display: none;
@@ -157,12 +165,6 @@
     font-size: var(--text-sm);
     font-weight: 600;
     margin-bottom: 4px;
-  }
-
-  /* GRIDS */
-  .preset-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 4px;
   }
 
   /* Console & Meters Grids */

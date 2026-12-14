@@ -170,6 +170,9 @@ function renderAudio(blob: Blob): void {
   previewUrl = URL.createObjectURL(blob);
 
   const audio = document.createElement('audio');
+  // FIX revisión: id que buscan mixer-engine/audio-tap/master-console
+  // (antes nadie lo asignaba: el selector #mxrServerPreviewAudio nunca matcheaba).
+  audio.id = 'mxrServerPreviewAudio';
   audio.controls = true;
   audio.preload = 'metadata';
   audio.src = previewUrl;

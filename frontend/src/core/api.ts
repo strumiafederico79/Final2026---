@@ -280,9 +280,16 @@ async function parseResponse<T>(res: Response, responseType: string): Promise<T>
   if (!res.ok) {
     let body: unknown = null;
     try { body = await res.json(); } catch { /* non-JSON error */ }
+    // FIX revisión: fallback por rango (antes todo no-5xx decía "autenticación").
     const fallback = res.status >= 500
       ? `Error del servidor (HTTP ${res.status}). Reintentá en unos segundos.`
-      : `Error de autenticación (HTTP ${res.status}).`;
+      : res.status === 401 || res.status === 403
+        ? `Error de autenticación (HTTP ${res.status}).`
+        : res.status === 404
+          ? `Recurso no encontrado (HTTP ${res.status}).`
+          : res.status === 422
+            ? `Datos inválidos (HTTP ${res.status}).`
+            : `Error en la solicitud (HTTP ${res.status}).`;
     throw makeError(res.status, extractDetail(body, fallback));
   }
   if (responseType === 'blob') return await res.blob() as T;

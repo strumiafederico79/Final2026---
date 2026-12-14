@@ -16,17 +16,8 @@ const MAX_FILE_MB = window.LGMDM?.config?.maxFileMb ?? config.maxFileMb;
 const MAX_FILE_BYTES = window.LGMDM?.config?.maxFileBytes ?? MAX_FILE_MB * 1024 * 1024;
 const ALLOWED_AUDIO_EXT = /\.(wav|mp3|flac|ogg|aif|aiff)$/i;
 
-declare global {
-  interface Window {
-    Uppy?: {
-      Uppy?: new (opts: Record<string, unknown>) => {
-        use: (plugin: unknown, opts: Record<string, unknown>) => void;
-        on: (event: string, cb: (file: { data?: File }) => void) => void;
-      };
-      FileInput?: unknown;
-    };
-  }
-}
+// FIX revisión: declaración de Window.Uppy eliminada — Uppy nunca se carga
+// (sin dependencia ni <script>; el bloque que lo usaba era código muerto).
 
 // lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 type LgApiRequired = NonNullable<ReturnType<typeof lgmdm>['api']> & {
@@ -69,27 +60,13 @@ if (lgmdm().fileHandlingBound) {
   // En HMR, el módulo se re-ejecuta; los listeners viejos se garbage-colectan junto al módulo viejo.
 }
 
-// ── Drop-zone + file-input + Uppy ───────────────────────────────────────
+// ── Drop-zone + file-input ──────────────────────────────────────────────
 
 const dropZone = document.getElementById('dropZone');
 const fileInput = document.getElementById('fileInput') as HTMLInputElement | null;
 
-if (window.Uppy?.Uppy && window.Uppy.FileInput) {
-  if (fileInput) fileInput.style.pointerEvents = 'none';
-  const uppy = new window.Uppy.Uppy({
-    autoProceed: false,
-    allowMultipleUploads: false,
-    restrictions: { maxNumberOfFiles: 1, allowedFileTypes: ['audio/*'] },
-  });
-  uppy.use(window.Uppy.FileInput, {
-    target: '#uppyPicker',
-    pretty: true,
-    locale: { filesSelected: { 0: 'Elegir archivo', 1: '1 archivo seleccionado' } },
-  });
-  uppy.on('file-added', (file: { data?: File }) => {
-    if (file && file.data) setFile(file.data);
-  });
-}
+// FIX revisión: bloque Uppy eliminado (window.Uppy nunca existe: no hay
+// dependencia ni script que lo cargue; el div #uppyPicker también se quitó).
 
 bindOnce(dropZone as HTMLElement, 'dragover', ((e: Event) => {
   (e as DragEvent).preventDefault();

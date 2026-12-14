@@ -1446,11 +1446,11 @@ function openMultiRefModal(): void {
   modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.8);display:flex;align-items:center;justify-content:center;';
 
   const box = document.createElement('div');
-  box.style.cssText = 'background:var(--ui-panel-bg,#1a1a2e);border-radius:12px;padding:24px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;border:1px solid var(--ui-border,#333);';
+  box.style.cssText = 'background:var(--ui-surface,#1a1a2e);border-radius:12px;padding:24px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;border:1px solid var(--ui-border,#333);';
 
   box.innerHTML = `
     <h2 style="margin:0 0 16px;color:var(--ui-text,#e0e0e0);">🎯 Matching Timbral Multivariable</h2>
-    <p style="font-size:var(--text-md);color:var(--ui-text-dim,#aaa);margin-bottom:16px;">
+    <p style="font-size:var(--text-md);color:var(--ui-muted,#aaa);margin-bottom:16px;">
       Subí hasta 5 referencias comerciales y asigná un peso a cada una. El sistema promedia los perfiles espectrales y aplica matching sobre el promedio ponderado.
     </p>
     <div id="multiRefSlots"></div>
@@ -1477,7 +1477,7 @@ function openMultiRefModal(): void {
     slot.style.cssText = 'display:flex;align-items:center;gap:8px;margin:6px 0;padding:8px;border-radius:6px;background:rgba(255,255,255,0.03);';
     slot.innerHTML = `
       <input type="file" accept="audio/*" class="multi-ref-file" style="flex:1;font-size:var(--text-2xs);" />
-      <label style="font-size:var(--text-2xs);color:var(--ui-text-dim,#aaa);">Peso:</label>
+      <label style="font-size:var(--text-2xs);color:var(--ui-muted,#aaa);">Peso:</label>
       <input type="range" min="0" max="100" step="5" value="50" class="multi-ref-weight" style="width:80px;" />
       <span class="multi-ref-weight-val" style="font-size:var(--text-2xs);color:var(--ui-text,#e0e0e0);min-width:30px;">50%</span>
     `;

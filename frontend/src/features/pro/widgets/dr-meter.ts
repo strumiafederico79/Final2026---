@@ -196,22 +196,8 @@ export class DrMeterWidget {
     this.root = null;
   }
 
-  getControls(): string {
-    // DR meter expone sólo gauge + readouts (no hay knobs configurables);
-    // los "controles" son los badges descriptivos.
-    return `
-      <div class="dr-meter-widget__controls-col">
-        <div class="dr-meter-widget__badge-row">
-          <span class="pro-badge-good pro-badge-status dr-meter-widget__badge">
-            Heavy
-          </span>
-        </div>
-        <div class="dr-meter-widget__desc">
-          Clasificación de género basada en rango dinámico.
-        </div>
-      </div>
-    `;
-  }
+  // FIX revisión: getControls() eliminado (0 callers; el widget pinta su gauge
+  // completo desde render()).
 
   // ── internals ───────────────────────────────────────────────────
   private _applyOptions(options: Partial<DrMeterState>): void {

@@ -102,6 +102,8 @@ export class LoudnessWarWidget {
   private rafId: number | null = null;
   private ro: ResizeObserver | null = null;
   private _destroyed = false;
+  // FIX revisión: handler nombrado para poder removerlo en teardown (antes leak por instancia).
+  private _beforeUnload = (): void => { try { this.teardown(); } catch (_) { /* noop */ } };
 
   constructor() {
     // Standalone class; fields initialised above.
@@ -197,7 +199,7 @@ export class LoudnessWarWidget {
     this._updateReadouts();
     this._animateProgress();
 
-    window.addEventListener('beforeunload', () => this.teardown(), { once: true });
+    window.addEventListener('beforeunload', this._beforeUnload, { once: true });
   }
 
   update(data: LoudnessWarUpdate | null): void {
@@ -222,16 +224,10 @@ export class LoudnessWarWidget {
     this._animateProgress();
   }
 
-  /** Loudness War no expone controles interactivos (vista de timeline). */
-  getControls(): string {
-    return `
-      <div style="font-size:.72rem;color:var(--ui-muted,#9ba6c4);text-align:center;">
-        Visualización de timeline DR — sin controles interactivos.
-      </div>
-    `;
-  }
+  // FIX revisión: getControls() eliminado (0 callers).
 
   teardown(): void {
+    window.removeEventListener('beforeunload', this._beforeUnload);
     if (this._destroyed) return;
     this._destroyed = true;
     if (this.rafId !== null) {
