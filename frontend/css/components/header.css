@@ -9,15 +9,15 @@
 .app-header, header {
   display: flex !important;
   align-items: center !important;
-  justify-content: space-between !important;
+  justify-content: space-between;
   height: var(--lg-shell-header-h, clamp(56px, 5vh, 72px)) !important;
   min-height: var(--lg-shell-header-h, clamp(56px, 5vh, 72px)) !important;
-  max-height: var(--lg-shell-header-h, clamp(56px, 5vh, 72px)) !important;
+  max-height: var(--lg-shell-header-h, clamp(56px, 5vh, 72px));
   padding: 0 var(--space-4) !important;
   gap: var(--space-4) !important;
   box-sizing: border-box !important;
   width: 100% !important;
-  flex-shrink: 0 !important;
+  flex-shrink: 0;
 }
 
 /* ── 1. Left Zone: Brand Lockup ── */
@@ -38,31 +38,31 @@
 .logo-mark {
   width: 32px !important;
   height: 32px !important;
-  flex: 0 0 32px !important;
+  flex: 0 0 32px;
   display: flex !important;
   align-items: center !important;
-  justify-content: center !important;
+  justify-content: center;
   font-weight: 900 !important;
-  font-size: var(--text-base) !important;
-  letter-spacing: -0.02em !important;
-  line-height: 1 !important;
+  font-size: var(--text-base);
+  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .brand-copy {
   display: flex !important;
-  flex-direction: column !important;
-  justify-content: center !important;
+  flex-direction: column;
+  justify-content: center;
   gap: 1px !important;
 }
 
 .brand-copy .logo {
-  font-family: var(--mono) !important;
+  font-family: var(--mono);
   font-size: var(--text-xl) !important;
   font-weight: 900 !important;
   letter-spacing: 0.08em !important;
   margin: 0 !important;
   padding: 0 !important;
-  line-height: 1.1 !important;
+  line-height: 1.1;
 }
 
 .brand-subtitle {
@@ -79,7 +79,7 @@
 .header-center {
   display: flex !important;
   align-items: center !important;
-  justify-content: center !important;
+  justify-content: center;
   flex: 1 1 auto !important;
   gap: var(--space-2) !important;
   min-width: 0 !important;
@@ -89,7 +89,7 @@
 .system-chip {
   display: inline-flex !important;
   align-items: center !important;
-  justify-content: center !important;
+  justify-content: center;
   height: 28px !important;
   box-sizing: border-box !important;
   white-space: nowrap !important;
@@ -99,7 +99,7 @@
 .system-dot {
   border-radius: 50% !important;
   display: inline-block !important;
-  flex-shrink: 0 !important;
+  flex-shrink: 0;
 }
 
 /* ── 3. Right Zone: Action Tools & Auth ── */
@@ -138,7 +138,7 @@
 #historyToggleBtn {
   width: 34px !important;
   min-width: 34px !important;
-  max-width: 34px !important;
+  max-width: 34px;
   padding: 0 !important;
   font-size: var(--text-md) !important;
 }
@@ -148,11 +148,11 @@
 #theme-switcher-btn {
   width: auto !important;
   min-width: 34px !important;
-  max-width: none !important;
+  max-width: none;
   padding: 0 var(--space-2) !important;
   gap: var(--space-1) !important;
   font-size: var(--text-md) !important;
-  flex-shrink: 0 !important;
+  flex-shrink: 0;
 }
 
 /* User & Session Bar */
@@ -161,10 +161,10 @@
   align-items: center !important;
   gap: 8px !important;
   height: 34px !important;
-  min-height: 34px !important;
-  max-height: 34px !important;
+  min-height: 34px;
+  max-height: 34px;
   padding: 0 4px 0 var(--space-2) !important;
-  box-sizing: border-box !important;
+  box-sizing: border-box;
   margin: 0 !important;
 }
 
@@ -177,8 +177,8 @@
   font-weight: 700 !important;
   color: var(--ui-accent) !important;
   white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
   line-height: 1 !important;
 }
 

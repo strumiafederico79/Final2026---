@@ -181,7 +181,7 @@
    (reduce CPU/GPU cuando el modal no está visible). El rAF loop se cancela
    en teardownProFeatures(); aquí solo detenemos animaciones CSS decorativas. */
 .pro-overlay:not(.is-open) .lg-live::before,
-.pro-overlay:not(.is-open) [class*="-pulse"]:not(.is-active) {
+.pro-overlay:not(.is-open) [class*="-pulse"] {
   animation-play-state: paused;
 }
 

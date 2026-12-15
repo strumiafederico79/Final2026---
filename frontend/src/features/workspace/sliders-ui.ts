@@ -6,6 +6,14 @@ import { lgmdm } from '../../core/lgmdm';
 //
 
 import { SLIDERS_META, type SliderMetaEntry } from '../../data/sliders-meta';
+import {
+  EQ_FREQ_IDX_MAX,
+  eqFreqPct,
+  eqHzToIdx,
+  eqIdxToHz,
+  installEqFreqDomain,
+  isEqFreqSlider,
+} from './eq-freq-scale';
 
 // ── Formatters canónicos (single source of truth) ──────────────────────
 // F5.7 — Usado por sliders-ui via lookup contra sliders-meta JSON.
@@ -41,8 +49,10 @@ const F: Record<string, Fmt> = {
   },
   parseSignedDb: (v) => (Number(v) >= 0 ? '+' : '') + parseFloat(String(v)).toFixed(1) + ' dB',
   parseHzKhz: (v) => {
-    const n = Number(v);
-    return n >= 1000 ? (n / 1000).toFixed(1) + ' kHz' : Math.round(n) + ' Hz';
+    // Redondea ANTES de elegir la unidad: con la escala log el valor suele
+    // caer a ~999.8 Hz y sin esto el default de 1 kHz se leería "1000 Hz".
+    const n = Math.round(Number(v));
+    return n >= 1000 ? (n / 1000).toFixed(1) + ' kHz' : n + ' Hz';
   },
   parseRatio: (v) => parseFloat(String(v)).toFixed(1) + ':1',
   parseMs1: (v) => parseFloat(String(v)).toFixed(1) + ' ms',
@@ -275,10 +285,11 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('resize', closeMenu, { signal });
 window.addEventListener('scroll', closeMenu, { signal, capture: true });
 
-function snapToStep(s: HTMLInputElement, val: number): number {
+// Recorte + snap en el dominio NATIVO del input (min/max/step de los atributos).
+function snapRaw(s: HTMLInputElement, raw: number): number {
   const min = parseFloat(s.min);
   const max = parseFloat(s.max);
-  let v = Number.isFinite(val) ? val : 0;
+  let v = Number.isFinite(raw) ? raw : 0;
   if (Number.isFinite(min)) v = Math.max(min, v);
   if (Number.isFinite(max)) v = Math.min(max, v);
   const step = parseFloat(s.step);
@@ -290,6 +301,13 @@ function snapToStep(s: HTMLInputElement, val: number): number {
   return v;
 }
 
+function snapToStep(s: HTMLInputElement, val: number): number {
+  // Escala log del EQ (eq-freq-scale): el llamador trae Hz, pero min/max/step
+  // son el índice log. Se convierte, se hace snap en índice y se vuelve a Hz.
+  if (isEqFreqSlider(s)) return eqIdxToHz(snapRaw(s, eqHzToIdx(val)));
+  return snapRaw(s, val);
+}
+
 // FIX P2 — Exportada para que premium-suite (features/pro) bindee la misma
 // gramática C4.1 en sus sliders dinámicos (creados tras el init del módulo).
 // Idempotente vía dataset.grammarBound en el caller + poda de entradas
@@ -299,6 +317,10 @@ export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fm
   // un re-bind duplicaba listeners, p. ej. wheel con doble paso).
   if (s.dataset.grammarBound) return;
   s.dataset.grammarBound = '1';
+  // Escala log de frecuencia: instalar ANTES de cualquier listener/lectura,
+  // para que syncPct, el wheel y el menú contextual trabajen en Hz mientras
+  // el thumb se mueve en índice log.
+  installEqFreqDomain(s);
   sliderActions.forEach((_actions, el) => { if (!el.isConnected) sliderActions.delete(el); });
   const applyVal = (val: number): void => {
     s.value = String(snapToStep(s, val));
@@ -319,6 +341,12 @@ export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fm
 
   // --pct alimenta el fill del rango en CSS (forms.css); sin setter quedaba al 30% fijo.
   const syncPct = (val: number): void => {
+    // Escala log: el fill debe medir el travel en índice log, si no el
+    // rellón queda desfasado del thumb (val sigue en Hz).
+    if (isEqFreqSlider(s)) {
+      s.style.setProperty('--pct', `${eqFreqPct(val).toFixed(2)}%`);
+      return;
+    }
     const min = parseFloat(s.min);
     const max = parseFloat(s.max);
     if (Number.isFinite(min) && Number.isFinite(max) && max > min) {
@@ -331,6 +359,9 @@ export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fm
     const formatted = fmt(parseFloat(s.value));
     if (v) v.textContent = formatted;
     s.title = titleText(formatted);
+    // a11y-accessible-name: el lector de pantalla anuncia el valor nativo del
+    // input; sin esto diría el índice log ("233") en vez de "100 Hz".
+    if (isEqFreqSlider(s)) s.setAttribute('aria-valuetext', formatted);
     if (tipVisible && tipFor === s) sliderTip.textContent = tipText(formatted);
   }, { signal });
 
@@ -345,6 +376,13 @@ export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fm
   s.addEventListener('wheel', (e) => {
     const we = e as WheelEvent;
     we.preventDefault();
+    // scale="log": la rueda mueve una fracción del travel (1 %, 10 % con
+    // Shift) en vez de un paso fijo de Hz — values-log-scale-frequency.
+    if (isEqFreqSlider(s)) {
+      const share = (we.shiftKey ? 0.1 : 0.01) * EQ_FREQ_IDX_MAX * (we.deltaY < 0 ? 1 : -1);
+      applyVal(eqIdxToHz(eqHzToIdx(parseFloat(s.value)) + share));
+      return;
+    }
     const min = parseFloat(s.min);
     const max = parseFloat(s.max);
     const range = Number.isFinite(min) && Number.isFinite(max) ? max - min : 100;
@@ -352,6 +390,24 @@ export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fm
     if (!Number.isFinite(step) || step <= 0) step = range / 100 || 1;
     applyVal(parseFloat(s.value) + (we.shiftKey ? step / 10 : step) * (we.deltaY < 0 ? 1 : -1));
   }, { signal, passive: false });
+
+  // scale="log": las teclas mueven una fracción del travel (1 %, 10 % con
+  // Shift o Page) en vez de un paso fijo de Hz. En escala lineal el step
+  // nativo ya cumple ese rol; acá el step es 1/1000 del recorrido, que a
+  // 100 Hz serían 10 Hz y a 10 kHz también 10 Hz — muy fino y muy grueso
+  // a la vez. Home/End siguen siendo nativos (índice 0 / 1000 = 20 / 20 kHz).
+  if (isEqFreqSlider(s)) {
+    s.addEventListener('keydown', (e: KeyboardEvent) => {
+      const up = e.key === 'ArrowUp' || e.key === 'ArrowRight';
+      const down = e.key === 'ArrowDown' || e.key === 'ArrowLeft';
+      const page = e.key === 'PageUp' || e.key === 'PageDown';
+      if (!up && !down && !page) return;
+      e.preventDefault();
+      const dir = up || e.key === 'PageUp' ? 1 : -1;
+      const share = (page || e.shiftKey ? 0.1 : 0.01) * EQ_FREQ_IDX_MAX * dir;
+      applyVal(eqIdxToHz(eqHzToIdx(parseFloat(s.value)) + share));
+    }, { signal });
+  }
 
   // C4.1: Shift+arrastre = ajuste fino (10× más lento que el nominal).
   let dragId = -1;
@@ -375,6 +431,11 @@ export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fm
     const min = parseFloat(s.min);
     const max = parseFloat(s.max);
     const range = Number.isFinite(min) && Number.isFinite(max) ? max - min : 100;
+    if (isEqFreqSlider(s)) {
+      // dragStartVal está en Hz; el travel (range) es el índice log.
+      applyVal(eqIdxToHz(eqHzToIdx(dragStartVal) + ((pe.clientX - dragStartX) / 200) * EQ_FREQ_IDX_MAX * 0.1));
+      return;
+    }
     applyVal(dragStartVal + ((pe.clientX - dragStartX) / 200) * range * 0.1);
   }, { signal });
   const endDrag = (e: PointerEvent): void => {
@@ -404,6 +465,7 @@ export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fm
   const initial = fmt(parseFloat(s.value));
   if (v) v.textContent = initial;
   s.title = titleText(initial);
+  if (isEqFreqSlider(s)) s.setAttribute('aria-valuetext', initial);
 }
 
 sliders.forEach(([sid, vid, fmt]) => {

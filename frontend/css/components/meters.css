@@ -1,6 +1,3 @@
-      /* (.status-bar/.status-dot: eliminadas — sin referencias en HTML/TS,
-         verificado adversarial 2026-12-12; el token vivo es .lg-status-dot) */
-
       /* ── Analysis panels ── */
       .analysis-grid {
         display: grid;

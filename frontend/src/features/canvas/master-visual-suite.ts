@@ -351,6 +351,8 @@ interface MetricsShape {
     min: number;
     max: number;
     step: number;
+    /** values-anchor-bipolar: punto desde el que crece el arco (p. ej. 0 dB). */
+    anchor?: number;
     format: (v: number) => string;
   }> = {
     cellKnobInput: {
@@ -358,9 +360,15 @@ interface MetricsShape {
       rotorId: "rotorInputGain",
       arcId: "arcInputGain",
       valId: "valInputGain",
-      min: -12,
-      max: 12,
+      // V6: los rangos del rotor y del <input> nativo tienen que ser el mismo,
+      // si no el display miente (el nativo llega a ±24 y el rotor se quedaba
+      // en ±12) y el arco se normaliza contra un mínimo que el input no tiene.
+      min: -24,
+      max: 24,
       step: 0.1,
+      // values-anchor-bipolar: control centrado en 0 dB → a 0 el arco está
+      // vacío y el centro se lee centro, no "media asta".
+      anchor: 0,
       format: (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} dB`,
     },
     cellKnobComp: {
@@ -368,7 +376,7 @@ interface MetricsShape {
       rotorId: "rotorCompThresh",
       arcId: "arcCompThresh",
       valId: "valCompThresh",
-      min: -40,
+      min: -60, // V6: alineado con el nativo s-thresh (antes -40)
       max: 0,
       step: 0.5,
       format: (v: number) => `${v.toFixed(1)} dB`,
@@ -398,7 +406,7 @@ interface MetricsShape {
       rotorId: "rotorLimiterCeil",
       arcId: "arcLimiterCeil",
       valId: "valLimiterCeil",
-      min: 0.1,
+      min: 0.5, // V6: alineado con el nativo s-ceiling (antes 0.1 → knob trabado)
       max: 1.0,
       step: 0.01,
       format: (v: number) => {
@@ -435,8 +443,26 @@ interface MetricsShape {
         const angle = -135 + norm * 270;
         rotorEl.style.transform = `rotate(${angle.toFixed(1)}deg)`;
 
-        const offset = ARC_TOTAL_LENGTH * (1 - norm);
-        arcEl.style.strokeDashoffset = offset.toFixed(2);
+        // B3 (values-anchor-bipolar): el arco crece desde cfg.anchor y no
+        // desde cfg.min — sin esto, a 0 dB el arco del Input Gain quedaba a
+        // media asta y el centro no se leía como centro.
+        if (cfg.anchor !== undefined) {
+          const anchorLen =
+            ((cfg.anchor - cfg.min) / (cfg.max - cfg.min)) * ARC_TOTAL_LENGTH;
+          const growing = clamped >= cfg.anchor;
+          const span = growing
+            ? cfg.max - cfg.anchor || 1
+            : cfg.anchor - cfg.min || 1;
+          const len =
+            (Math.abs(clamped - cfg.anchor) / span) *
+            (growing ? ARC_TOTAL_LENGTH - anchorLen : anchorLen);
+          const start = growing ? anchorLen : anchorLen - len;
+          arcEl.style.strokeDasharray = `${len.toFixed(2)} ${ARC_CIRCUMFERENCE}`;
+          arcEl.style.strokeDashoffset = `${(-start).toFixed(2)}`;
+        } else {
+          const offset = ARC_TOTAL_LENGTH * (1 - norm);
+          arcEl.style.strokeDashoffset = offset.toFixed(2);
+        }
 
         valPillEl.textContent = cfg.format(clamped);
         rotorEl.setAttribute("aria-valuenow", clamped.toFixed(2));
@@ -501,7 +527,11 @@ interface MetricsShape {
         "wheel",
         (e: WheelEvent) => {
           e.preventDefault();
-          const step = (cfg.max - cfg.min) * 0.02 * (e.deltaY < 0 ? 1 : -1);
+          // values-step-fits-range: la rueda usa cfg.step (el mismo paso fino
+          // del arrastre) en vez de 2 % del rango; Shift = largeStep ≈ 10 %.
+          const dir = e.deltaY < 0 ? 1 : -1;
+          const step =
+            (e.shiftKey ? (cfg.max - cfg.min) * 0.1 : cfg.step) * dir;
           const current = inputEl ? Number(inputEl.value) : Number(rotorEl.getAttribute("aria-valuenow") || 0);
           const newVal = Math.max(cfg.min, Math.min(cfg.max, current + step));
           if (inputEl) {
@@ -523,10 +553,10 @@ interface MetricsShape {
         // A2 (values-step-fits-range): la flecha usa cfg.step —el mismo paso
         // fino del arrastre— en vez de 5 % del rango (era 12× más grosero en
         // Input Gain: 1.2 dB por tecla contra 0.1 dB arrastrando). Page Up/Down
-        // es el largeStep ≈ 10 % del rango. El resultado se aterriza en la
-        // grilla de cfg.step para no arrastrar ruido flotante al input.
-        const step =
-          e.key === "PageUp" || e.key === "PageDown" ? (cfg.max - cfg.min) * 0.1 : cfg.step;
+        // y Shift+flecha son el largeStep ≈ 10 % del rango. El resultado se
+        // aterriza en la grilla de cfg.step para no arrastrar ruido flotante.
+        const large = e.key === "PageUp" || e.key === "PageDown" || e.shiftKey;
+        const step = large ? (cfg.max - cfg.min) * 0.1 : cfg.step;
         const current = inputEl ? Number(inputEl.value) : isUp ? cfg.min : cfg.max;
         const raw = isUp ? current + step : current - step;
         const decimals = (cfg.step.toString().split(".")[1] || "").length;

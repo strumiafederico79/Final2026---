@@ -1,8 +1,4 @@
-/* ── Preview ──
-   Reglas .preview-wrap, .preview-header, .preview-live-dot, .preview-mode-badge,
-   .preview-canvas-*, .preview-status-dot, .preview-info-box, .preview-spectrum-canvas,
-   .preview-subsection ELIMINADAS: 0 referencias en HTML/TS, verificado por
-   workflow adversarial (scout+verify) 2026-12-12. Queda solo lo vivo. */
+/* ── Preview ── */
       .preview-audio {
         width: 100%;
         display: grid;
