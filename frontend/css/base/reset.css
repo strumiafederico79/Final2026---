@@ -80,22 +80,12 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 
-[role="dialog"],
-.modal,
-.drawer,
-.pro-overlay {
+[role="dialog"], .modal, .pro-overlay {
   overscroll-behavior: contain;
 }
 
 html {
   scroll-margin-top: var(--lg-header-h, var(--lg-shell-header-h));
-}
-
-@supports (padding: max(0px)) {
-  .lg-app-root {
-    padding-left: max(0px, env(safe-area-inset-left));
-    padding-right: max(0px, env(safe-area-inset-right));
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

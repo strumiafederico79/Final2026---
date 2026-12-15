@@ -40,7 +40,6 @@
 .lg-workspace-workspace-tab {
   flex: 1; line-height: normal;
 }
-.lg-workspace-tab-icon { margin-right: var(--space-1); }
 .console-workspace { display: none; }
 .console-workspace.active { display: flex; flex-direction: column; gap: var(--space-2); }
 
@@ -235,9 +234,6 @@
 .lg-workspace-workspace:not(.active) { display: none; }
 
 /* ── Workspace context (header de Master Bus — oculto por redundancia con topbar) ── */
-.workspace-context {
-  display: none;
-}
 
 /* FIX revisión: bloque .lg-chain/.lg-chain-panel/.lg-chain-arrow eliminado
    (0 elementos en index.html ni creación dinámica en src). */
@@ -251,14 +247,6 @@
 }
 
 /* ── AB cluster (within lg-console-controlbar) ── */
-.ab-cluster {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--ui-bg);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-md);
-}
 
 /* ── EQ bands container ── */
 .eq-bands-container {
@@ -343,7 +331,7 @@
   height: 60px;
   background: var(--ui-surface-3);
   border: 1px solid var(--ui-border);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .mxr-vu-fill {
@@ -390,7 +378,7 @@
   font-family: var(--ui-font-mono, monospace); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--ui-accent-ghost);
   color: var(--ui-accent);
 }

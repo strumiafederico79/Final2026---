@@ -11,14 +11,14 @@
         background: var(--ui-surface);
         border: 1px solid var(--ui-border);
         border-left: 2px solid color-mix(in srgb, var(--ui-warm-soft) 50%, transparent);
-        border-radius: 7px;
+        border-radius: var(--radius-md);
         padding: var(--space-2);
       }
       .professional-meter {
         background: var(--ui-surface);
         border: 1px solid var(--ui-border);
         border-left: 2px solid color-mix(in srgb, var(--ui-warm-soft) 50%, transparent);
-        border-radius: 7px;
+        border-radius: var(--radius-md);
         padding: 0.75rem;
         margin-top: var(--space-3);
       }
@@ -38,7 +38,7 @@
       .professional-meter-card {
         background: var(--ui-surface-2);
         border: 1px solid var(--ui-border);
-        border-radius: 7px;
+        border-radius: var(--radius-md);
         padding: var(--space-3);
         display: grid;
         gap: 0.15rem;
@@ -65,7 +65,7 @@
         padding: var(--space-3) 0.75rem;
         background: color-mix(in srgb, var(--ui-warm) 8%, transparent);
         border: 1px solid color-mix(in srgb, var(--ui-warm) 14%, transparent);
-        border-radius: 7px;
+        border-radius: var(--radius-md);
         font-size: var(--text-xs);
         color: var(--ui-text);
         line-height: 1.4;
@@ -127,7 +127,7 @@
         background: var(--ui-surface);
         border: 1px solid var(--ui-border);
         border-left: 2px solid color-mix(in srgb, var(--ui-warm-soft) 50%, transparent);
-        border-radius: 7px;
+        border-radius: var(--radius-md);
         padding: var(--space-2);
       }
       .waveform-wrap h3 {
@@ -145,7 +145,7 @@
         width: 100%;
         height: var(--canvas-xs);
         display: block;
-        border-radius: 5px;
+        border-radius: var(--radius-sm);
         background: var(--ui-surface-2);
         cursor: crosshair;
       }
@@ -207,7 +207,7 @@
           var(--ui-danger) 100%
         );
         transition: height 0.08s linear;
-        border-radius: 0 0 3px 3px;
+        border-radius: 0 0 var(--radius-xs) var(--radius-xs);
       }
       .meter-readout {
         font-variant-numeric: tabular-nums;
@@ -338,7 +338,7 @@
         width: 100%;
         height: var(--canvas-md);
         display: block;
-        border-radius: 5px;
+        border-radius: var(--radius-sm);
         background: var(--ui-surface-2);
       }
 

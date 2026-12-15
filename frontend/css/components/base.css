@@ -47,10 +47,6 @@
   font-size: var(--text-xs);
 }
 
-/* Hidden file inputs utility */
-.lgjs-s-6b99de8b {
-  display: none;
-}
 /* Screen reader only — visually hidden but accessible */
 .sr-only {
   position: absolute;

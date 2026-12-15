@@ -341,7 +341,7 @@ input[type="range"] {
   box-sizing: border-box !important;
   padding: calc((var(--space-6) - var(--lg-range-h)) / 2) 0 !important;
   background-clip: content-box !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   background: linear-gradient(90deg, var(--ui-accent) var(--pct, 30%), rgba(255, 255, 255, 0.08) var(--pct, 30%)) !important;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 10px var(--ui-accent-ghost) !important;
   cursor: pointer !important;
@@ -573,7 +573,7 @@ input[type="range"]:active::-moz-range-thumb {
   background: #04060b !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.95) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
 .meter-fill,
@@ -581,13 +581,10 @@ input[type="range"]:active::-moz-range-thumb {
 .stereo-meter-fill {
   background: linear-gradient(180deg, #ff2a5f 0%, #ff9500 24%, #ffd60a 40%, #00ff9d 68%, #00f0ff 100%) !important;
   box-shadow: 0 0 16px rgba(0, 255, 157, 0.5) !important;
-  border-radius: 1px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
-.live-spectrum-wrap,
-.fft-wrap,
-.waveform-wrap,
-.visualizer-container {
+.fft-wrap, .waveform-wrap {
   background: #05070e !important;
   border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-md)!important;
@@ -975,7 +972,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: rgba(255, 66, 100, 0.6) !important;
   background: rgba(255, 42, 95, 0.08) !important;
   border: 1px solid rgba(255, 42, 95, 0.25) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   padding: 1px 4px !important;
   text-align: center !important;
   transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
@@ -986,7 +983,7 @@ input[type="range"]:active::-moz-range-thumb {
   height: 125px !important;
   background: #020408 !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   position: relative !important;
   overflow: hidden !important;
   box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.95), 0 1px 3px rgba(0, 0, 0, 0.5) !important;
@@ -1038,7 +1035,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: var(--ui-text-soft) !important;
   background: rgba(255, 255, 255, 0.04) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   padding: 1px var(--space-1) !important;
 }
 
@@ -1388,7 +1385,7 @@ input[type="range"]:active::-moz-range-thumb {
 .stereo-meter-fill {
   background: linear-gradient(90deg, #ff2a5f 0%, #ffbd4a 50%, #00ff9d 100%) !important;
   box-shadow: 0 0 12px rgba(0, 255, 157, 0.4) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -1536,7 +1533,7 @@ input[type="range"]:active::-moz-range-thumb {
   font-weight: 800 !important;
   letter-spacing: 0.08em !important;
   padding: 2px var(--space-1) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   background: rgba(0, 229, 255, 0.08) !important;
   border: 1px solid rgba(0, 229, 255, 0.25) !important;
   color: #00e5ff !important;
@@ -1577,7 +1574,7 @@ input[type="range"]:active::-moz-range-thumb {
   letter-spacing: 0.08em !important;
   text-transform: uppercase !important;
   padding: 2px 7px !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.25) !important;
   color: #ffffff !important;
@@ -1851,7 +1848,7 @@ input[type="range"]:active::-moz-range-thumb {
   height: 14px !important;
   background: #020408 !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.9) !important;
   position: relative !important;
   overflow: hidden !important;
@@ -1861,7 +1858,7 @@ input[type="range"]:active::-moz-range-thumb {
   height: 100% !important;
   background: linear-gradient(90deg, #0284c7 0%, #00f0ff 65%, #ffbd4a 85%, #ff2a5f 100%) !important;
   box-shadow: 0 0 14px rgba(0, 240, 255, 0.5) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   transition: width 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
@@ -1885,7 +1882,7 @@ input[type="range"]:active::-moz-range-thumb {
   padding: 4px 8px !important;
   background: rgba(56, 189, 248, 0.06) !important;
   border-left: 2px solid #38bdf8 !important;
-  border-radius: 0 3px 3px 0!important;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0!important;
 }
 
 /* Multiband Gain Reduction Rack Section */
@@ -1933,7 +1930,7 @@ input[type="range"]:active::-moz-range-thumb {
   height: 10px !important;
   background: #020408 !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.9) !important;
   overflow: hidden !important;
 }
@@ -1941,7 +1938,7 @@ input[type="range"]:active::-moz-range-thumb {
 .mb-gr-bar {
   background: linear-gradient(90deg, #ffbd4a 0%, #ff4264 100%) !important;
   box-shadow: 0 0 8px rgba(255, 66, 100, 0.6) !important;
-  border-radius: 1px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
 .mb-gr-readout {
@@ -1967,14 +1964,14 @@ input[type="range"]:active::-moz-range-thumb {
   height: 7px !important;
   background: #020408 !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.8) !important;
 }
 
 .freqband-fill {
   background: linear-gradient(90deg, #0284c7 0%, #00e5ff 70%, #ffbd4a 100%) !important;
   box-shadow: 0 0 8px rgba(0, 229, 255, 0.5) !important;
-  border-radius: 1px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
 .freqband-val {
@@ -2043,7 +2040,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #94a3b8 !important;
   background: rgba(255, 255, 255, 0.06) !important;
   padding: 2px 7px !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
 
@@ -2237,7 +2234,7 @@ input[type="range"]:active::-moz-range-thumb {
   line-height: 1 !important;
   cursor: pointer !important;
   padding: 2px var(--space-1) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   transition: color 0.15s ease, background 0.15s ease !important;
 }
 
@@ -2254,7 +2251,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #00f0ff !important;
   background: rgba(0, 229, 255, 0.08) !important;
   border: 1px solid rgba(0, 229, 255, 0.25) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   padding: 1px 4px !important;
   display: inline-block !important;
   text-shadow: 0 0 6px rgba(0, 229, 255, 0.5) !important;
@@ -2401,7 +2398,7 @@ input[type="range"]:active::-moz-range-thumb {
 .vfd-screen {
   position: relative !important;
   background: #031317 !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   padding: var(--space-1) 12px !important;
   overflow: hidden !important;
   box-shadow: inset 0 0 16px rgba(0, 240, 255, 0.08) !important;
@@ -2440,7 +2437,7 @@ input[type="range"]:active::-moz-range-thumb {
   padding: 2px var(--space-1) !important;
   background: rgba(0, 255, 213, 0.15) !important;
   border: 1px solid #00ffd5 !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   letter-spacing: 0.06em !important;
 }
 
@@ -2540,7 +2537,7 @@ input[type="range"]:active::-moz-range-thumb {
   gap: 4px !important;
   background: #0d121c !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   padding: 3px var(--space-1) !important;
   font-family: var(--mono) !important;
   font-size: var(--text-2xs) !important;
@@ -2598,7 +2595,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 100% !important;
   height: 95px !important;
   background: linear-gradient(180deg, #f7f1e1 0%, #ebe1c7 70%, #d8ccaa 100%) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25), 0 1px 2px rgba(255, 255, 255, 0.2) !important;
   overflow: hidden !important;
 }
@@ -2666,7 +2663,7 @@ input[type="range"]:active::-moz-range-thumb {
   transform-origin: 50% 100% !important;
   transform: rotate(-45deg);
   z-index: 3 !important;
-  border-radius: 1px 1px 0 0!important;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0!important;
   transition: transform 0.05s linear !important;
 }
 
@@ -2772,7 +2769,7 @@ input[type="range"]:active::-moz-range-thumb {
 
 .gonio-phase-badge {
   padding: 2px var(--space-1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   font-weight: 800 !important;
 }
 
@@ -2800,14 +2797,14 @@ input[type="range"]:active::-moz-range-thumb {
   gap: 2px !important;
   background: #090d16 !important;
   padding: 2px !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 
 .meter-view-btn {
   background: transparent !important;
   border: none !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   font-family: var(--mono) !important;
   font-size: var(--text-2xs) !important;
   font-weight: 800 !important;
@@ -2949,7 +2946,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 2.5px !important;
   height: 8px !important;
   background: #00f0ff !important;
-  border-radius: 1px!important;
+  border-radius: var(--radius-xs)!important;
   box-shadow: 0 0 6px #00f0ff !important;
 }
 
@@ -2960,7 +2957,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #00f0ff !important;
   background: #090d16 !important;
   padding: 1px var(--space-1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid rgba(0, 240, 255, 0.2) !important;
   min-width: 48px !important;
   text-align: center !important;
@@ -3014,7 +3011,7 @@ input[type="range"]:active::-moz-range-thumb {
   bottom: var(--space-1) !important;
   width: 2px !important;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, transparent 100%) !important;
-  border-radius: 1px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
 .tube-reflection-right {
@@ -3032,7 +3029,7 @@ input[type="range"]:active::-moz-range-thumb {
   height: 26px !important;
   background: linear-gradient(90deg, #1e293b 0%, #334155 50%, #1e293b 100%) !important;
   border: 1px solid #475569 !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   z-index: 1 !important;
 }
 
@@ -3058,7 +3055,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 4px !important;
   height: 18px !important;
   background: #ffaa00 !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   box-shadow: 0 0 10px #ff5500, 0 0 20px #ff3300 !important;
   z-index: 2 !important;
   opacity: 0.65 !important;
@@ -3091,7 +3088,7 @@ input[type="range"]:active::-moz-range-thumb {
   height: 6px !important;
   background: #0f172a !important;
   border: 1px solid #334155 !important;
-  border-radius: 0 0 2px 2px!important;
+  border-radius: 0 0 var(--radius-xs) var(--radius-xs)!important;
 }
 
 .tube-label {
@@ -3169,7 +3166,7 @@ input[type="range"]:active::-moz-range-thumb {
   font-size: var(--text-2xs) !important;
   font-weight: 800 !important;
   padding: 2px var(--space-1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
 .heatmap-badge.safe {
@@ -3199,7 +3196,7 @@ input[type="range"]:active::-moz-range-thumb {
 .heatmap-band-col {
   background: #0d121c !important;
   border: 1px solid rgba(255, 255, 255, 0.06) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   padding: var(--space-1) !important;
   display: flex !important;
   flex-direction: column !important;
@@ -3234,7 +3231,7 @@ input[type="range"]:active::-moz-range-thumb {
 .spread-indicator.sub-mono {
   width: 4px !important;
   height: 28px !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   background: #00ffd5 !important;
   box-shadow: 0 0 6px #00ffd5 !important;
 }
@@ -3271,13 +3268,13 @@ input[type="range"]:active::-moz-range-thumb {
   width: 100% !important;
   height: 3px !important;
   background: #1e293b !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   overflow: hidden !important;
 }
 
 .ms-bar {
   height: 100% !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
 .ms-bar.mid-heavy { background: #00ffd5 !important; }
@@ -3331,7 +3328,7 @@ input[type="range"]:active::-moz-range-thumb {
   gap: 5px !important;
   background: #0f1420 !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   padding: 4px 8px !important;
   font-family: var(--mono) !important;
   font-size: var(--text-2xs) !important;
@@ -3372,7 +3369,7 @@ input[type="range"]:active::-moz-range-thumb {
   gap: var(--space-1) !important;
   background: #0a0d14 !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   padding: 2px var(--space-1) !important;
 }
 
@@ -3392,7 +3389,7 @@ input[type="range"]:active::-moz-range-thumb {
 .chassis-btn {
   background: transparent !important;
   border: none !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   font-family: var(--mono) !important;
   font-size: var(--text-xs) !important;
   font-weight: 800 !important;
@@ -3518,7 +3515,7 @@ input[type="range"]:active::-moz-range-thumb {
   justify-content: space-between !important;
   background: radial-gradient(circle at 50% 50%, #1e2636 0%, #0d121c 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.06) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   padding: var(--space-2) var(--space-3) !important;
   position: relative !important;
   overflow: hidden !important;
@@ -3581,7 +3578,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 10px !important;
   height: 18px !important;
   background: #090d16 !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9) !important;
 }
 
@@ -3618,7 +3615,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 4px !important;
   height: 28px !important;
   background: linear-gradient(180deg, #94a3b8 0%, #334155 100%) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5) !important;
   transition: transform 0.2s ease !important;
 }
@@ -3655,7 +3652,7 @@ input[type="range"]:active::-moz-range-thumb {
 .tape-head-cluster {
   background: linear-gradient(180deg, #334155 0%, #0f172a 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   padding: 4px var(--space-1) !important;
   display: flex !important;
   flex-direction: column !important;
@@ -3666,7 +3663,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 18px !important;
   height: 6px !important;
   background: #94a3b8 !important;
-  border-radius: 1px!important;
+  border-radius: var(--radius-xs)!important;
   margin-bottom: 2px !important;
 }
 
@@ -3703,7 +3700,7 @@ input[type="range"]:active::-moz-range-thumb {
   gap: 2px !important;
   background: #090d16 !important;
   padding: 2px !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   margin: 0 8px !important;
 }
@@ -3711,7 +3708,7 @@ input[type="range"]:active::-moz-range-thumb {
 .spec-view-btn {
   background: transparent !important;
   border: none !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   font-family: var(--mono) !important;
   font-size: var(--text-2xs) !important;
   font-weight: 800 !important;
@@ -3802,7 +3799,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 8px !important;
   height: 22px !important;
   background: linear-gradient(180deg, #d62828 0%, #800f2f 70%, #1e293b 100%) !important;
-  border-radius: 2px 2px 0 0!important;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0!important;
   clip-path: polygon(25% 0%, 75% 0%, 100% 100%, 0% 100%) !important;
   box-shadow: 0 -1px 3px rgba(0, 0, 0, 0.6) !important;
 }
@@ -3824,7 +3821,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #fbbf24 !important;
   background: #090d16 !important;
   padding: 1px var(--space-1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid rgba(251, 191, 36, 0.3) !important;
   text-align: center !important;
 }
@@ -3885,7 +3882,7 @@ input[type="range"]:active::-moz-range-thumb {
 
 .sphere-width-badge {
   padding: 2px var(--space-1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   font-weight: 800 !important;
   background: rgba(168, 85, 247, 0.15) !important;
   color: #c084fc !important;
@@ -3923,7 +3920,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #00f0ff !important;
   background: rgba(0, 240, 255, 0.12) !important;
   padding: 2px var(--space-1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid rgba(0, 240, 255, 0.3) !important;
 }
 
@@ -3933,7 +3930,7 @@ input[type="range"]:active::-moz-range-thumb {
   height: 160px !important;
   background: #04060c !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   overflow: hidden !important;
 }
 
@@ -4032,7 +4029,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #ffffff !important;
   background: #000000 !important;
   padding: 1px 3px !important;
-  border-radius: 1px!important;
+  border-radius: var(--radius-xs)!important;
 }
 
 .aircraft-toggle-lever {
@@ -4052,7 +4049,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 6px !important;
   height: 24px !important;
   background: linear-gradient(90deg, #94a3b8 0%, #f1f5f9 40%, #64748b 100%) !important;
-  border-radius: 3px 3px 1px 1px!important;
+  border-radius: var(--radius-xs) var(--radius-xs) var(--radius-xs) var(--radius-xs)!important;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7) !important;
   transform-origin: 50% 100% !important;
   transform: rotate(20deg) !important;
@@ -4067,7 +4064,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 14px !important;
   height: 10px !important;
   background: radial-gradient(circle at 40% 40%, #64748b 0%, #1e293b 80%, #0f172a 100%) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid #334155 !important;
 }
 
@@ -4137,7 +4134,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #f59e0b !important;
   background: rgba(245, 158, 11, 0.12) !important;
   padding: 2px var(--space-1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid rgba(245, 158, 11, 0.3) !important;
 }
 
@@ -4169,7 +4166,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 10px !important;
   height: 40px !important;
   background: #090d16 !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   overflow: hidden !important;
   display: flex !important;
   flex-direction: column !important;
@@ -4178,7 +4175,7 @@ input[type="range"]:active::-moz-range-thumb {
 
 .thd-bar {
   width: 100% !important;
-  border-radius: 2px 2px 0 0!important;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0!important;
   transition: height 0.1s ease !important;
 }
 
@@ -4252,7 +4249,7 @@ input[type="range"]:active::-moz-range-thumb {
   margin: var(--space-1) 0 !important;
   background: #090d16 !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   padding: var(--space-1) 8px !important;
 }
 
@@ -4273,7 +4270,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 100% !important;
   height: 6px !important;
   background: #182030 !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   overflow: hidden !important;
 }
 
@@ -4295,7 +4292,7 @@ input[type="range"]:active::-moz-range-thumb {
   width: 4px !important;
   background: #00f0ff !important;
   box-shadow: 0 0 6px #00f0ff !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   transition: left 0.1s ease !important;
 }
 
@@ -4344,7 +4341,7 @@ input[type="range"]:active::-moz-range-thumb {
   color: #10b981 !important;
   background: rgba(16, 185, 129, 0.12) !important;
   padding: 2px var(--space-1) !important;
-  border-radius: 2px!important;
+  border-radius: var(--radius-xs)!important;
   border: 1px solid rgba(16, 185, 129, 0.3) !important;
 }
 
@@ -4354,7 +4351,7 @@ input[type="range"]:active::-moz-range-thumb {
   height: 150px !important;
   background: #04060c !important;
   border: 1px solid rgba(255, 255, 255, 0.06) !important;
-  border-radius: 3px!important;
+  border-radius: var(--radius-xs)!important;
   overflow: hidden !important;
 }
 
@@ -4397,7 +4394,4 @@ input[type="range"]:active::-moz-range-thumb {
 @media (prefers-reduced-motion: reduce) {
   .pulse-highlight { animation: none; }
 }
-
-
-
 

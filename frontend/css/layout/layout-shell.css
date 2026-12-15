@@ -104,7 +104,7 @@ body {
   bottom: 8%;
   left: 5px; /* centro del handle de 12px (--lg-handle-w) */
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: rgba(96, 165, 250, .25);
   transition: background .16s ease, box-shadow .16s ease;
 }
@@ -160,8 +160,7 @@ body {
   box-sizing: border-box;
 }
 
-#sidebarCollapseBtn,
-.sidebar-toggle-btn {
+#sidebarCollapseBtn {
   position: static;
   display: flex;
   align-items: center;
@@ -179,8 +178,7 @@ body {
   transition: color .15s ease, background .15s ease;
 }
 
-#sidebarCollapseBtn:hover,
-.sidebar-toggle-btn:hover {
+#sidebarCollapseBtn:hover {
   color: var(--ui-text);
   background: var(--ui-surface-ghost);
 }
@@ -273,10 +271,7 @@ body.lgmdm-layout-dragging * {
     overflow: visible;
   }
 
-  #sidebarCollapseBtn,
-  .sidebar-toggle-btn,
-  #sidebarUncollapseBtn,
-  .sidebar-uncollapse-btn {
+  #sidebarCollapseBtn, #sidebarUncollapseBtn, .sidebar-uncollapse-btn {
     display: none;
   }
 }

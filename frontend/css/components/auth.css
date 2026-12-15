@@ -15,7 +15,7 @@
 .auth-card {
   background: linear-gradient(145deg, rgba(16, 22, 38, 0.95), rgba(24, 28, 50, 0.95));
   border: 1px solid rgba(125, 232, 255, 0.22);
-  border-radius: 22px;
+  border-radius: var(--radius-xl);
   padding: 2.2rem var(--space-8);
   box-shadow:
     0 30px 80px rgba(0, 0, 0, 0.7),
@@ -61,7 +61,7 @@
   display: flex;
   background: rgba(255, 255, 255, 0.04);
   padding: 4px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.08);
   margin-bottom: 1.6rem;
 }
@@ -74,7 +74,7 @@
   color: #94a3b8;
   font-size: var(--text-md);
   font-weight: 600;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease;
   text-align: center;
@@ -115,7 +115,7 @@
 .form-input {
   width: 100%;
   padding: 0.8rem var(--space-4);
-  border-radius: 11px;
+  border-radius: var(--radius-lg);
   border: 1px solid rgba(125, 232, 255, 0.22);
   background: rgba(13, 19, 36, 0.85);
   color: #f1f5f9;
@@ -143,7 +143,7 @@
   width: 100%;
   padding: 0.85rem var(--space-4);
   margin-top: 0.4rem;
-  border-radius: 11px;
+  border-radius: var(--radius-lg);
   border: 1px solid rgba(92, 232, 255, 0.4);
   background: linear-gradient(135deg, #42d9ff 0%, #9b59ff 100%);
   color: #060c18;
@@ -173,7 +173,7 @@
 
 .auth-msg {
   padding: 0.75rem 0.9rem;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   font-size: var(--text-base);
   line-height: 1.4;
   text-align: center;

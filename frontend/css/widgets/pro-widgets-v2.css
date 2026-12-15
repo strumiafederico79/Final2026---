@@ -30,7 +30,7 @@
   -webkit-appearance: none;
   appearance: none;
   background: rgba(125, 232, 255, 0.18);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
 }
 .rt-row input[type="range"]::-webkit-slider-thumb,
@@ -228,7 +228,6 @@
   transition: background-color 0.2s, color 0.2s;
 }
 .rv-type-btn:hover { color: var(--ui-text); background: var(--ui-panel-strong); }
-.rv-type-btn.is-active { color: var(--ui-accent); border-color: var(--ui-border-strong); }
 .rv-type-btn__label { font-weight: 750; }
 .rv-type-btn__note { font-size: var(--text-2xs); opacity: 0.75; margin-top: 0.1rem; }
 .reverb-widget__actions {
@@ -368,11 +367,6 @@
   font-weight: 800;
   color: var(--ui-text);
   margin-top: 0.2rem;
-}
-.dr-meter-widget__controls-col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
 }
 
 /* ── Multiband Transient Widget (multiband-transient-widget.js) ── */

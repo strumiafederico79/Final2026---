@@ -95,7 +95,7 @@
       }
       .ab-btn {
         padding: var(--space-2);
-        border-radius: 5px;
+        border-radius: var(--radius-sm);
         border: 1px solid var(--ui-border);
         background: transparent;
         color: var(--ui-muted);
@@ -114,12 +114,7 @@
         color: var(--ui-warn);
         background: rgba(232, 210, 32, 0.1);
       }
-      .ab-label {
-        font-family: var(--mono);
-        font-size: var(--text-xs);
-        color: var(--ui-muted);
-      }
-      /* ── Advice ── */
+            /* ── Advice ── */
       .advice-panel {
         background: linear-gradient(160deg, color-mix(in srgb, var(--ui-warm) 7%, transparent), var(--ui-surface-2));
         border: 1px solid var(--ui-warn);
@@ -275,12 +270,7 @@
       .ref-match-step b {
         color: var(--ui-text);
       }
-      .ref-match-curve-wrap canvas {
-        width: 100%;
-        height: var(--canvas-sm);
-        display: block;
-      }
-
+      
       /* ── Barras de comparación visual (match mastering) ── */
       .match-stage-cols {
         display: flex;
@@ -299,7 +289,7 @@
         height: 44px;
         background: var(--ui-surface);
         border: 1px solid var(--ui-border);
-        border-radius: 3px;
+        border-radius: var(--radius-xs);
         display: flex;
         align-items: flex-end;
         overflow: hidden;
@@ -307,7 +297,7 @@
       .match-stage-bar-fill {
         width: 100%;
         background: var(--ui-accent-2);
-        border-radius: 2px 2px 0 0;
+        border-radius: var(--radius-xs) var(--radius-xs) 0 0;
       }
       .match-stage-pct {
         font-size: var(--text-xs);
@@ -344,7 +334,7 @@
       .match-bar-fill {
         height: 100%;
         background: var(--ui-accent-2);
-        border-radius: 3px;
+        border-radius: var(--radius-xs);
         opacity: 0.75;
       }
       .match-bar-marker {
@@ -417,13 +407,7 @@
         flex: 1;
       }
       /* ── Workflow chips ── */
-      .workflow-rail {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-        margin-bottom: 0;
-      }
-      .workflow-chip {
+            .workflow-chip {
         padding: var(--space-2) var(--space-3);
         border: 1px solid var(--ui-border);
         border-radius: var(--radius-pill);
@@ -446,34 +430,4 @@
         background: color-mix(in srgb, var(--ui-warm-soft) 8%, transparent);
       }
       /* ── Studio hero (sidebar) ── */
-      .studio-hero {
-        background: linear-gradient(135deg, color-mix(in srgb, var(--ui-warm) 12%, transparent), color-mix(in srgb, var(--ui-warm) 4%, transparent));
-        border: 1px solid color-mix(in srgb, var(--ui-warm) 20%, transparent);
-        border-radius: var(--radius);
-        padding: var(--space-3) 0.75rem;
-        margin-bottom: var(--space-2);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-3);
-      }
-      .studio-hero h2 {
-        font-size: var(--text-base);
-        margin-bottom: 0.18rem;
-      }
-      .studio-hero p {
-        font-size: var(--text-sm);
-        line-height: 1.4;
-        color: var(--ui-muted);
-      }
-      .studio-hero-badge {
-        padding: var(--space-1) var(--space-2);
-        border-radius: var(--radius-pill);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        background: rgba(7, 8, 14, 0.28);
-        font-family: var(--mono);
-        font-size: var(--text-sm);
-        letter-spacing: 0.08em;
-        color: var(--ui-warn);
-        white-space: nowrap;
-      }
+                        

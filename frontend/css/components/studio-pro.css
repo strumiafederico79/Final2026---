@@ -10,12 +10,8 @@
    respectivos. Skin layer vive en themes-professional-skin.css.
    ═══════════════════════════════════════════════════════════ */
 
-
 /* ── Control Room Pro upgrades ───────────────────────────────────────── */
-.pro-tools-shell{margin:var(--space-4) 0 var(--space-5);padding:var(--space-4) 1.15rem;border:1px solid rgba(90,225,255,.16);border-radius: var(--radius-xl);background:linear-gradient(135deg,rgba(17,25,45,.9),rgba(35,18,55,.82));box-shadow:0 16px 45px rgba(0,0,0,.18),inset 0 1px 0 var(--ui-panel)}
-.pro-tools-head{display:flex;gap:var(--space-4);justify-content:space-between;align-items:center}.pro-tools-head h2{margin:0 var(--space-4) 0 0;font-size:var(--text-xl);letter-spacing:-.03em}.pro-tools-head p{margin:0;color:var(--ui-muted);font-size:var(--text-sm)}
-.pro-overlay{display:none;position:fixed;inset:0;z-index:var(--z-modal);padding:3vh 3vw;align-items:center;justify-content:center}.pro-overlay.is-open{display:flex}.pro-dialog{width:min(980px,96vw);max-height:92vh;overflow:auto;}.pro-dialog-head{display:flex;justify-content:space-between;gap:var(--space-4);}.pro-dialog-head h3{margin:0 var(--space-4) 0 0;font-size:var(--text-xl)}.pro-dialog-head p{margin:0;color:var(--ui-muted);font-size:var(--text-sm)}.pro-dialog-body{padding:var(--space-5) var(--space-5);transition:opacity .15s ease}.pro-loading,.pro-empty,.pro-error,.pro-ai-result,.pro-pitch-note{padding:var(--space-4);border-radius:var(--radius);background:var(--ui-panel);color:var(--ui-muted)}.pro-error{color:var(--ui-danger);border:1px solid color-mix(in srgb,var(--ui-danger) 35%,transparent)}
-.pro-meters-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.7rem}.pro-meter-card{padding:.85rem;border-radius: var(--radius-lg);background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06)}.pro-meter-card span{display:block;font-size:var(--text-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted)}.pro-meter-card strong{display:block;margin:.28rem 0;font-size:var(--text-xl);color:var(--ui-text)}.pro-meter-card small{font-size:var(--text-2xs);color:var(--ui-muted)}
+.pro-overlay{display:none;position:fixed;inset:0;z-index:var(--z-modal);padding:3vh 3vw;align-items:center;justify-content:center}.pro-overlay.is-open{display:flex}.pro-dialog{width:min(980px,96vw);max-height:92vh;overflow:auto;}.pro-dialog-head{display:flex;justify-content:space-between;gap:var(--space-4);}.pro-dialog-head h3{margin:0 var(--space-4) 0 0;font-size:var(--text-xl)}.pro-dialog-head p{margin:0;color:var(--ui-muted);font-size:var(--text-sm)}.pro-dialog-body{padding:var(--space-5) var(--space-5);transition:opacity .15s ease}.pro-meter-card{padding:.85rem;border-radius: var(--radius-lg);background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06)}.pro-meter-card span{display:block;font-size:var(--text-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted)}.pro-meter-card strong{display:block;margin:.28rem 0;font-size:var(--text-xl);color:var(--ui-text)}.pro-meter-card small{font-size:var(--text-2xs);color:var(--ui-muted)}
 .pro-control-row{display:grid;grid-template-columns:140px 1fr 90px;align-items:center;gap:.8rem;margin:.8rem 0}.pro-control-row label{font-size:var(--text-sm);color:var(--ui-muted)}.pro-control-row input[type=range]{width:100%}.pro-control-row output{text-align:right;color:var(--ui-text);font-size:var(--text-sm)}.pro-control-row select{grid-column:2/4;background:var(--ui-panel);color:var(--ui-text);border:1px solid rgba(255,255,255,.1);border-radius: var(--radius-md);padding:.55rem}
 .pro-primary,.pro-secondary{border-radius:var(--radius);padding:.7rem var(--space-4);cursor:pointer;font-weight:750}.pro-primary{border:1px solid var(--ui-border-strong);background:var(--ui-accent);color:var(--ui-text-on-accent);box-shadow:var(--shadow-sm)}.pro-secondary{border:1px solid var(--ui-border);background:var(--ui-panel);color:var(--ui-text)}
 
@@ -138,12 +134,6 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
 }
-.pro-grid-asym {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 18px;
-  align-items: start;
-}
 .pro-grid-codecs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -158,12 +148,6 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-.pro-flex-between-mb {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--space-3);
 }
 .pro-flex-between-mb-10 {
   display: flex;
@@ -184,16 +168,11 @@
   justify-content: center;
   gap: 12px;
 }
-.pro-flex-center-14,
-.pro-flex-center-mb {
+.pro-flex-center-14 {
   display: flex;
   justify-content: center;
   gap: var(--space-3);
   margin-bottom: var(--space-5);
-}
-.pro-row-gap-8 {
-  display: flex;
-  gap: 8px;
 }
 .pro-output-row {
   display: flex;
@@ -244,32 +223,17 @@
   font-size: var(--text-lg);
   color: var(--ui-accent, #23e7ff);
 }
-.pro-card-title-accent-strong {
-  font-size: var(--text-lg);
-  color: var(--ui-accent, #23e7ff);
-  font-weight: 800;
-}
 .pro-label-muted {
   font-size: var(--text-sm);
   color: var(--ui-muted);
   display: block;
   margin-bottom: 4px;
 }
-.pro-section-gap {
-  margin: var(--space-2) 0;
-}
 .pro-section-gap-tight {
   margin: 8px 0;
 }
-.pro-mt-8-full {
-  margin-top: 8px;
-  width: 100%;
-}
 .pro-mt-14 {
   margin-top: var(--space-3);
-}
-.pro-mt-16 {
-  margin-top: var(--space-4);
 }
 .pro-vgap-10 {
   margin: var(--space-2) 0;
@@ -345,14 +309,6 @@
   border-radius: var(--radius-xs);
   padding: 4px 8px;
 }
-.pro-select-pro {
-  grid-column: 2 / 4;
-  background: var(--ui-panel);
-  color: var(--ui-text);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-2);
-}
 .pro-right {
   text-align: right;
 }
@@ -383,50 +339,19 @@
   background: var(--ui-shadow);
   border: 1px solid var(--ui-border);
 }
-.pro-codec-active {
-  color: var(--ui-accent, #23e7ff);
-}
-.pro-codec-stats {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  color: var(--ui-good);
-  margin-top: 3px;
-}
 .pro-codec-stats-label {
   font-size: var(--text-lg);
   font-weight: 700;
   margin-top: 3px;
-}
-.pro-meter-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 .pro-meter-status {
   color: var(--ui-good);
   font-weight: 800;
   font-size: var(--text-lg);
 }
-.pro-meter-status-warn {
-  color: var(--ui-warn-2);
-  font-size: var(--text-lg);
-}
-.pro-meter-status-good {
-  color: var(--ui-good);
-  font-size: var(--text-lg);
-}
-.pro-meter-warning-300 {
-  color: var(--ui-warn);
-  font-size: var(--text-lg);
-}
 .pro-meter-status-info {
   font-size: var(--text-sm);
   color: var(--ui-muted);
-}
-.pro-tap-status {
-  font-size: var(--text-sm);
-  color: var(--ui-muted);
-  padding: 4px 2px;
 }
 .pro-waterfall-canvas {
   width: 100%;
@@ -547,12 +472,6 @@
   color: var(--ui-muted);
   margin-left: var(--space-1);
 }
-.pro-block-card,
-.pro-block-card-warn {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
 .pro-doctor-info {
   display: block;
   color: var(--ui-muted);
@@ -628,41 +547,11 @@
   color: var(--ui-muted);
   font-size: var(--text-lg);
 }
-.pro-eyebrow-tag {
-  font-size: var(--text-sm);
-  letter-spacing: 0.18em;
-  color: var(--ui-accent);
-  font-weight: 800;
-}
-.pro-toolbar-button {
-  width: auto;
-  padding: 0 var(--space-2);
-  font-weight: 800;
-  font-size: var(--text-2xs);
-  color: var(--ui-accent, #23e7ff);
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-}
 .pro-stereo-content {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
   gap: 18px;
   align-items: start;
-}
-.pro-dialog-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-.pro-button-row {
-  display: flex;
-  gap: 8px;
-}
-.pro-button-row > .pro-primary {
-  flex: 1;
 }
 .pro-button-stack {
   display: flex;
@@ -673,11 +562,6 @@
   font-size: var(--text-sm);
   color: var(--ui-muted);
   padding: 4px 2px;
-}
-.pro-stereo-status-info {
-  font-size: var(--text-sm);
-  color: var(--ui-muted);
-  margin-top: var(--space-1);
 }
 .pro-tag-feedback {
   color: var(--ui-good);
@@ -780,13 +664,8 @@
   margin-right: 4px;
 }
 
-
-
-
 /* ═══════════════════════════════════════════════════════════
    AURORA SPECTRUM — visualizador FFT transversal
    ═══════════════════════════════════════════════════════════ */
 /* FIX revisión: bloque aurora eliminado (componente nunca instanciado). */
-
-
 

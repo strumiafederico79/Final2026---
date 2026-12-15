@@ -15,7 +15,7 @@
         scrollbar-color: var(--ui-border-2) transparent;
       }
 
-      /* Sidebar collapsed state — see layout-shell.css for canonical .sidebar-toggle-btn */
+      /* Sidebar collapsed state — see layout-shell.css for canonical #sidebarCollapseBtn */
       .main-container > .sidebar.collapsed {
         width: 0;
         min-width: 0;
@@ -41,7 +41,7 @@
         position: absolute;
         inset: 30% -3px;
         background: var(--ui-border-2);
-        border-radius: 2px;
+        border-radius: var(--radius-xs);
         width: 3px;
         left: 50%;
         transform: translateX(-50%);

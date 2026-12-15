@@ -311,7 +311,7 @@
 .pir-detail-canvas-wrap {
   background: rgba(7, 9, 18, 0.6);
   border: 1px solid rgba(125, 232, 255, 0.12);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 0.5rem;
 }
 .pir-detail-canvas-wrap canvas {

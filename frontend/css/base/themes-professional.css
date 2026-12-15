@@ -86,7 +86,7 @@
 
 /* 1. Neon Tokyo — lluvia de neón: magenta + cyan sobre índigo casi negro.
       muted #a297c9 sobre bg #0a0812 ≈ 7.4:1 (AA). */
-:root[data-theme="neon-tokyo"], .theme-neon-tokyo {
+:root[data-theme="neon-tokyo"] {
   --ui-bg: #0a0812;
   --ui-surface: #120e22;
   --ui-surface-2: #1a1433;
@@ -118,7 +118,7 @@
 
 /* 2. Acid Terminal — hacker tóxico: verde ácido + rosa neón sobre negro verdoso.
       muted #8fbf9d sobre bg #050a08 ≈ 9.7:1 (AA). */
-:root[data-theme="acid-terminal"], .theme-acid-terminal {
+:root[data-theme="acid-terminal"] {
   --ui-bg: #050a08;
   --ui-surface: #0a1210;
   --ui-surface-2: #0f1a17;
@@ -150,7 +150,7 @@
 
 /* 3. Synth Sunset — synthwave/outrun: naranja de atardecer + violeta eléctrico
       sobre púrpura profundo. muted #b3a1d8 sobre bg #140a26 ≈ 8.2:1 (AA). */
-:root[data-theme="synth-sunset"], .theme-synth-sunset {
+:root[data-theme="synth-sunset"] {
   --ui-bg: #140a26;
   --ui-surface: #1b1038;
   --ui-surface-2: #241649;
@@ -181,7 +181,7 @@
 }
 
 /* Legacy utility themes remain usable, but inherit the new semantic system. */
-:root[data-theme="dark"], .theme-dark {
+:root[data-theme="dark"] {
   --ui-bg: #0d1117;
   --ui-surface: #131922;
   --ui-surface-2: #1b2531;
@@ -210,7 +210,7 @@
   --ui-text-warm: #fff9e6;
   --ui-text-on-accent: #071018;
 }
-:root[data-theme="light"], .theme-light {
+:root[data-theme="light"] {
   --ui-bg: #f3f5f7;
   --ui-surface: #ffffff;
   --ui-surface-2: #e9eef2;
