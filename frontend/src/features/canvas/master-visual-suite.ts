@@ -440,6 +440,9 @@ interface MetricsShape {
 
         valPillEl.textContent = cfg.format(clamped);
         rotorEl.setAttribute("aria-valuenow", clamped.toFixed(2));
+        // A1 (a11y-accessible-name): la unidad viaja en el anuncio del SR
+        // (mismo patrón que reverb.ts) — "0.5 dB", no un "0.5" suelto.
+        rotorEl.setAttribute("aria-valuetext", cfg.format(clamped));
       }
 
       if (inputEl) {
@@ -513,25 +516,26 @@ interface MetricsShape {
       );
 
       rotorEl.addEventListener("keydown", (e: KeyboardEvent) => {
-        let step = (cfg.max - cfg.min) * 0.05;
-        if (e.key === "ArrowUp" || e.key === "ArrowRight") {
-          e.preventDefault();
-          const current = inputEl ? Number(inputEl.value) : cfg.min;
-          const newVal = Math.min(cfg.max, current + step);
-          if (inputEl) {
-            inputEl.value = String(newVal);
-            inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-            inputEl.dispatchEvent(new Event("change", { bubbles: true }));
-          }
-        } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
-          e.preventDefault();
-          const current = inputEl ? Number(inputEl.value) : cfg.max;
-          const newVal = Math.max(cfg.min, current - step);
-          if (inputEl) {
-            inputEl.value = String(newVal);
-            inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-            inputEl.dispatchEvent(new Event("change", { bubbles: true }));
-          }
+        const isUp = e.key === "ArrowUp" || e.key === "ArrowRight" || e.key === "PageUp";
+        const isDown = e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "PageDown";
+        if (!isUp && !isDown) return;
+        e.preventDefault();
+        // A2 (values-step-fits-range): la flecha usa cfg.step —el mismo paso
+        // fino del arrastre— en vez de 5 % del rango (era 12× más grosero en
+        // Input Gain: 1.2 dB por tecla contra 0.1 dB arrastrando). Page Up/Down
+        // es el largeStep ≈ 10 % del rango. El resultado se aterriza en la
+        // grilla de cfg.step para no arrastrar ruido flotante al input.
+        const step =
+          e.key === "PageUp" || e.key === "PageDown" ? (cfg.max - cfg.min) * 0.1 : cfg.step;
+        const current = inputEl ? Number(inputEl.value) : isUp ? cfg.min : cfg.max;
+        const raw = isUp ? current + step : current - step;
+        const decimals = (cfg.step.toString().split(".")[1] || "").length;
+        const snapped = Number((Math.round(raw / cfg.step) * cfg.step).toFixed(decimals));
+        const newVal = isUp ? Math.min(cfg.max, snapped) : Math.max(cfg.min, snapped);
+        if (inputEl) {
+          inputEl.value = String(newVal);
+          inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+          inputEl.dispatchEvent(new Event("change", { bubbles: true }));
         }
       }, { signal });
     });
@@ -954,6 +958,8 @@ interface MetricsShape {
       currentVal = step.val;
       pointerEl.style.transform = `rotate(${step.deg}deg)`;
       pointerEl.setAttribute("aria-valuenow", String(step.val));
+      // A1 (a11y-accessible-name): unidad en el valor anunciado.
+      pointerEl.setAttribute("aria-valuetext", `${step.val} Hz`);
       valPillEl.textContent = `${step.val} Hz`;
 
       if (inputEl && (triggerChange || Number(inputEl.value) !== step.val)) {
