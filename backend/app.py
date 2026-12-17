@@ -742,26 +742,18 @@ async def resolve_input_source(file: Optional[UploadFile], library_id: Optional[
 # **params) explota con "unexpected keyword argument" y el job de auto-master
 # termina siempre en status=error. Se convierte lineal->dB (20*log10) y se
 # renombra a la clave real que el motor espera.
-_AI_LINEAR_TO_DB_PARAMS = {
-    "comp_threshold": "comp_threshold_db",
-    "mb_low_threshold": "mb_low_threshold_db",
-    "mb_mid_threshold": "mb_mid_threshold_db",
-    "mb_high_threshold": "mb_high_threshold_db",
-}
-
-
 def _fix_ai_decision_params(decision: dict) -> dict:
     """Normaliza el dict que devuelve decide_mastering() a los nombres/escala
-    reales que acepta process_audio() (ver _AI_LINEAR_TO_DB_PARAMS)."""
-    fixed = dict(decision)
-    for linear_key, db_key in _AI_LINEAR_TO_DB_PARAMS.items():
-        if linear_key in fixed:
-            linear_val = fixed.pop(linear_key)
-            try:
-                fixed[db_key] = round(20.0 * math.log10(max(float(linear_val), 1e-6)), 2)
-            except (TypeError, ValueError):
-                pass
-    return fixed
+    reales que acepta process_audio() (ver ai_assistant.AI_LINEAR_TO_DB_PARAMS).
+
+    Implementación canónica en ai_assistant.fix_ai_decision_params — éste es un
+    wrapper que conserva el nombre local (antes había tres copias de esta
+    función: acá, en ai.py y en routers/ai.py)."""
+    try:
+        from . import ai_assistant as _aia
+    except ImportError:
+        import ai_assistant as _aia
+    return _aia.fix_ai_decision_params(decision)
 
 
 def _get_input_duration(input_path: str) -> Optional[float]:

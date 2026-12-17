@@ -37,11 +37,13 @@ _MAX_ANALYSIS_SECONDS = 90.0
 
 
 def _trim_for_analysis(mono: np.ndarray, sr: int) -> np.ndarray:
+    """Recorta al centro de _MAX_ANALYSIS_SECONDS sobre el ÚLTIMO eje (muestras):
+    sirve igual para 1D (mono) y para [channels, samples]."""
     max_samples = int(_MAX_ANALYSIS_SECONDS * sr)
-    if mono.size <= max_samples:
+    if mono.shape[-1] <= max_samples:
         return mono
-    start = (mono.size - max_samples) // 2
-    return mono[start:start + max_samples]
+    start = (mono.shape[-1] - max_samples) // 2
+    return mono[..., start:start + max_samples]
 
 
 def _to_mono(stem_audio: np.ndarray) -> np.ndarray:
@@ -118,10 +120,14 @@ def _envelope_correlation(env_a: np.ndarray, env_b: np.ndarray) -> float:
 
 def analyze_stem(name: str, stem_audio: np.ndarray, sr: int, lufs_fn=None) -> dict:
     """Métricas individuales de un stem (peak, rms, lufs opcional, banda dominante, etc.)."""
-    mono = _to_mono(stem_audio)
-    mono = _trim_for_analysis(mono, sr)
-    peak = float(np.max(np.abs(mono))) if mono.size else 0.0
-    rms = float(np.sqrt(np.mean(mono ** 2))) if mono.size else 0.0
+    # BUGFIX: peak/rms se medían sobre el mono-sum (_to_mono = mean de canales),
+    # que CANCELA material en antifase: un stem con L=-R reportaba ~silencio
+    # pese a tener los canales a tope. peak = máximo entre canales (estándar),
+    # rms = potencia total (todos los canales). Para mono idéntico a antes.
+    trimmed = _trim_for_analysis(np.asarray(stem_audio, dtype=np.float32), sr)
+    mono = trimmed.mean(axis=0) if trimmed.ndim == 2 else trimmed  # perfil espectral
+    peak = float(np.max(np.abs(trimmed))) if trimmed.size else 0.0
+    rms = float(np.sqrt(np.mean(trimmed ** 2))) if trimmed.size else 0.0
     peak_db = 20.0 * np.log10(peak + 1e-9) if peak > 0 else -120.0
     rms_db = 20.0 * np.log10(rms + 1e-9) if rms > 0 else -120.0
 

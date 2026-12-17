@@ -21,7 +21,6 @@ Notas:
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import shutil
@@ -107,7 +106,10 @@ def _to_pcm16_bytes(audio: np.ndarray) -> bytes:
     esto, ``tobytes()`` en orden C tira todos los samples de L seguidos de
     todos los de R y el resultado suena garbado (bug A4)."""
     pcm = np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0)
-    pcm = (pcm * 32767.0).astype(np.int16)
+    # BUGFIX (mismo que mastering._write_master_output / streaming_engine):
+    # `.astype(np.int16)` TRUNCA hacia cero (error de cuantización sistemático);
+    # se redondea antes del cast.
+    pcm = np.rint(pcm * 32767.0).astype(np.int16)
     if pcm.ndim == 2:
         pcm = pcm.T
     elif pcm.ndim != 1:

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import math
 import os
 import re
 import time
@@ -62,22 +61,10 @@ class AiChatRequest(BaseModel):
 
 
 def _fix_ai_decision_params(decision: dict) -> dict:
-    """Normaliza parámetros en formato legacy lineal a los nombres esperados por process_audio()."""
-    linear_to_db = {
-        "comp_threshold": "comp_threshold_db",
-        "mb_low_threshold": "mb_low_threshold_db",
-        "mb_mid_threshold": "mb_mid_threshold_db",
-        "mb_high_threshold": "mb_high_threshold_db",
-    }
-    fixed = dict(decision)
-    for linear_key, db_key in linear_to_db.items():
-        if linear_key in fixed:
-            linear_val = fixed.pop(linear_key)
-            try:
-                fixed[db_key] = round(20.0 * math.log10(max(float(linear_val), 1e-6)), 2)
-            except (TypeError, ValueError):
-                pass
-    return fixed
+    """Normaliza parámetros en formato legacy lineal a los nombres esperados por
+    process_audio(). Implementación canónica en ai_assistant.fix_ai_decision_params
+    (antes había tres copias de esta función: acá, en app.py y en ai.py)."""
+    return ai_assistant.fix_ai_decision_params(decision)
 
 
 def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source, validate_audio_file, jobs, logger, run_mastering_job, current_user_dependency, limiter) -> APIRouter:

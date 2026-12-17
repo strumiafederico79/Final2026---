@@ -305,19 +305,27 @@ def apply_sidechain(
     cambio de timing relativo; quien quiera el fix debe pasarlo
     explícitamente. La salida siempre conserva la longitud de entrada.
     """
-    # Asegurar misma longitud
-    min_len = min(target.shape[-1], trigger.shape[-1])
-    target  = target[..., :min_len]
-    trigger = trigger[..., :min_len]
+    # BUGFIX: antes se recortaban AMBOS a min_len = min(target, trigger) → si el
+    # trigger era más corto que el target, el target PERDÍA su cola (quedaba
+    # truncado acá y _match_length la rellenaba con ceros después), pese a que el
+    # docstring promete "la salida siempre conserva la longitud de entrada".
+    # Ahora manda la longitud del TARGET: el trigger se recorta si es más largo y
+    # se rellena con silencio si es más corto (la envolvente libera hacia 1.0 y
+    # el target sale completo).
+    t_len = target.shape[-1]
+    if trigger.shape[-1] >= t_len:
+        trigger = trigger[..., :t_len]
+    else:
+        pad_last = [(0, 0)] * (trigger.ndim - 1) + [(0, t_len - trigger.shape[-1])]
+        trigger = np.pad(trigger, pad_last, mode="constant")
 
     # FIX U-4 (categoría B): retardo opt-in del target. Se hace DESPUÉS de
-    # recortar a min_len y ANTES de calcular la envolvente, de modo que la
-    # GR (calculada sobre el trigger sin retardo) se aplique al target ya
-    # alineado. prepend zeros + trim final = misma longitud, sin romper a
-    # _match_length (que paddea al final, no al inicio).
+    # ajustar el trigger a la longitud del target y ANTES de calcular la
+    # envolvente, de modo que la GR (calculada sobre el trigger sin retardo)
+    # se aplique al target ya alineado. prepend zeros + trim final = misma
+    # longitud, sin romper a _match_length (que paddea al final, no al inicio).
     if lookahead_samples > 0:
-        if lookahead_samples >= min_len:
-            lookahead_samples = max(0, min_len - 1)
+        lookahead_samples = min(lookahead_samples, max(0, t_len - 1))
         if target.ndim == 2:
             target = np.pad(
                 target,
@@ -326,11 +334,14 @@ def apply_sidechain(
             )
         else:
             target = np.pad(target, (lookahead_samples, 0), mode="constant")
-        target = target[..., :min_len]
+        target = target[..., :t_len]
 
-    # Extraer envolvente del trigger (mono)
-    trigger_mono = trigger.mean(axis=0) if trigger.ndim == 2 else trigger
-    trigger_mono = np.abs(trigger_mono).astype(np.float64)
+    # Extraer envolvente del trigger (link de canales). BUGFIX: antes era el
+    # mono-sum (`trigger.mean(axis=0)`) — un trigger en antifase (L=-R) se
+    # cancelaba, su envolvente daba ~0 y no había NINGÚN ducking. El link
+    # correcto es el promedio de magnitudes por canal, que no cancela.
+    trigger_mono = (np.abs(trigger).mean(axis=0) if trigger.ndim == 2
+                    else np.abs(trigger)).astype(np.float64)
 
     # Detector sidechain usando el mismo compresor pero con señal de control externa
     # Creamos un audio "ficticio" mono con la envolvente del trigger para que

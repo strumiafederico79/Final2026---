@@ -581,6 +581,32 @@ def linear_to_db(linear: float) -> float:
     return 20 * math.log10(max(linear, 1e-6))
 
 
+# Mapeo de parámetros legacy en escala lineal → nombres/escala dB reales que
+# acepta process_audio(). ÚNICA copia: antes `_fix_ai_decision_params` estaba
+# duplicado en app.py, ai.py y routers/ai.py (tres copias idénticas que podían
+# divergir sin que ningún test lo notara).
+AI_LINEAR_TO_DB_PARAMS = {
+    "comp_threshold": "comp_threshold_db",
+    "mb_low_threshold": "mb_low_threshold_db",
+    "mb_mid_threshold": "mb_mid_threshold_db",
+    "mb_high_threshold": "mb_high_threshold_db",
+}
+
+
+def fix_ai_decision_params(decision: dict) -> dict:
+    """Normaliza el dict que devuelve decide_mastering() a los nombres/escala
+    reales que acepta process_audio() (ver AI_LINEAR_TO_DB_PARAMS)."""
+    fixed = dict(decision)
+    for linear_key, db_key in AI_LINEAR_TO_DB_PARAMS.items():
+        if linear_key in fixed:
+            linear_val = fixed.pop(linear_key)
+            try:
+                fixed[db_key] = round(20.0 * math.log10(max(float(linear_val), 1e-6)), 2)
+            except (TypeError, ValueError):
+                pass
+    return fixed
+
+
 # Aclaraciones de escala/unidad para el resto de parámetros que no son dB reales
 # (los de DB_EXPOSED_FIELDS ya no necesitan nota: se exponen directamente en dB).
 PARAM_NOTES: Dict[str, str] = {

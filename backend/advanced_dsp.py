@@ -35,6 +35,24 @@ def _ola_normalization(window: np.ndarray, hop: int) -> float:
     return w2_sum / float(hop)
 
 
+def _ola_edge_pad(signal: np.ndarray, win: int, hop: int) -> tuple:
+    """Zero-pad de (win - hop) en cada extremo para reconstrucción OLA COLA-exacta.
+
+    BUGFIX (fade de bordes): sin padear, la muestra 0 sólo la cubre el frame 0
+    (window[0] = 0 en Hann) y las últimas caen en frames parciales → todo
+    procesamiento OLA de este archivo arrancaba y terminaba con una rampa de
+    ventana (~win - hop muestras de fade-in/out) y, en el supresor, la cola
+    quedaba directamente sin procesar. Con el pad, cada muestra de la señal
+    original queda cubierta por los win/hop frames completos del solape (todos
+    los starts múltiplos de hop en [p - win + 1, p] existen), así Σwindow²
+    normaliza exacto hasta el borde. Se recorta el pad después de la OLA.
+
+    Devuelve (signal_padded, pad_samples).
+    """
+    pad = max(0, int(win) - int(hop))
+    return np.pad(signal, (pad, pad), mode="constant"), pad
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # R21 — MAXIMIZADOR DE SONORIDAD POLINOMIAL (INFLATOR / CHEBYSHEV)
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -194,12 +212,23 @@ def dynamic_resonance_suppressor(
     threshold = 1.0 - sensitivity  # lower threshold = more sensitive
 
     for ch in range(n_ch):
-        signal = audio[ch]
-        output = np.zeros_like(signal)
+        # BUGFIX (fade de bordes + cola sin procesar): el loop iba hasta
+        # `n_samples - win_len` con frames completos, así que las últimas
+        # ~win_len muestras quedaban SIN procesar (el hack `|output|<1e-12 →
+        # dry` las pegaba secas) y las primeras/últimas ~win-hop muestras
+        # salían con la rampa de ventana. Con _ola_edge_pad + frames parciales
+        # zero-extendidos, toda la señal original queda cubierta por los 4
+        # frames del solape (COLA exacto, sin fades).
+        signal, pad = _ola_edge_pad(audio[ch], win_len, hop)
+        n_padded = signal.shape[-1]
+        output = np.zeros(n_padded)
         envelope = np.zeros(n_bands)
 
-        for start in range(0, n_samples - win_len, hop):
-            frame = signal[start:start + win_len] * window
+        for start in range(0, n_padded, hop):
+            end = min(start + win_len, n_padded)
+            length = end - start
+            frame = np.zeros(win_len)
+            frame[:length] = signal[start:end] * window[:length]
             spectrum = np.fft.rfft(frame)
             magnitudes = np.abs(spectrum)
 
@@ -246,17 +275,17 @@ def dynamic_resonance_suppressor(
             # output salía ~+2.5 dB y la reconstrucción OLA no era
             # COLA-correcta. Ahora aplica ambas ventanas, igual que
             # equal_loudness_compensation y cross_spectral_unmasking. (U-1)
-            end = min(start + win_len, n_samples)
-            length = end - start
+            # (end/length ya calculados arriba, con la señal paddeada.)
             output[start:end] += processed_frame[:length] * window[:length]
 
         # Normalize overlap-add
         norm_factor = _ola_normalization(window, hop)
         output /= max(norm_factor, 1e-9)
+        output = output[pad:pad + n_samples]
 
-        # Blend with original where overlap-add hasn't covered
+        # Blend con el dry donde la OLA no aporta nada (silencio genuino)
         mask = np.abs(output) < 1e-12
-        output[mask] = signal[mask]
+        output[mask] = audio[ch][mask]
 
         result[ch] = output
 
@@ -267,8 +296,10 @@ def dynamic_resonance_suppressor(
 # R23 — COMPENSACIÓN ADAPTATIVA DE CURVAS ISOSÓNICAS (ISO 226:2023)
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# ISO 226:2003/2023 equal-loudness contour reference data (subset)
-# Frequencies and dB SPL at 40, 60, 80 phon
+# Datos de referencia ISO 226:2003 — Table 1: frecuencias de muestreo del
+# estándar y sus coeficientes (af, Tf, Lu). Los contornos equal-loudness se
+# CALCULAN con la ecuación del estándar (ver `_interpolate_phon`), no se
+# interpolan tablas de valores.
 _ISO226_FREQS = np.array([
     20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400,
     500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000,
@@ -372,11 +403,15 @@ def _equal_loudness_impl(audio, sr, playback_phon, reference_phon, strength):
     window = np.hanning(n_fft)
 
     for ch in range(n_ch):
-        output = np.zeros(n_samples + n_fft)
-        signal = audio[ch]
+        # Pad de bordes (ver _ola_edge_pad): sin esto, la compensación arrancaba
+        # en cero y terminaba con una rampa de ventana — el track entraba/salía
+        # con un fade de ~n_fft-hop muestras.
+        signal, pad = _ola_edge_pad(audio[ch], n_fft, hop)
+        n_padded = signal.shape[-1]
+        output = np.zeros(n_padded + n_fft)
 
-        for start in range(0, n_samples, hop):
-            end = min(start + n_fft, n_samples)
+        for start in range(0, n_padded, hop):
+            end = min(start + n_fft, n_padded)
             frame = np.zeros(n_fft)
             frame[:end - start] = signal[start:end] * window[:end - start]
 
@@ -388,7 +423,7 @@ def _equal_loudness_impl(audio, sr, playback_phon, reference_phon, strength):
 
         # Normalize overlap factor
         norm_factor = _ola_normalization(window, hop)
-        result[ch] = output[:n_samples] / max(norm_factor, 1e-9)
+        result[ch] = output[pad:pad + n_samples] / max(norm_factor, 1e-9)
 
     # Peak safety
     orig_peak = np.max(np.abs(audio))
@@ -498,20 +533,26 @@ def cross_spectral_unmasking(
     window = np.hanning(n_fft)
     depth_linear = 10 ** (depth_db / 20.0)
 
-    for ch in range(n_ch):
-        output = np.zeros(n_samples + n_fft)
-        mask_sig = masking_stem[ch]
+    # Pad de bordes (ver _ola_edge_pad): sin esto, el masking stem procesado
+    # arrancaba/terminaba con una rampa de ventana (fade-in/out) de ~win-hop.
+    ola_pad = max(0, n_fft - hop)
+    n_padded = n_samples + 2 * ola_pad
+    target_mono_p = np.pad(target_mono, (ola_pad, ola_pad), mode="constant")
 
-        for start in range(0, n_samples, hop):
-            end = min(start + n_fft, n_samples)
+    for ch in range(n_ch):
+        output = np.zeros(n_padded + n_fft)
+        mask_sig = np.pad(masking_stem[ch], (ola_pad, ola_pad), mode="constant")
+
+        for start in range(0, n_padded, hop):
+            end = min(start + n_fft, n_padded)
             length = end - start
 
             # Target frame
             target_frame = np.zeros(n_fft)
-            t_end = min(start + n_fft, len(target_mono))
+            t_end = min(start + n_fft, len(target_mono_p))
             t_len = t_end - start
             if t_len > 0:
-                target_frame[:t_len] = target_mono[start:t_end] * window[:t_len]
+                target_frame[:t_len] = target_mono_p[start:t_end] * window[:t_len]
 
             # Masking frame
             mask_frame = np.zeros(n_fft)
@@ -550,7 +591,7 @@ def cross_spectral_unmasking(
             output[start:start + n_fft] += processed_frame * window
 
         norm_factor = _ola_normalization(window, hop)
-        result[ch] = output[:n_samples] / max(norm_factor, 1e-9)
+        result[ch] = output[ola_pad:ola_pad + n_samples] / max(norm_factor, 1e-9)
 
     return result[0] if mono_mask else result
 
@@ -739,19 +780,30 @@ def phantom_sub_bass(
 
 
 def _simple_highpass(signal: np.ndarray, sr: int, cutoff_hz: float) -> np.ndarray:
-    """Simple single-pole IIR high-pass filter."""
+    """Simple single-pole IIR high-pass filter.
+
+    BUGFIX (perf): antes era un loop de Python MUESTRA A MUESTRA (con flush de
+    denormals por iteración) — O(n) en Python: en un track de 4 min a 48 kHz
+    eran ~11M de iteraciones por canal por llamada. Ahora es scipy.lfilter con
+    EXACTAMENTE la misma transferencia y el mismo estado inicial del loop:
+      y[i] = alpha*(y[i-1] + x[i] - x[i-1]), y[0] = x[0]
+    ≡ lfilter(b=[alpha, -alpha], a=[1, -alpha]) con zi = [(1-alpha)*x[0]]
+    (verificado algebraicamente y por test de equivalencia contra el loop).
+    El flush de denormals se conserva como post-proceso (los sub-normales
+    < 1e-40 se llevan a 0, igual que el clamp por iteración anterior).
+    """
+    from scipy.signal import lfilter
+
     rc = 1.0 / (2.0 * np.pi * cutoff_hz)
     dt = 1.0 / sr
     alpha = rc / (rc + dt)
-    output = np.zeros_like(signal)
-    output[0] = signal[0]
-    prev = output[0]
-    for i in range(1, len(signal)):
-        # Denormal flush: zero sub-audible IIR state (CC-1). Previene que el
-        # IIR de un polo arrastre estado sub-normal (float32 denormal
-        # slowdown / drift) en colas largas y silencios.
-        if abs(prev) < 1e-40:
-            prev = 0.0
-        prev = alpha * (prev + signal[i] - signal[i - 1])
-        output[i] = prev
-    return output
+    x = np.asarray(signal, dtype=np.float64)
+    if x.size == 0:
+        return np.zeros_like(signal)
+    b = np.array([alpha, -alpha], dtype=np.float64)
+    a = np.array([1.0, -alpha], dtype=np.float64)
+    zi = np.array([(1.0 - alpha) * x[0]], dtype=np.float64)  # y[0] = x[0]
+    out, _ = lfilter(b, a, x, zi=zi)
+    # Denormal flush (antes inline por muestra, CC-1): limpia estado sub-normal.
+    out[np.abs(out) < 1e-40] = 0.0
+    return out.astype(np.asarray(signal).dtype, copy=False)

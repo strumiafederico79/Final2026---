@@ -489,7 +489,9 @@ async def ws_master_stream(websocket: WebSocket):
                         1.0 - (1.0 - _KNEE) * np.exp(-(_abs_scaled - _KNEE)),
                         _abs_scaled,
                     )
-                    pcm_bytes = (pcm_data * 32767.0).astype(np.int16).tobytes()
+                    # BUGFIX (mismo que streaming_engine._to_pcm): `.astype(np.int16)`
+                    # trunca hacia cero — se redondea antes del cast.
+                    pcm_bytes = np.rint(pcm_data * 32767.0).astype(np.int16).tobytes()
                 elif stream_pcm_format == "float32":
                     pcm_data = np.frombuffer(pcm_bytes, dtype=np.float32)
                     _scaled = pcm_data * gain_linear

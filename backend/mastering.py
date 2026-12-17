@@ -1174,11 +1174,11 @@ def measure_lufs_integrated(audio: np.ndarray, sr: int) -> float:
     except Exception:
         pass
 
-    if audio.ndim == 2 and audio.shape[0] > audio.shape[1] and audio.shape[1] <= 16:
-        mono = audio.T.mean(axis=0)
-    else:
-        mono = audio.mean(axis=0) if audio.ndim == 2 else audio
-    rms = np.sqrt(np.mean(mono ** 2)) + 1e-9
+    # BUGFIX (último fallback — sólo se llega acá si fallan pyloudnorm Y el
+    # K-weighting): la potencia se medía sobre el mono-sum, que cancela material
+    # en antifase. Aproximación sin K-weighting pero con potencia por canal
+    # (convención BS.1770: suma de potencias, no suma de amplitudes).
+    rms = float(np.sqrt(np.mean(np.asarray(audio, np.float64) ** 2))) + 1e-9
     # Fix #8 (re-pass): -70 LUFS floor para consistencia con el path corto
     # (línea 1157) y el path largo (pyloudnorm). Sin esto, silencio absoluto
     # retorna -inf en vez de -70.
@@ -2885,10 +2885,14 @@ def measure_dc_offset(audio: np.ndarray) -> float:
 
 
 def clipping_ratio(audio: np.ndarray, threshold: float = 0.999) -> float:
-    mono = audio.mean(axis=0) if audio.ndim == 2 else audio
-    if len(mono) == 0:
+    # BUGFIX: se medía sobre el mono-sum (`audio.mean(axis=0)`), que CANCELA
+    # material en antifase — un estéreo con los canales clipeados en contrafase
+    # daba ratio 0. Se cuenta sobre TODOS los canales (fracción de muestras
+    # canal ≥ threshold). Para mono idéntico a antes.
+    x = np.asarray(audio)
+    if x.size == 0:
         return 0.0
-    return round(float(np.mean(np.abs(mono) >= threshold)), 5)
+    return round(float(np.mean(np.abs(x) >= threshold)), 5)
 
 
 def silence_ratio(audio: np.ndarray, sr: int, threshold_db: float = -60.0, block_s: float = 0.05) -> float:
@@ -4431,9 +4435,14 @@ def apply_mastering_chain(
     # ---- SIN NORMALIZACIÓN ----
 
     # VU pre-limiter (para métricas)
-    mono_pre = audio.mean(axis=0) if audio.ndim == 2 else audio
-    pre_rms_db  = float(20.0 * np.log10(np.sqrt(np.mean(mono_pre ** 2)) + 1e-9))
-    pre_peak_db = float(20.0 * np.log10(np.max(np.abs(mono_pre)) + 1e-9))
+    # BUGFIX: peak/rms se medían sobre el mono-sum (`audio.mean(axis=0)`), que
+    # CANCELA material en antifase: el peak reportado era bajo aunque los
+    # canales estuvieran a tope (y el gr_db del limiter, que resta pre/post
+    # peak, se calculaba con la misma métrica tergiversada). peak = máximo
+    # entre canales (definición estándar) y rms = potencia total (todos los
+    # canales). Para mono y L=R dan idéntico a antes.
+    pre_rms_db  = float(20.0 * np.log10(np.sqrt(np.mean(np.asarray(audio, np.float64) ** 2)) + 1e-9))
+    pre_peak_db = float(20.0 * np.log10(np.max(np.abs(audio)) + 1e-9))
 
     # ── 14. Clipper (pico suave/hard, opcional — le quita trabajo al       ──
     # ── limitador antes de que este entre a actuar).                       ──
@@ -4468,9 +4477,10 @@ def apply_mastering_chain(
 
     # ── 16. Medición final (el dithering se aplica después, al escribir    ──
     # ── el archivo de salida, en _write_master_output()).                  ──
-    mono_post = audio.mean(axis=0) if audio.ndim == 2 else audio
-    post_rms_db  = float(20.0 * np.log10(np.sqrt(np.mean(mono_post ** 2)) + 1e-9))
-    post_peak_db = float(20.0 * np.log10(np.max(np.abs(mono_post)) + 1e-9))
+    # (Misma métrica por-canal que pre-limiter: peak = máx entre canales,
+    # rms = potencia total. El mono-sum cancelaba antifase.)
+    post_rms_db  = float(20.0 * np.log10(np.sqrt(np.mean(np.asarray(audio, np.float64) ** 2)) + 1e-9))
+    post_peak_db = float(20.0 * np.log10(np.max(np.abs(audio)) + 1e-9))
     if not limiter_bypass:
         limiter_meters["gr_db"] = round(min(0.0, post_peak_db - pre_peak_db), 2)
     post_lufs    = measure_lufs_integrated(audio, sr)
