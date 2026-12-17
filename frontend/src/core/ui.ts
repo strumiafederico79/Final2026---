@@ -166,6 +166,18 @@ export function getContent(): HTMLElement {
     || document.body;
 }
 
+/** Contenedor VISIBLE para paneles de flujo (confirmación, resultados…).
+ *  BUGFIX (receta compartida): getContent() devuelve #analysisDynamicContent,
+ *  que vive dentro del tab Analysis — si el usuario está en otro workspace,
+ *  cualquier panel inyectado ahí se creaba en un tab OCULTO (rect 0×0) y el
+ *  usuario veía "no hace nada". La misma receta la aplicaba params-builder
+ *  inline; acá queda como única fuente de verdad. */
+export function getActiveWorkspaceOrBody(): HTMLElement {
+  return document.querySelector<HTMLElement>('.lg-workspace-workspace.active')
+    || document.querySelector<HTMLElement>('.lg-workspace-workspace:not([hidden])')
+    || document.body;
+}
+
 // ── Declarative controls init ──────────────────────────────────
 let declarativeBound = false;
 

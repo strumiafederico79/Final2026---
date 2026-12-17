@@ -1,7 +1,7 @@
 import type { JobId } from '../../core/state';
 import { formatParamValue } from '../ai/param-format';
 import { audioEngine } from '../../core/audio-engine';
-import { escapeHtml as escapeHtmlCore } from '../../core/ui';
+import { escapeHtml as escapeHtmlCore, getActiveWorkspaceOrBody } from '../../core/ui';
 import { genUUID } from '../../core/utils';
 import { byId } from '../../core/dom';
 import { lg, lgmdm, type LgmdmApiSlice, type LgmdmUiSlice } from '../../core/lgmdm';
@@ -853,7 +853,14 @@ async function submitReferenceMasterJob(): Promise<void> {
     <button class="btn btn-primary" id="ppRefConfirmBtn">✅ Confirmar y masterizar</button>
   </div>`;
   panel.innerHTML = html;
-  lgUi().getContent?.()?.prepend(panel);
+  // BUGFIX (panel invisible): getContent() inyectaba en #analysisDynamicContent
+  // (tab Analysis OCULTO si estás en otro workspace) — el panel de confirmación
+  // se creaba con rect 0×0 y el click parecía "no hacer nada". Receta canónica:
+  // workspace activo (igual que params-builder). Y se remueve un panel previo
+  // (antes se acumulaban con cada click).
+  const refContainer = getActiveWorkspaceOrBody();
+  refContainer.querySelector('.params-preview')?.remove();
+  refContainer.prepend(panel);
   panel.querySelector('#ppRefConfirmBtn')?.addEventListener('click', () => {
     panel.remove();
     void submitReferenceMasterJob();
@@ -1349,7 +1356,7 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
     </details>`);
   }
 
-  lgUi().getContent?.()?.appendChild(panel);
+  getActiveWorkspaceOrBody().appendChild(panel);
 }
 
 // ── A/B Panel ──────────────────────────────────────────────────────
@@ -1584,7 +1591,7 @@ refApiFinal.renderAdvicePanel = (data: Record<string, unknown>, title: string, s
     : '';
   const tipsHtml = tips.length ? `<ul class="advice-tips">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
   panel.innerHTML = `<h3>${esc(title)}${subtitle ? ` <span class="lgjs-s-21bab4f3">${esc(subtitle)}</span>` : ''}</h3><div class="advice-score-row"><div class="advice-score-circle"><span class="score-num">${esc(score)}</span><span class="score-label">/ 100</span></div><div><div class="advice-grade ${gradeClass}">${esc(grade)}</div><div class="lgjs-s-14ef2f38">${issues.length} problema${issues.length !== 1 ? 's' : ''}</div></div></div>${issuesHtml}${tipsHtml}`;
-  lgUi().getContent?.()?.appendChild(panel);
+  getActiveWorkspaceOrBody().appendChild(panel);
 };
 
 export {};

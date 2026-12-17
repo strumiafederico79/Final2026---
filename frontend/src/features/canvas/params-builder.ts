@@ -3,7 +3,7 @@
 import { byId, requireById } from '../../core/dom';
 import { formatParamEntry } from '../ai/param-format';
 import { lgmdm } from '../../core/lgmdm';
-import { escapeHtml } from '../../core/ui';
+import { escapeHtml, getActiveWorkspaceOrBody } from '../../core/ui';
 // Sin ciclo: undo-redo no importa params-builder (usa window.applyPresetToUI).
 import { recordChange } from '../editor/undo-redo';
 import type { MasteringState } from '../editor/undo-redo';
@@ -755,9 +755,8 @@ import type { MasteringState } from '../editor/undo-redo';
         // Analysis). Si el usuario está en el tab Console al clickear MASTER, el
         // modal aparece en un tab oculto y no se ve. Renderizamos en el workspace
         // activo (console/analysis/presets) o caemos a body si no hay ninguno.
-        const activeWs = document.querySelector('.lg-workspace-workspace.active')
-          || document.querySelector('.lg-workspace-workspace:not([hidden])');
-        const container = activeWs || document.body;
+        // (Receta compartida: getActiveWorkspaceOrBody de core/ui.)
+        const container = getActiveWorkspaceOrBody();
         const oldPanel = container.querySelector(".params-preview");
         if (oldPanel) oldPanel.remove();
 
