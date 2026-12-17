@@ -102,9 +102,9 @@ if (!tipEl) {
   tipEl.setAttribute('role', 'tooltip');
   tipEl.style.cssText =
     'position:fixed;z-index:9999;pointer-events:none;display:none;white-space:pre-line;' +
-    'background:#1A1A1E;color:#F4F1EA;border:1px solid rgba(244,241,234,.22);border-radius:6px;' +
-    'padding:6px 10px;font:12px/1.45 system-ui,sans-serif;text-align:center;' +
-    'box-shadow:0 6px 18px rgba(0,0,0,.45);';
+    'background:var(--mat-plate);color:var(--ui-text);border:1px solid var(--ui-border-strong);border-radius:6px;' +
+    'padding:6px 10px;font:var(--text-sm)/1.45 var(--ui-font-mono);text-align:center;' +
+    'box-shadow:var(--shadow-elev);';
   document.body.appendChild(tipEl);
 }
 const sliderTip: HTMLElement = tipEl;
@@ -144,16 +144,16 @@ if (!document.getElementById(MENU_ID + '-style')) {
   const st = document.createElement('style');
   st.id = MENU_ID + '-style';
   st.textContent =
-    '#lgmdm-slider-menu{position:fixed;z-index:10000;background:#1A1A1E;color:#F4F1EA;' +
-    'border:1px solid rgba(244,241,234,.22);border-radius:8px;padding:6px;min-width:220px;' +
-    'box-shadow:0 10px 28px rgba(0,0,0,.5);font:13px/1.4 system-ui,sans-serif}' +
+    '#lgmdm-slider-menu{position:fixed;z-index:10000;background:var(--mat-plate);color:var(--ui-text);' +
+    'border:1px solid var(--ui-border-strong);border-radius:8px;padding:6px;min-width:220px;' +
+    'box-shadow:var(--shadow-modal);font:var(--text-base)/1.4 var(--ui-font-display)}' +
     '#lgmdm-slider-menu button{display:block;width:100%;text-align:left;background:none;border:0;' +
     'color:inherit;font:inherit;padding:7px 10px;border-radius:5px;cursor:pointer}' +
     '#lgmdm-slider-menu button:hover,#lgmdm-slider-menu button:focus-visible{' +
-    'background:rgba(244,241,234,.12);outline:none}' +
-    '#lgmdm-slider-menu input{width:100%;box-sizing:border-box;background:#121216;color:#F4F1EA;' +
-    'border:1px solid rgba(244,241,234,.3);border-radius:5px;padding:7px 9px;font:inherit}' +
-    '#lgmdm-slider-menu .lgmdm-menu-hint{font-size:11px;opacity:.75;padding:6px 10px 2px}';
+    'background:var(--ui-surface-ghost);outline:none}' +
+    '#lgmdm-slider-menu input{width:100%;box-sizing:border-box;background:var(--ui-bg);color:var(--ui-text);' +
+    'border:1px solid var(--ui-border-strong);border-radius:5px;padding:7px 9px;font:inherit}' +
+    '#lgmdm-slider-menu .lgmdm-menu-hint{font-size:var(--text-xs);opacity:.75;padding:6px 10px 2px}';
   document.head.appendChild(st);
 }
 let menuEl = document.getElementById(MENU_ID) as HTMLElement | null;

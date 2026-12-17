@@ -971,15 +971,11 @@ function renderChainOutput(blob: Blob, originalName: string, results: ChainResul
   if (!wrap || !(blob instanceof Blob) || blob.size === 0) return;
 
   wrap.querySelectorAll('[data-chain-output]').forEach((n) => n.remove());
-  const prevAudio = wrap.querySelector<HTMLAudioElement>('audio[data-preview-ready="true"]');
-  if (prevAudio?.src) {
-    try {
-      URL.revokeObjectURL(prevAudio.src);
-    } catch {
-      /* ignore */
-    }
-  }
-
+  // BUGFIX: NO revocar el object URL de `audio[data-preview-ready="true"]` —
+  // ese player es de preview-controller.ts (features/audio), no de este
+  // módulo: tras dos renders de cadena, el preview vivo y timeline-meters
+  // quedaban con un src revocado (audio roto). Los audio[data-chain-output]
+  // propios se limpian con su nodo en el remove de arriba / el observer.
   const chainUrl = URL.createObjectURL(blob);
   const ok = results.filter((r) => r.ok).length;
   const fail = results.filter((r) => !r.ok).length;

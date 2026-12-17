@@ -34,8 +34,8 @@ function lgApi(): LgApiRequired {
 
 function createOverlayHtml(): string {
   return `
-    <div id="${OVERLAY_ID}" class="lgmdm-modal-overlay" style="display:none; position:fixed; inset:0; z-index:var(--z-modal, 12000); background:rgba(8,11,20,0.85); backdrop-filter:blur(10px); align-items:center; justify-content:center; padding:1rem; box-sizing:border-box;">
-      <div id="${PC_PANEL_ID}" class="admin-box" style="width:min(520px, 94vw); max-height:88vh; overflow-y:auto; background:linear-gradient(145deg, #111625, #191c32); border:1px solid rgba(125,232,255,0.25); border-radius:18px; padding:1.5rem; box-shadow:0 24px 60px rgba(0,0,0,0.6); box-sizing:border-box; color:var(--ui-text, #f1f5f9);">
+    <div id="${OVERLAY_ID}" class="lgmdm-modal-overlay" style="display:none; position:fixed; inset:0; z-index:var(--z-modal, 12000); background:rgba(0,0,0,0.6); backdrop-filter:blur(10px); align-items:center; justify-content:center; padding:1rem; box-sizing:border-box;">
+      <div id="${PC_PANEL_ID}" class="admin-box" style="width:min(520px, 94vw); max-height:88vh; overflow-y:auto; background:var(--mat-plate); border:1px solid var(--ui-border); border-radius:var(--radius-lg); padding:1.5rem; box-shadow:var(--shadow-modal); box-sizing:border-box; color:var(--ui-text);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.2rem; padding-bottom:0.75rem; border-bottom:1px solid rgba(255,255,255,0.08);">
           <div style="display:flex; align-items:center; gap:0.5rem;">
             <span style="font-size:1.2rem;">🎵</span>
@@ -46,7 +46,7 @@ function createOverlayHtml(): string {
 
         <div style="margin-bottom:1rem;">
           <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Audio Input</label>
-          <div id="pitchCorrectionCurrentFileNotice" style="font-size:var(--text-base); color:var(--ui-accent, #52f2bd); margin-bottom:0.4rem;">Pista actual en consola</div>
+          <div id="pitchCorrectionCurrentFileNotice" style="font-size:var(--text-base); color:var(--ui-heading-warm); margin-bottom:0.4rem;">Pista actual en consola</div>
           <input type="file" id="pitchCorrectionFile" accept="audio/*" style="display:block; width:100%; box-sizing:border-box; font-size:var(--text-base); padding:0.4rem; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9);">
           <div style="font-size:0.72rem; color:var(--ui-muted, #94a3b8); margin:0.4rem 0 0.25rem;">O seleccionar de biblioteca de stems:</div>
           <select id="pitchCorrectionLibrary" style="width:100%; box-sizing:border-box; padding:0.5rem; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:var(--ui-text, #f1f5f9); font-size:0.82rem;">
@@ -58,7 +58,7 @@ function createOverlayHtml(): string {
           <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.35rem;">Intensidad de Corrección (Mode)</label>
           <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.4rem;" id="pitchModeGroup">
             ${PC_MODES.map((m) => `
-              <button type="button" class="pc-mode-btn" data-mode="${m}" ${m === 'MEDIUM' ? 'data-selected="true"' : ''} style="padding:0.5rem; background:${m === 'MEDIUM' ? 'rgba(92,232,255,0.15)' : 'rgba(255,255,255,0.04)'}; border:2px solid ${m === 'MEDIUM' ? 'var(--ui-accent, #42e8ff)' : 'rgba(255,255,255,0.1)'}; border-radius:8px; color:${m === 'MEDIUM' ? '#fff' : 'var(--ui-muted, #94a3b8)'}; cursor:pointer; font-weight:700; font-size:0.78rem;">
+              <button type="button" class="pc-mode-btn" data-mode="${m}" ${m === 'MEDIUM' ? 'data-selected="true"' : ''} style="padding:0.5rem; background:${m === 'MEDIUM' ? 'color-mix(in srgb, var(--ui-warm) 18%, transparent)' : 'var(--ui-surface-ghost)'}; border:2px solid ${m === 'MEDIUM' ? 'var(--ui-warm)' : 'var(--ui-border)'}; border-radius:var(--radius-sm); color:${m === 'MEDIUM' ? 'var(--ui-heading-warm)' : 'var(--ui-muted)'}; cursor:pointer; font-weight:700; font-size:var(--text-xs);">
                 ${m}
               </button>
             `).join('')}
@@ -87,7 +87,7 @@ function createOverlayHtml(): string {
         <div style="margin-bottom:1rem;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
             <label style="font-size:0.78rem; font-weight:700; color:var(--ui-muted, #94a3b8); text-transform:uppercase; letter-spacing:0.06em;">Glide Time</label>
-            <span id="pitchCorrectionGlideVal" style="font-size:var(--text-base); font-weight:700; color:var(--ui-accent, #42e8ff);">50ms</span>
+            <span id="pitchCorrectionGlideVal" style="font-size:var(--text-base); font-weight:700; color:var(--ui-heading-warm);">50ms</span>
           </div>
           <input type="range" id="pitchCorrectionGlide" min="0" max="200" value="50" style="width:100%;">
           <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:var(--ui-muted, #94a3b8); margin-top:0.2rem;">
@@ -105,7 +105,7 @@ function createOverlayHtml(): string {
           </select>
         </div>
 
-        <button id="pitchCorrectionApply" type="button" style="width:100%; padding:0.75rem 1rem; border-radius:var(--radius); border:1px solid var(--ui-border-strong); background:var(--ui-accent); color:var(--ui-text-on-accent, #071018); font-weight:800; font-size:0.95rem; cursor:pointer;">
+        <button id="pitchCorrectionApply" type="button" style="width:100%; padding:0.75rem 1rem; border-radius:var(--radius); border:1px solid color-mix(in srgb, var(--ui-warm) 55%, black); background:var(--brass-plate); color:var(--ui-text-on-accent); font-weight:800; font-size:var(--text-md); cursor:pointer;">
           ✓ Aplicar Pitch Correction
         </button>
 
@@ -113,7 +113,7 @@ function createOverlayHtml(): string {
 
         <div id="pitchCorrectionProgress" style="display:none; margin-top:0.6rem;">
           <div style="height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden;">
-            <div id="pitchCorrectionProgressBar" style="width:100%; height:100%; background:linear-gradient(90deg, #42d9ff, #52f2bd); animation:pcPulse 1.2s infinite ease-in-out;"></div>
+            <div id="pitchCorrectionProgressBar" style="width:100%; height:100%; background:linear-gradient(90deg, var(--ui-warm-soft), var(--ui-warm)); animation:pcPulse 1.2s infinite ease-in-out;"></div>
           </div>
           <div style="font-size:0.72rem; color:var(--ui-muted, #94a3b8); text-align:center; margin:0.3rem;">Procesando en servidor…</div>
         </div>
@@ -155,15 +155,15 @@ function wireModalEvents(overlay: OverlayWithController): void {
   modeBtns.forEach((btnEl) => {
     btnEl.addEventListener('click', (e: Event) => {
       modeBtns.forEach((b) => {
-        b.style.borderColor = 'rgba(255,255,255,0.1)';
-        b.style.background = 'rgba(255,255,255,0.04)';
-        b.style.color = 'var(--ui-muted, #94a3b8)';
+        b.style.borderColor = 'var(--ui-border)';
+        b.style.background = 'var(--ui-surface-ghost)';
+        b.style.color = 'var(--ui-muted)';
         delete b.dataset.selected;
       });
       const target = e.currentTarget as HTMLButtonElement;
-      target.style.borderColor = 'var(--ui-accent, #42e8ff)';
-      target.style.background = 'rgba(92,232,255,0.15)';
-      target.style.color = '#fff';
+      target.style.borderColor = 'var(--ui-warm)';
+      target.style.background = 'color-mix(in srgb, var(--ui-warm) 18%, transparent)';
+      target.style.color = 'var(--ui-heading-warm)';
       target.dataset.selected = 'true';
     }, { signal: ac.signal });
   });
@@ -245,7 +245,7 @@ async function applyPitchCorrection(): Promise<void> {
 
   if (statusEl) {
     statusEl.textContent = '⏳ Iniciando corrección de pitch…';
-    statusEl.style.color = 'var(--ui-accent, #42e8ff)';
+    statusEl.style.color = 'var(--ui-accent)';
   }
 
   const pickedFile = (document.getElementById('pitchCorrectionFile') as HTMLInputElement | null)?.files?.[0];
@@ -260,7 +260,7 @@ async function applyPitchCorrection(): Promise<void> {
   if (!file && !libraryId) {
     if (statusEl) {
       statusEl.textContent = '❌ Seleccioná un archivo de audio o stem de la biblioteca';
-      statusEl.style.color = 'var(--ui-danger, #ff6b81)';
+      statusEl.style.color = 'var(--ui-danger)';
     }
     return;
   }
@@ -270,7 +270,7 @@ async function applyPitchCorrection(): Promise<void> {
   if (corrections === null) {
     if (statusEl) {
       statusEl.textContent = 'ℹ️ Modo OFF: sin corrección de pitch. Elegí LIGHT, MEDIUM o STRONG.';
-      statusEl.style.color = 'var(--ui-accent, #42e8ff)';
+      statusEl.style.color = 'var(--ui-accent)';
     }
     return;
   }
@@ -324,7 +324,7 @@ async function applyPitchCorrection(): Promise<void> {
     if (data.status === 'processing' && jobId) {
       if (statusEl) {
         statusEl.textContent = `⏳ Pitch correction encolada (mode=${data.mode || mode}, scale=${data.scale || scale || 'auto'}). Procesando en background...`;
-        statusEl.style.color = '#4ade80';
+        statusEl.style.color = 'var(--ui-good)';
       }
       lg().ui?.showToast?.('Pitch correction encolada, esperando resultado...', 'success', 3500);
 
@@ -356,7 +356,7 @@ async function applyPitchCorrection(): Promise<void> {
             setTimeout(() => URL.revokeObjectURL(url), 10000);
             if (statusEl) {
               statusEl.textContent = `✓ Pitch correction completada. Descarga iniciada.`;
-              statusEl.style.color = '#4ade80';
+              statusEl.style.color = 'var(--ui-good)';
             }
             lg().ui?.showToast?.('Pitch correction completada ✓', 'success', 3500);
             done = true;
@@ -388,20 +388,20 @@ async function applyPitchCorrection(): Promise<void> {
       // dejamos el mensaje honesto por compatibilidad).
       if (statusEl) {
         statusEl.textContent = `⏳ Pitch correction encolada (mode=${data.mode || mode}). El backend no retornó job_id; no se puede recuperar el resultado.`;
-        statusEl.style.color = '#4ade80';
+        statusEl.style.color = 'var(--ui-good)';
       }
       lg().ui?.showToast?.('Pitch correction encolada (sin descarga disponible)', 'success', 3500);
     } else {
       if (statusEl) {
         statusEl.textContent = `✓ Respuesta: ${data.status || 'ok'}`;
-        statusEl.style.color = '#4ade80';
+        statusEl.style.color = 'var(--ui-good)';
       }
     }
 
   } catch (err) {
     if (statusEl) {
       statusEl.textContent = `❌ Error: ${(err as Error).message || err}`;
-      statusEl.style.color = '#ff6b81';
+      statusEl.style.color = 'var(--ui-danger)';
     }
     console.debug('Pitch correction error:', err);
   } finally {
