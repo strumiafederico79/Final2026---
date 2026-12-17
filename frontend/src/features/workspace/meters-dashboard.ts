@@ -7,7 +7,7 @@ import { lg } from '../../core/lgmdm';
 // (sigue el patrón del dist: 10-meters-dashboard.js + 44-timeline-meters.js).
 //
 
-import { metricsStore, type MetricsEvent } from '../../core/metrics-store';
+import { metricsStore, type MetricsEvent, type MetricsStore } from '../../core/metrics-store';
 import { clamp01 } from '../../core/utils';
 
 
@@ -406,7 +406,10 @@ startDashboard();
 
     vuBar('vuPreRms', preLim.rms_db, ' dB');
     vuBar('vuPrePeak', preLim.peak_db, ' dB');
-    vuBar('vuPreLufs', preLim.lufs, ' LUFS');
+    // BUGFIX (id fantasma): 'vuPreLufs' no existe en el markup (el Pre-Limiter
+    // solo tiene RMS/Peak — el backend mide rms_db/peak_db, sin LUFS pre) y
+    // esta llamada escribía en la nada. El LUFS real vive post-limiter
+    // ('vuPostLufs', el único con campo en pre/post_limiter).
     vuBar('vuPostRms', postLim.rms_db, ' dB');
     vuBar('vuPostPeak', postLim.peak_db, ' dB');
     vuBar('vuPostLufs', postLim.lufs, ' LUFS');
@@ -443,7 +446,17 @@ startDashboard();
     }
   }
 
-  unsubscribeMetrics = store.subscribe(update);
+  // BUGFIX (panel de medidores sordo para siempre — "LUFS no funciona"):
+  // antes `unsubscribeMetrics = store.subscribe(update)` se liberaba en
+  // teardownLiveMeters(), que file-handling llama en CADA carga de archivo
+  // (para limpiar medidores viejos). Tras el primer archivo, update() quedaba
+  // desuscripto PARA SIEMPRE: Peak/RMS/LUFS/Stereo/bands dejaban de pintarse
+  // aunque el análisis publicara métricas (verificado en vivo: 2 análisis OK,
+  // evento analysis-updated ✓, publish ✓, DOM muerto). Ahora: (a) la
+  // suscripción se gestiona por su cuenta con guard anti-doble-suscripción
+  // (HMR: el objeto LGMDM sobrevive a la re-eval del módulo) y (b) se libera
+  // SOLO en unload — el ciclo real del dashboard.
+  subscribeDashboardMetrics(store as MetricsStore, update);
 
   window.addEventListener('analysis-updated', (evt) => {
     const data = (evt as CustomEvent).detail;
@@ -455,17 +468,43 @@ startDashboard();
 
 // ── Live Meters (no-op: el RAF y el AudioContext viven en timeline-meters.ts) ──
 
+// Suscripción del dashboard al metrics store (single source of truth).
+// Idempotente entre re-evals de módulo (HMR): el unsubscribe anterior vive en
+// LGMDM.meters, que sobrevive al HMR — un listener huérfano actualizaría DOM
+// muerto.
+function subscribeDashboardMetrics(
+  storeRef: MetricsStore,
+  updateFn: (event: MetricsEvent) => void,
+): void {
+  const api = (lg().meters = lg().meters || {}) as Record<string, unknown>;
+  const prev = api.__unsubMetrics as (() => void) | undefined;
+  if (typeof prev === 'function') {
+    try { prev(); } catch { /* ignore */ }
+    api.__unsubMetrics = undefined;
+  }
+  unsubscribeMetrics = storeRef.subscribe(updateFn);
+  api.__unsubMetrics = unsubscribeMetrics;
+}
+
 function teardownLiveMeters(): void {
   // U-4: the old live-meters teardown (cancelAnimationFrame, src.stop(),
   // ctx.close()) was dead — metersRafId/metersSourceNode/metersAudioCtx were
   // never assigned (only `|| null` inits + `= null` here). Real cleanup of the
-  // live-meters RAF/AudioContext lives in timeline-meters.ts. This module's
-  // own subscription to the metrics store DOES get released here so HMR /
-  // SPA reloads don't stack duplicate meter updates.
-  if (unsubscribeMetrics) {
-    unsubscribeMetrics();
-    unsubscribeMetrics = null;
+  // live-meters RAF/AudioContext lives in timeline-meters.ts.
+  // BUGFIX (panel sordo para siempre): la suscripción al metrics store YA NO
+  // se libera acá — este teardown lo llama file-handling en CADA carga de
+  // archivo y mataba el dashboard entero (ver subscribeDashboardMetrics). La
+  // liberación real es releaseDashboardMetrics(), en unload.
+}
+
+function releaseDashboardMetrics(): void {
+  const api = (lg().meters = lg().meters || {}) as Record<string, unknown>;
+  const unsub = (api.__unsubMetrics as (() => void) | undefined) ?? unsubscribeMetrics;
+  if (typeof unsub === 'function') {
+    try { unsub(); } catch { /* ignore */ }
   }
+  api.__unsubMetrics = undefined;
+  unsubscribeMetrics = null;
 }
 
 // ── API pública ───────────────────────────────────────────────────────
@@ -482,6 +521,9 @@ const metersApi = (wLGMDM.meters = wLGMDM.meters || {}) as Record<string, unknow
 window.addEventListener('beforeunload', () => {
   stopDashboard();
   teardownLiveMeters();
+  // La suscripción al store se libera acá (ciclo real del dashboard) — ya no
+  // en teardownLiveMeters (que file-loading llama por cada archivo).
+  releaseDashboardMetrics();
   controller.abort();
 }, { once: true });
 
