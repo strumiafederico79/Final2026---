@@ -3,11 +3,15 @@ import os
 import numpy as np
 from fastapi import HTTPException
 
-# Importar MAX_FILE_SIZE desde config.py (fuente única de verdad)
+# Re-export de MAX_FILE_SIZE desde config.py (fuente única de verdad).
+# `as MAX_FILE_SIZE` marca el re-export explícito (app.py y analysis.py lo
+# importan desde acá). BUGFIX: el try/except solo tenía la vía RELATIVA — en
+# ejecución directa (`from config ...` sin paquete) el except hacía `pass` y
+# MAX_FILE_SIZE quedaba sin definir para quien lo importara de este módulo.
 try:
-    from .config import MAX_FILE_SIZE
+    from .config import MAX_FILE_SIZE as MAX_FILE_SIZE
 except ImportError:
-    from config import MAX_FILE_SIZE
+    from config import MAX_FILE_SIZE as MAX_FILE_SIZE
 
 ALLOWED_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg", ".aiff", ".aif"}
 

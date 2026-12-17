@@ -384,7 +384,7 @@ def resolve_bit_depth(bit_depth) -> int:
         return DEFAULT_OUTPUT_BIT_DEPTH
     return bd if bd in OUTPUT_BIT_DEPTHS else DEFAULT_OUTPUT_BIT_DEPTH
 
-def _tpdf_dither(audio: np.ndarray, bit_depth: int, seed: int = None) -> np.ndarray:
+def _tpdf_dither(audio: np.ndarray, bit_depth: int, seed: Optional[int] = None) -> np.ndarray:
     """Dither TPDF (Triangular Probability Density Function), el estándar de
     facto en mastering para cuantizar de punto flotante a un bit depth entero
     (AES17 / práctica habitual de Sound Forge, RX, Ozone, etc.).
@@ -479,7 +479,7 @@ _NS_COEFF_HIGH_SHELF = np.array([-0.5], dtype=np.float64)
 
 
 def _noise_shaped_dither(audio: np.ndarray, sr: int, bit_depth: int,
-                          mode: str = "f_weighted", seed: int = None) -> np.ndarray:
+                          mode: str = "f_weighted", seed: Optional[int] = None) -> np.ndarray:
     """Dither con noise shaping adaptativo.
 
     Parámetros:
@@ -641,7 +641,7 @@ def _shape_channel_fallback(ch: np.ndarray, coeffs: np.ndarray, lsb: float,
 
 def _write_master_output(audio_out: np.ndarray, sr: int, output_path: str,
                          output_format: str, output_bit_depth: int = DEFAULT_OUTPUT_BIT_DEPTH,
-                         dither_seed: int = None,
+                         dither_seed: Optional[int] = None,
                          dither_mode: str = "f_weighted") -> tuple:
     """Escribe el archivo final aplicando dither con noise shaping si corresponde.
     Devuelve (bit_depth_efectivo, dither_meta_dict).
@@ -1303,7 +1303,7 @@ def eq_low_pass(audio: np.ndarray, sr: int, cutoff_hz: float = 18000.0) -> np.nd
 
 def eq_high_shelf(audio: np.ndarray, sr: int,
                   cutoff_hz: float = 8000.0, gain_db: float = 2.0,
-                  freq_hz: float = None) -> np.ndarray:
+                  freq_hz: Optional[float] = None) -> np.ndarray:
     # freq_hz overrides cutoff_hz when provided (alias for UI clarity)
     if freq_hz is not None:
         cutoff_hz = freq_hz
@@ -1786,7 +1786,7 @@ def _design_low_shelf_sos(sr: int, freq: float, gain_db: float) -> np.ndarray:
     a2 =         (A + 1.0) + (A - 1.0) * cos_w0 - 2.0 * sqrtA * alpha
     return np.array([[b0/a0, b1/a0, b2/a0, 1.0, a1/a0, a2/a0]])
 
-def linear_phase_eq(audio: np.ndarray, sr: int, bands: list, num_taps: int = None) -> np.ndarray:
+def linear_phase_eq(audio: np.ndarray, sr: int, bands: list, num_taps: Optional[int] = None) -> np.ndarray:
     """EQ de FASE LINEAL real (FIR). num_taps adaptativo si es None.
 
     Antes: default fijo num_taps=2049 → freq resolution ~21 Hz @ 44.1kHz, insuficiente
@@ -1986,8 +1986,8 @@ def detect_sibilance(audio: np.ndarray, sr: int,
         "suggested_reduction_db": round(float(min(severity, 8.0)), 2),
     }
 
-def recommend_dynamic_eq(audio: np.ndarray, sr: int,
-                         resonances: list = None, sibilance: dict = None) -> dict:
+def recommend_dynamic_eq(audio: Optional[np.ndarray] = None, sr: Optional[int] = None,
+                         resonances: Optional[list] = None, sibilance: Optional[dict] = None) -> dict:
     """Corre detect_resonances + detect_sibilance (si no vienen ya calculados,
     p.ej. reusados desde el streaming) y arma un set de parámetros
     reso_*/dyneq_* listo para pasarle directo a apply_mastering_chain /
@@ -2000,10 +2000,12 @@ def recommend_dynamic_eq(audio: np.ndarray, sr: int,
     relevante en alguna de las dos, esa mitad de los params queda en
     bypass=True — no se fuerza un corte donde no hace falta.
     """
-    if resonances is None:
+    if resonances is None and audio is not None and sr is not None:
         resonances = detect_resonances(audio, sr)
-    if sibilance is None:
+    if sibilance is None and audio is not None and sr is not None:
         sibilance = detect_sibilance(audio, sr)
+    resonances = resonances or []
+    sibilance = sibilance or {}
 
     reso_params = {
         "reso_bypass": False, "reso_freq": 1200.0, "reso_q": 3.0,
@@ -2703,7 +2705,7 @@ def _log_band_average_db(freqs: np.ndarray, mag: np.ndarray, edges: np.ndarray) 
 
 def spectrum_analysis_fft(audio: np.ndarray, sr: int,
                           n_fft: int = 4096, n_bins: int = 64,
-                          _avg_mag: np.ndarray = None, _freqs: np.ndarray = None) -> dict:
+                          _avg_mag: Optional[np.ndarray] = None, _freqs: Optional[np.ndarray] = None) -> dict:
     # MEJORA (perf): analyze_audio() ya calcula el espectro promediado
     # (Welch, sobre el archivo entero — la parte cara de esta función) para
     # el campo "spectrum" de 7 bandas, con el mismo n_fft. Si lo recibe acá
@@ -3680,7 +3682,7 @@ def compressor(audio: np.ndarray, sr: int,
         # copia exacta del audio para garantizar GR=0 y evitar cualquier
         # procesamiento numérico que pueda introducir artefactos/clicks.
         out = audio.copy()
-        meter = {"gr_db": 0.0, "in_db": round(in_db, 2), "out_db": round(in_db, 2), "stereo_link": bool(stereo_link)}
+        meter: dict = {"gr_db": 0.0, "in_db": round(in_db, 2), "out_db": round(in_db, 2), "stereo_link": bool(stereo_link)}
         gr_shape = audio.shape if audio.ndim > 1 else (audio.shape[-1],)
         gr_arr = np.zeros(gr_shape, dtype=np.float64)
         return (out, meter, gr_arr) if return_gain_curve else (out, meter)
@@ -4260,7 +4262,7 @@ def apply_mastering_chain(
         comp_meters = {**comp_meters, "bypass": False}
 
     # ── 5.5 Compresión paralela (New York style): blend dry original / wet comprimido
-    if not _par_bypass:
+    if not _par_bypass and audio_pre_comp is not None:
         _chain_progress(32, "Aplicando compresión paralela")
         # Comprimimos el audio PRE-compresor principal (señal limpia sin comprimir)
         compressed, par_meters = compressor(
@@ -4284,7 +4286,7 @@ def apply_mastering_chain(
 
     # ── 6. EQ tonal / sweetening (eq4-6 + high shelf + low shelf) ──────────
     _chain_progress(34, "Analizando balance tonal")
-    tonal_balance_meters = {"bypass": True}
+    tonal_balance_meters: dict = {"bypass": True}
     if not tonal_balance_bypass:
         tb_result = auto_tonal_balance(
             audio, sr,
@@ -4833,9 +4835,9 @@ def process_audio(
     output_format: str = "wav",
     output_bit_depth: int = DEFAULT_OUTPUT_BIT_DEPTH,
     dither_mode: str = "f_weighted",
-    preview_seconds: float = None,
+    preview_seconds: Optional[float] = None,
     preview_start_sec: float = 15.0,
-    platform_target: str = None,
+    platform_target: Optional[str] = None,
     progress_cb=None,
     loudness_target: Optional[float] = None,
     **kwargs,
@@ -4864,6 +4866,7 @@ def process_audio(
 
     _report(progress_cb, 2, "Cargando archivo de audio")
     audio, sr = librosa.load(input_path, sr=None, mono=False)
+    sr = int(sr)  # librosa devuelve float
     if audio.ndim == 1:
         audio = audio[np.newaxis, :]
 
@@ -5084,6 +5087,7 @@ def process_audio(
 
 def _load_audio_any(path: str):
     audio, sr = librosa.load(path, sr=None, mono=False)
+    sr = int(sr)  # librosa devuelve float
     if audio.ndim == 1:
         audio = audio[np.newaxis, :]
     return audio, sr
@@ -5682,7 +5686,9 @@ def build_matching_fir(curve: list, sr: int, precision: float = 1.1) -> np.ndarr
     """
     from scipy.signal import firwin2
     if not curve:
-        return None
+        # Curve vacía = sin corrección: FIR identidad (1 tap). Antes `return None`
+        # rompía el contrato -> np.ndarray.
+        return np.array([1.0], dtype=np.float64)
     nyq = sr / 2.0
     freqs = np.clip(np.array([f for f, _ in curve], dtype=np.float64), 1.0, nyq - 1.0)
     gains_db = np.array([g for _, g in curve], dtype=np.float64)
@@ -5737,8 +5743,8 @@ def compute_ms_eq_curves(audio: np.ndarray, sr: int,
                          max_cut_db: float = -8.0,
                          blend: float = 0.75,
                          eq_fit_method: str = "heuristic",
-                         src_bands_multires: dict = None,
-                         ref_bands_multires: dict = None,
+                         src_bands_multires: Optional[dict] = None,
+                         ref_bands_multires: Optional[dict] = None,
                          smooth_window: int = 3) -> tuple:  # FIX B1
     """Calcula curvas de EQ de matching INDEPENDIENTES para Mid y Side.
 
@@ -5806,7 +5812,7 @@ def iterative_eq_matching(audio: np.ndarray, sr: int,
                            ref_audio: np.ndarray, ref_sr: int,
                            band_edges: list, centers: list,
                            passes: int = 3,
-                           blend_schedule: list = None,
+                           blend_schedule: Optional[list] = None,
                            max_boost_db: float = 5.0,
                            max_cut_db: float = -8.0,
                            eq_fit_method: str = "heuristic",
@@ -6694,10 +6700,10 @@ def match_desser_calibrated(audio: np.ndarray, sr: int,
 def reference_intelligent_report(tonal_after: dict, loudness_gain_db: float,
                                   dynamics_band_meta: dict, lra_meta: dict,
                                   stereo_k_applied: dict,
-                                  transient_meta: dict = None,
-                                  sub_meta: dict = None,
-                                  desser_meta: dict = None,
-                                  saturation_meta: dict = None) -> dict:
+                                  transient_meta: Optional[dict] = None,
+                                  sub_meta: Optional[dict] = None,
+                                  desser_meta: Optional[dict] = None,
+                                  saturation_meta: Optional[dict] = None) -> dict:
     """Combina el resultado de las 8 dimensiones del matching (tonal,
     loudness, dinámica por banda + LRA, estéreo por banda, transientes/punch,
     perfil de sub-graves, de-esser calibrado y carácter armónico/saturación)
@@ -6927,7 +6933,7 @@ def process_audio_with_reference(
     output_format: str = "wav",
     output_bit_depth: int = DEFAULT_OUTPUT_BIT_DEPTH,
     dither_mode: str = "f_weighted",
-    preview_seconds: float = None,
+    preview_seconds: Optional[float] = None,
     preview_start_sec: float = 15.0,
     dynamics_margin_db: float = 2.0,  # era 1.0 — margen más conservador
     stereo_blend: float = 0.65,  # era 0.85 — más suave
@@ -6973,14 +6979,14 @@ def process_audio_with_reference(
     # de este techo — así el usuario controla cuánto "hot" quiere el
     # resultado sin importar qué tan comprimida venga la referencia.
     max_target_lufs: float = -12.0,
-    loudness_target_lufs: float = None,   # si se especifica (ej. -14.0), ignora el
+    loudness_target_lufs: Optional[float] = None,   # si se especifica (ej. -14.0), ignora el
                                            # loudness de la referencia y apunta SIEMPRE
                                            # a este valor fijo, en vez de igualar el LUFS
                                            # de la referencia (que puede venir muy hot,
                                            # -8/-7/-9, si la referencia es un master
                                            # comercial muy comprimido).
     progress_cb=None,
-    band_gains_db: list = None,
+    band_gains_db: Optional[list] = None,
 ) -> dict:
     """Masteriza `input_path` adaptando su sonido al de `reference_path` en
     8 dimensiones: balance tonal (EQ de matching FIR), loudness (LUFS),
@@ -7147,7 +7153,7 @@ def process_audio_with_reference(
         )
 
     # ── 2d. Spectral balance por rango dinámico ───────────────────────────
-    _spectral_dynamics_meta = {"applied": False}
+    _spectral_dynamics_meta: dict = {"applied": False}
     if match_spectral_dynamics and audio.ndim == 2:
         _report(progress_cb, 32, "Analizando balance espectral por rango dinámico")
         try:
@@ -7576,7 +7582,7 @@ def process_audio_with_reference(
 # B1.2 — Phase rotation (all-pass variable 0-360°) — Sprint 4
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _design_phase_shift_ap(omega_d: float, phi_target_rad: float) -> tuple:
+def _design_phase_shift_ap(omega_d: float, phi_target_rad: float) -> Optional[tuple]:
     """Diseña un all-pass de 2º orden que rota la fase en exactamente
     ``phi_target_rad`` a la frecuencia digital ``omega_d`` (rad/muestra).
 

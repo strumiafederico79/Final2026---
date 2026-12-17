@@ -1,0 +1,6 @@
+# Dependencias de desarrollo/test del backend.
+# Instalación:  pip install -r requirements.txt -r requirements-dev.txt
+# Correr checks: backend/lint.sh  (ruff + mypy)   |   pytest tests/ -q
+pytest>=8.0
+ruff>=0.5
+mypy>=1.10

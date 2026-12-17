@@ -48,6 +48,7 @@ try:
         process_audio_with_reference,
         short_term_loudness_and_lra,
     )
+
     # FIX A2: la rama paquete también debe importar _validate_audio_magic_bytes
     # (la usan los 10 endpoints /dsp/*; sin esto, NameError en todo /dsp/*).
     from ..validation_utils import _validate_audio_magic_bytes, validate_audio_file

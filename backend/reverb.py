@@ -145,7 +145,7 @@ def load_ir(preset_name: str, sr: int) -> np.ndarray:
         preset_name = "small_studio"
 
     preset = ROOM_PRESETS[preset_name]
-    ir = _synthesize_ir(sr, preset["decay_time"], preset["size"])
+    ir = _synthesize_ir(sr, float(preset["decay_time"]), float(preset["size"]))  # type: ignore[arg-type]
 
     logger.info(f"IR loaded: {preset['name']} (decay={preset['decay_time']}s, {len(ir)} samples)")
     return ir

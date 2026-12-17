@@ -224,6 +224,7 @@ except ImportError:
         STEMS_DIR,
         UPLOAD_DIR,
     )
+
     # FIX A5: el tercer fallback repetía la lista SIN todo `mastering`
     # (y sin PreviewRenderer) — si también fallaba el 2º except, el
     # arranque explotaba recién en create_job_runners con NameError.

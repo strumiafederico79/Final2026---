@@ -53,10 +53,10 @@ def _to_mono(stem_audio: np.ndarray) -> np.ndarray:
     return a
 
 
-def _band_energy_profile(mono: np.ndarray, sr: int) -> dict:
+def _band_energy_profile(mono: np.ndarray, sr: int) -> tuple:
     """Devuelve {banda: fracción de energía total} usando Welch PSD."""
     if mono.size < 256:
-        return {b: 0.0 for b in CRITICAL_BANDS}
+        return {b: 0.0 for b in CRITICAL_BANDS}, np.array([]), np.array([])
     nperseg = min(8192, mono.size)
     freqs, psd = welch(mono, fs=sr, nperseg=nperseg)
     total = float(np.sum(psd)) + 1e-12

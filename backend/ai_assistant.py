@@ -1479,6 +1479,8 @@ def _resolve_target_lufs(result: dict) -> Optional[float]:
     if platform and platform in PLATFORM_LOUDNESS_TARGETS:
         return float(PLATFORM_LOUDNESS_TARGETS[platform]["lufs"])
     target = result.get("target_lufs")
+    if target is None:
+        return None
     try:
         return float(target)
     except (TypeError, ValueError):
@@ -1770,7 +1772,8 @@ async def decide_mastering(analysis: Optional[dict], platform_options: list,
         if key in DB_EXPOSED_FIELDS:
             continue
         try:
-            clamped = _clamp(float(data.get(key, _NEUTRAL_PARAMS.get(key))), lo, hi)
+            raw = data.get(key, _NEUTRAL_PARAMS.get(key))
+            clamped = _clamp(float(raw), lo, hi) if raw is not None else None
         except (TypeError, ValueError):
             clamped = None
         result[key] = clamped if clamped is not None else _NEUTRAL_PARAMS.get(key)
@@ -1778,7 +1781,8 @@ async def decide_mastering(analysis: Optional[dict], platform_options: list,
 
     for key in DB_EXPOSED_FIELDS:
         linear_val = _resolve_db_exposed_param(key, data, default_linear=_NEUTRAL_PARAMS.get(key))
-        result[key] = round(linear_val if linear_val is not None else _NEUTRAL_PARAMS.get(key), 4)
+        val = linear_val if linear_val is not None else _NEUTRAL_PARAMS.get(key)
+        result[key] = round(float(val), 4) if val is not None else val
 
     for key in BOOL_PARAM_FIELDS:
         result[key] = bool(data.get(key, _NEUTRAL_PARAMS.get(key, False)))
@@ -1933,7 +1937,7 @@ async def decide_mix(stems_analysis: dict) -> dict:
             contents=[{"role": "user", "parts": [{"text": user_prompt}]}],
             max_output_tokens=4096,
         )
-        raw = result.get("text", "")
+        raw = result or ""  # BUGFIX: el helper devuelve Optional[str] (texto crudo), no dict: `result.get("text")` crasheaba y decide_mix caía SIEMPRE al fallback heurístico
         parsed = _extract_json_object(raw)
         if not parsed:
             raise ValueError("La IA no devolvió JSON válido.")
@@ -1972,7 +1976,7 @@ def _validate_mix_params(params: dict, stems_analysis: dict) -> dict:
 
     for stem_name in stems_analysis:
         stem_params = params.get(stem_name, {})
-        clean = {}
+        clean: dict = {}
 
         for field, (lo, hi) in float_ranges.items():
             val = stem_params.get(field)

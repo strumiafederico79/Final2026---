@@ -20,7 +20,7 @@ import numpy as np
 try:
     import librosa
 except ImportError:
-    librosa = None
+    librosa = None  # type: ignore[assignment]
 
 
 logger = logging.getLogger(__name__)
@@ -421,9 +421,11 @@ def apply_time_varying_pitch_shift(
     window = np.hanning(window_length).astype(np.float32)
 
     for center, shift in zip(centers, block_shifts):
-        start = max(0, center - window_length // 2)
-        end = min(n_samples, start + window_length)
-        start = max(0, end - window_length)
+        center_i = int(center)
+        wl = int(window_length)
+        start = max(0, center_i - wl // 2)
+        end = min(n_samples, start + wl)
+        start = max(0, end - wl)
         block_len = end - start
 
         if block_len < 256:

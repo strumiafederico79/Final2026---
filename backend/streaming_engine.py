@@ -343,7 +343,7 @@ def master_stream_to_pcm(audio: np.ndarray, sr: int,
             yield from _serial_gen()
             return
 
-        queue = deque()
+        queue: deque = deque()
         gen = _serial_gen()
 
         # Llenar la cola inicial con prefetch chunks
