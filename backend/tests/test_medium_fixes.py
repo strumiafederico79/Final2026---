@@ -182,6 +182,56 @@ def test_measure_lufs_fallback_uses_channel_power(monkeypatch):
     )
 
 
+# ── 2b. Mono-sum en medidores auxiliares (crest, silencio) ────────────────────
+
+def test_band_crest_factors_anti_phase_not_exploded():
+    """Crest factor sobre mono-sum: antifase daba rms≈0 → crest ~180 dB.
+
+    Con peak/rms por canal, el crest de un seno es el mismo en mono y antifase
+    (≈4.4 dB con los bordes del filtro de banda incluidos).
+    """
+    from mastering import band_crest_factors
+
+    seno = np.sin(2 * np.pi * 100 * np.arange(SR) / SR).astype(np.float32) * 0.5  # banda "low"
+    mono = seno[np.newaxis, :]
+    anti = np.stack([seno, -seno])
+
+    c_mono = band_crest_factors(mono, SR)["low"]
+    c_anti = band_crest_factors(anti, SR)["low"]
+
+    assert 2.0 < c_anti < 8.0, (
+        f"crest en antifase = {c_anti:.1f} dB (esperado ≈{c_mono:.1f} dB como el mono): "
+        "se mide sobre el mono-sum, que cancela"
+    )
+    assert abs(c_anti - c_mono) < 0.5, f"crest mono {c_mono:.1f} ≠ antifase {c_anti:.1f}"
+
+
+def test_silence_ratio_anti_phase_not_all_silent():
+    """silence_ratio sobre mono-sum contaba TODO como silencio en antifase (1.0)."""
+    from mastering import silence_ratio
+
+    seno = np.sin(2 * np.pi * 1000 * np.arange(SR) / SR).astype(np.float32) * 0.5
+    anti = np.stack([seno, -seno])
+
+    assert silence_ratio(anti, SR) < 0.05, (
+        "estéreo antifase fuerte contado como silencio: la energía de bloque "
+        "se mide sobre el mono-sum (que cancela)"
+    )
+    assert silence_ratio(np.zeros((2, SR), dtype=np.float32), SR) > 0.95  # silencio real
+
+
+def test_band_crest_and_stereo_matches_band_crest_factors():
+    """Contrato del docstring: band_crest_and_stereo == llamar ambas por separado."""
+    from mastering import band_crest_and_stereo, band_crest_factors, band_stereo_correlation
+
+    rng = np.random.default_rng(21)
+    x = (0.3 * rng.standard_normal((2, SR // 2))).astype(np.float32)
+
+    crest, corr = band_crest_and_stereo(x, SR)
+    assert crest == band_crest_factors(x, SR)
+    assert corr == band_stereo_correlation(x, SR)
+
+
 # ── 3. Cuantización int16 ────────────────────────────────────────────────────
 
 def test_codec_sim_pcm16_rounds_not_truncates():

@@ -2808,9 +2808,13 @@ def band_crest_factors(audio: np.ndarray, sr: int, bands: list = DYNAMICS_BANDS)
     out = {}
     for name, lo, hi in bands:
         filtered = _bandpass_filter(audio, sr, lo, hi)
-        mono = filtered.mean(axis=0) if filtered.ndim == 2 else filtered
-        rms  = float(np.sqrt(np.mean(mono ** 2))) + 1e-9
-        peak = float(np.max(np.abs(mono))) + 1e-9
+        # BUGFIX (mono-sum): crest se medía sobre `filtered.mean(axis=0)`, que
+        # CANCELA material en antifase (un L=-R daba rms≈0 → crest ~180 dB).
+        # Criterio consistente con los demás medidores: peak = máx entre canales,
+        # rms = potencia total. Para mono idéntico a antes.
+        x = np.asarray(filtered, dtype=np.float64)
+        rms  = float(np.sqrt(np.mean(x ** 2))) + 1e-9
+        peak = float(np.max(np.abs(x))) + 1e-9
         out[name] = float(20.0 * np.log10(peak) - 20.0 * np.log10(rms))
     return out
 
@@ -2849,9 +2853,11 @@ def band_crest_and_stereo(audio: np.ndarray, sr: int, bands: list = DYNAMICS_BAN
     crest, corr = {}, {}
     for name, lo, hi in bands:
         filtered = _bandpass_filter(audio, sr, lo, hi)
-        mono = filtered.mean(axis=0) if filtered.ndim == 2 else filtered
-        rms  = float(np.sqrt(np.mean(mono ** 2))) + 1e-9
-        peak = float(np.max(np.abs(mono))) + 1e-9
+        # BUGFIX (mono-sum): ver band_crest_factors — peak/rms por canal, no
+        # sobre el mono-sum (que cancela antifase).
+        x = np.asarray(filtered, dtype=np.float64)
+        rms  = float(np.sqrt(np.mean(x ** 2))) + 1e-9
+        peak = float(np.max(np.abs(x))) + 1e-9
         crest[name] = float(20.0 * np.log10(peak) - 20.0 * np.log10(rms))
         corr[name] = stereo_correlation(filtered) if is_stereo else 1.0
     return crest, corr
@@ -2921,13 +2927,18 @@ def clipping_ratio(audio: np.ndarray, threshold: float = 0.999) -> float:
 def silence_ratio(audio: np.ndarray, sr: int, threshold_db: float = -60.0, block_s: float = 0.05) -> float:
     """Fracción del track por debajo de `threshold_db` (bloques de 50ms): útil para
     detectar silencios/fades largos que pueden estar distorsionando el LUFS integrado."""
-    mono = audio.mean(axis=0) if audio.ndim == 2 else audio
+    # BUGFIX (mono-sum): la energía por bloque se medía sobre `mean(axis=0)`,
+    # que cancela antifase — un estéreo L=-R contaba TODO como silencio (ratio 1.0).
+    # Ahora la potencia de bloque es sobre todos los canales (convención BS.1770).
+    x = np.asarray(audio, dtype=np.float64)
+    if x.ndim == 1:
+        x = x[np.newaxis, :]
     block = max(1, int(sr * block_s))
-    n_blocks = len(mono) // block
+    n_blocks = x.shape[-1] // block
     if n_blocks == 0:
         return 0.0
-    trimmed = mono[:n_blocks * block].reshape(n_blocks, block)
-    rms = np.sqrt(np.mean(trimmed ** 2, axis=1)) + 1e-12
+    trimmed = x[:, :n_blocks * block].reshape(x.shape[0], n_blocks, block)
+    rms = np.sqrt(np.mean(trimmed ** 2, axis=(0, 2))) + 1e-12  # potencia por bloque, todos los canales
     db = 20.0 * np.log10(rms)
     return round(float(np.mean(db < threshold_db)), 4)
 
