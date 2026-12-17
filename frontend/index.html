@@ -475,7 +475,7 @@
 </summary>
 <div class="process-card-body">
 <!-- ── Etapa 0: Reducción de Ruido ── -->
-<div>
+<div data-chain-family="input">
 <h3 class="section-label">
 <span class="stage-num">0</span>
  Reducción de Ruido
@@ -500,7 +500,7 @@
 </div>
 </div>
 <!-- ── Etapa 1: Input Gain ── -->
-<div>
+<div data-chain-family="input">
 <h3 class="section-label">
 <span class="stage-num">1</span>
  Input Gain — trim
@@ -512,7 +512,27 @@
 </div>
 </div>
 <!-- ── Etapas 2–3: EQ (filtros + cirugía) ── -->
-<div class="control-card">
+<div data-chain-family="eq" class="control-card">
+<h3 class="section-label space-top-sm">Modo EQ</h3>
+<div class="param">
+<label for="s-lowshelf">Calidez / Cuerpo — Low Shelf Gain</label>
+<span class="val" id="v-lowshelf">0 dB</span>
+<input id="s-lowshelf" max="12" min="-12" step="0.5" type="range" value="0"/>
+</div>
+<div class="param">
+<label for="s-lowshelf-freq">Low Shelf — Frecuencia</label>
+<span class="val" id="v-lowshelf-freq">100 Hz</span>
+<input id="s-lowshelf-freq" max="2000" min="20" step="10" type="range" value="100"/>
+</div>
+<select aria-label="Modo de ecualización" class="select-full" id="s-eq-mode">
+<option selected="" value="iir">IIR — Zero Phase (por defecto)</option>
+<option value="linear_phase">FIR — Fase Lineal</option>
+</select>
+<div class="param">
+<label for="s-lp-taps">FIR Taps (fase lineal)</label>
+<span class="val" id="v-lp-taps">2049</span>
+<input id="s-lp-taps" max="8193" min="257" step="256" type="range" value="2049"/>
+</div>
 <div class="control-card-head">
 <div>
 <div class="control-card-kicker">EQ</div>
@@ -677,132 +697,11 @@
 <span class="val" id="v-reso-maxred">8.0 dB</span>
 <input id="s-reso-maxred" max="30" min="0" step="0.5" type="range" value="8"/>
 </div>
-<!-- Balance tonal automático (EQ inteligente sin referencia) — etapa 6 -->
-<h3 class="section-label space-top-sm">
- Balance tonal automático
- <label class="toggle-label-right">
-<input checked="" id="s-tonalbal-bypass" type="checkbox"/>
- Bypass
- </label>
-</h3>
-<div class="param">
-<label for="s-tonalbal-amount">Cantidad (mix)</label>
-<span class="val" id="v-tonalbal-amount">1.00</span>
-<input id="s-tonalbal-amount" max="1" min="0" step="0.01" type="range" value="1.0"/>
-</div>
-<div class="param">
-<label for="s-tonalbal-boost">Boost máx.</label>
-<span class="val" id="v-tonalbal-boost">3.5 dB</span>
-<input id="s-tonalbal-boost" max="12" min="0" step="0.5" type="range" value="3.5"/>
-</div>
-<div class="param">
-<label for="s-tonalbal-cut">Corte máx.</label>
-<span class="val" id="v-tonalbal-cut">-4.5 dB</span>
-<input id="s-tonalbal-cut" max="0" min="-12" step="0.5" type="range" value="-4.5"/>
-</div>
-<div class="param">
-<label for="s-tonalbal-bands">Bandas máx.</label>
-<span class="val" id="v-tonalbal-bands">6</span>
-<input id="s-tonalbal-bands" max="12" min="1" step="1" type="range" value="6"/>
-</div>
-<!-- EQ tonal sweetening — etapa 6 -->
-<h3 class="section-label space-top-sm">
-<span class="stage-num">6</span>
- EQ tonal / sweetening
- </h3>
-<div class="eq4-wrap">
-<div class="eq4-band">
-<div class="eq4-header"><span class="eq4-num">B4</span></div>
-<div class="param">
-<label for="s-eq4freq">Freq</label>
-<span class="val" id="v-eq4freq-disp">8 kHz</span>
-<input id="s-eq4freq" max="10000" min="0" step="1" type="range" value="8000"/>
-</div>
-<div class="param">
-<label for="s-eq4gain">Gain</label>
-<span class="val" id="v-eq4gain">0 dB</span>
-<input id="s-eq4gain" max="18" min="-18" step="0.5" type="range" value="0"/>
-</div>
-<div class="param">
-<label for="s-eq4q">Q</label>
-<span class="val" id="v-eq4q">1.0</span>
-<input id="s-eq4q" max="10" min="0.1" step="0.1" type="range" value="1.0"/>
-</div>
-</div>
-<div class="eq4-band">
-<div class="eq4-header"><span class="eq4-num">B5</span></div>
-<div class="param">
-<label for="s-eq5freq">Freq</label>
-<span class="val" id="v-eq5freq-disp">200 Hz</span>
-<input id="s-eq5freq" max="10000" min="0" step="1" type="range" value="200"/>
-</div>
-<div class="param">
-<label for="s-eq5gain">Gain</label>
-<span class="val" id="v-eq5gain">0 dB</span>
-<input id="s-eq5gain" max="18" min="-18" step="0.5" type="range" value="0"/>
-</div>
-<div class="param">
-<label for="s-eq5q">Q</label>
-<span class="val" id="v-eq5q">1.0</span>
-<input id="s-eq5q" max="10" min="0.1" step="0.1" type="range" value="1.0"/>
-</div>
-</div>
-<div class="eq4-band">
-<div class="eq4-header"><span class="eq4-num">B6</span></div>
-<div class="param">
-<label for="s-eq6freq">Freq</label>
-<span class="val" id="v-eq6freq-disp">1 kHz</span>
-<input id="s-eq6freq" max="10000" min="0" step="1" type="range" value="1000"/>
-</div>
-<div class="param">
-<label for="s-eq6gain">Gain</label>
-<span class="val" id="v-eq6gain">0 dB</span>
-<input id="s-eq6gain" max="18" min="-18" step="0.5" type="range" value="0"/>
-</div>
-<div class="param">
-<label for="s-eq6q">Q</label>
-<span class="val" id="v-eq6q">1.0</span>
-<input id="s-eq6q" max="10" min="0.1" step="0.1" type="range" value="1.0"/>
-</div>
-</div>
-</div>
-<div class="eq-curve-wrap"><canvas id="eqCurveCanvas" aria-label="Curva de ecualización" width="800" height="200"></canvas></div>
-<div class="param">
-<label for="s-air">Air / Brillo — High Shelf Gain</label>
-<span class="val" id="v-air">+2 dB</span>
-<input id="s-air" max="12" min="-12" step="0.5" type="range" value="2"/>
-</div>
-<div class="param">
-<label for="s-shelf-freq">High Shelf — Frecuencia</label>
-<span class="val" id="v-shelf-freq">8.0 kHz</span>
-<input id="s-shelf-freq" max="20000" min="1000" step="100" type="range" value="8000"/>
-</div>
-<!-- EQ Mode -->
-<h3 class="section-label space-top-sm">Modo EQ</h3>
-<div class="param">
-<label for="s-lowshelf">Calidez / Cuerpo — Low Shelf Gain</label>
-<span class="val" id="v-lowshelf">0 dB</span>
-<input id="s-lowshelf" max="12" min="-12" step="0.5" type="range" value="0"/>
-</div>
-<div class="param">
-<label for="s-lowshelf-freq">Low Shelf — Frecuencia</label>
-<span class="val" id="v-lowshelf-freq">100 Hz</span>
-<input id="s-lowshelf-freq" max="2000" min="20" step="10" type="range" value="100"/>
-</div>
-<select aria-label="Modo de ecualización" class="select-full" id="s-eq-mode">
-<option selected="" value="iir">IIR — Zero Phase (por defecto)</option>
-<option value="linear_phase">FIR — Fase Lineal</option>
-</select>
-<div class="param">
-<label for="s-lp-taps">FIR Taps (fase lineal)</label>
-<span class="val" id="v-lp-taps">2049</span>
-<input id="s-lp-taps" max="8193" min="257" step="256" type="range" value="2049"/>
-</div>
 </div>
 </div>
 </div>
 <!-- ── Etapa 4: Mid/Side ── -->
-<div>
+<div data-chain-family="eq">
 <h3 class="section-label">
 <span class="stage-num">4</span>
  Mid / Side (EQ + Comp)
@@ -940,7 +839,7 @@
 </div>
 </div>
 <!-- ── Etapa 5: Compresión banda ancha ── -->
-<div class="control-card">
+<div data-chain-family="dynamics" class="control-card">
 <div class="control-card-head">
 <div>
 <div class="control-card-kicker">Comp</div>
@@ -1028,8 +927,115 @@
 </div>
 </div>
 </div>
+<!-- ── Etapa 6: EQ tonal / sweetening (balance + bands 4-6) ──
+     Posición real en el cableado: corre DESPUÉS de la compresión
+     (etapa 5.5) y antes del de-esser (etapa 7), como en
+     apply_mastering_chain. -->
+<div data-chain-family="eq">
+<!-- Balance tonal automático (EQ inteligente sin referencia) — etapa 6 -->
+<h3 class="section-label space-top-sm">
+ Balance tonal automático
+ <label class="toggle-label-right">
+<input checked="" id="s-tonalbal-bypass" type="checkbox"/>
+ Bypass
+ </label>
+</h3>
+<div class="param">
+<label for="s-tonalbal-amount">Cantidad (mix)</label>
+<span class="val" id="v-tonalbal-amount">1.00</span>
+<input id="s-tonalbal-amount" max="1" min="0" step="0.01" type="range" value="1.0"/>
+</div>
+<div class="param">
+<label for="s-tonalbal-boost">Boost máx.</label>
+<span class="val" id="v-tonalbal-boost">3.5 dB</span>
+<input id="s-tonalbal-boost" max="12" min="0" step="0.5" type="range" value="3.5"/>
+</div>
+<div class="param">
+<label for="s-tonalbal-cut">Corte máx.</label>
+<span class="val" id="v-tonalbal-cut">-4.5 dB</span>
+<input id="s-tonalbal-cut" max="0" min="-12" step="0.5" type="range" value="-4.5"/>
+</div>
+<div class="param">
+<label for="s-tonalbal-bands">Bandas máx.</label>
+<span class="val" id="v-tonalbal-bands">6</span>
+<input id="s-tonalbal-bands" max="12" min="1" step="1" type="range" value="6"/>
+</div>
+<!-- EQ tonal sweetening — etapa 6 -->
+<h3 class="section-label space-top-sm">
+<span class="stage-num">6</span>
+ EQ tonal / sweetening
+ </h3>
+<div class="eq4-wrap">
+<div class="eq4-band">
+<div class="eq4-header"><span class="eq4-num">B4</span></div>
+<div class="param">
+<label for="s-eq4freq">Freq</label>
+<span class="val" id="v-eq4freq-disp">8 kHz</span>
+<input id="s-eq4freq" max="10000" min="0" step="1" type="range" value="8000"/>
+</div>
+<div class="param">
+<label for="s-eq4gain">Gain</label>
+<span class="val" id="v-eq4gain">0 dB</span>
+<input id="s-eq4gain" max="18" min="-18" step="0.5" type="range" value="0"/>
+</div>
+<div class="param">
+<label for="s-eq4q">Q</label>
+<span class="val" id="v-eq4q">1.0</span>
+<input id="s-eq4q" max="10" min="0.1" step="0.1" type="range" value="1.0"/>
+</div>
+</div>
+<div class="eq4-band">
+<div class="eq4-header"><span class="eq4-num">B5</span></div>
+<div class="param">
+<label for="s-eq5freq">Freq</label>
+<span class="val" id="v-eq5freq-disp">200 Hz</span>
+<input id="s-eq5freq" max="10000" min="0" step="1" type="range" value="200"/>
+</div>
+<div class="param">
+<label for="s-eq5gain">Gain</label>
+<span class="val" id="v-eq5gain">0 dB</span>
+<input id="s-eq5gain" max="18" min="-18" step="0.5" type="range" value="0"/>
+</div>
+<div class="param">
+<label for="s-eq5q">Q</label>
+<span class="val" id="v-eq5q">1.0</span>
+<input id="s-eq5q" max="10" min="0.1" step="0.1" type="range" value="1.0"/>
+</div>
+</div>
+<div class="eq4-band">
+<div class="eq4-header"><span class="eq4-num">B6</span></div>
+<div class="param">
+<label for="s-eq6freq">Freq</label>
+<span class="val" id="v-eq6freq-disp">1 kHz</span>
+<input id="s-eq6freq" max="10000" min="0" step="1" type="range" value="1000"/>
+</div>
+<div class="param">
+<label for="s-eq6gain">Gain</label>
+<span class="val" id="v-eq6gain">0 dB</span>
+<input id="s-eq6gain" max="18" min="-18" step="0.5" type="range" value="0"/>
+</div>
+<div class="param">
+<label for="s-eq6q">Q</label>
+<span class="val" id="v-eq6q">1.0</span>
+<input id="s-eq6q" max="10" min="0.1" step="0.1" type="range" value="1.0"/>
+</div>
+</div>
+</div>
+<div class="eq-curve-wrap"><canvas id="eqCurveCanvas" aria-label="Curva de ecualización" width="800" height="200"></canvas></div>
+<div class="param">
+<label for="s-air">Air / Brillo — High Shelf Gain</label>
+<span class="val" id="v-air">+2 dB</span>
+<input id="s-air" max="12" min="-12" step="0.5" type="range" value="2"/>
+</div>
+<div class="param">
+<label for="s-shelf-freq">High Shelf — Frecuencia</label>
+<span class="val" id="v-shelf-freq">8.0 kHz</span>
+<input id="s-shelf-freq" max="20000" min="1000" step="100" type="range" value="8000"/>
+</div>
+<!-- EQ Mode -->
+</div>
 <!-- ── Etapa 7: De-esser ── -->
-<div>
+<div data-chain-family="dynamics">
 <h3 class="section-label">
 <span class="stage-num">7</span>
  De-esser dedicado
@@ -1075,7 +1081,7 @@
 </div>
 </div>
 <!-- ── Etapa 8: Compresor Multibanda ── -->
- <div class="mb-wrap" id="mbWrap">
+ <div data-chain-family="dynamics" class="mb-wrap" id="mbWrap">
 <h2 class="control-card-title">
 <span class="stage-num stage-num--highlight">8</span>
  Compresor Multibanda
@@ -1193,7 +1199,7 @@
 </div>
 </div>
 <!-- ── Etapa 9: Transient Shaper ── -->
-<div>
+<div data-chain-family="dynamics">
 <h3 class="section-label">
 <span class="stage-num">9</span>
  Transient Shaper
@@ -1210,7 +1216,7 @@
 </div>
 </div>
 <!-- ── Etapa 10: Saturación ── -->
-<div>
+<div data-chain-family="stereo">
 <h3 class="section-label">
 <span class="stage-num">10</span>
  Saturación armónica
@@ -1301,7 +1307,7 @@
 </div>
 </div>
 <!-- ── Etapa 11: Espacio & Estéreo ── -->
-<div>
+<div data-chain-family="stereo">
 <h3 class="section-label">
 <span class="stage-num">11</span>
  Espacio &amp; Estéreo
@@ -1430,7 +1436,7 @@
 </div>
 </div>
 <!-- ── Etapa 12: Low-End Mono Maker ── -->
-<div>
+<div data-chain-family="stereo">
 <h3 class="section-label">
 <span class="stage-num">12</span>
  Low-End Mono Maker
@@ -1447,7 +1453,7 @@
 </div>
 </div>
 <!-- ── Etapa 13: Glue Compressor ── -->
-<div>
+<div data-chain-family="stereo">
 <h3 class="section-label">
 <span class="stage-num">13</span>
  Glue Compressor — bus final
@@ -1482,17 +1488,17 @@
 <input id="s-glue-makeup" max="12" min="-12" step="0.5" type="range" value="0"/>
 </div>
 </div>
-<label class="ms-control-label ms-control-label--bottom">
+<label data-chain-family="stereo" class="ms-control-label ms-control-label--bottom">
 <input checked="" class="field-input" id="s-glue-pdr" type="checkbox"/>
  PDR (Program-Dependent Release)
  </label>
-<div class="param">
+<div data-chain-family="stereo" class="param">
 <label for="s-glue-pdr-hold">PDR Hold</label>
 <span class="val" id="v-glue-pdr-hold">500 ms</span>
 <input id="s-glue-pdr-hold" max="2000" min="50" step="10" type="range" value="500"/>
 </div>
 <!-- ── Etapa 14: Clipper ── -->
-<div>
+<div data-chain-family="output">
 <h3 class="section-label">
 <span class="stage-num">14</span>
  Soft/Hard Clipper
@@ -1537,7 +1543,7 @@
  </div>
 </div>
 <!-- ── Etapa 15: Normalización & Limiter ── -->
-<div class="control-card">
+<div data-chain-family="output" class="control-card">
 <div class="control-card-head">
 <div>
 <div class="control-card-kicker">Limiter</div>
@@ -1588,7 +1594,7 @@
 </div>
 </div>
 <!-- ── Etapa 16: Salida / Oversampling ── -->
-<div>
+<div data-chain-family="output">
 <h3 class="section-label">
 <span class="stage-num">16</span>
  Salida &amp; Oversampling
@@ -1626,13 +1632,7 @@
 </summary>
 <div class="process-card-body">
 <div class="process-card process-card-accent">
-<button class="btn btn-automaster" disabled="" id="btnAutoMaster" type="button" aria-label="Auto-Mastering IA">
- <svg class="btn-vector-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-2px;"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><circle cx="8" cy="8" r="2.5"/><line x1="8" y1="1" x2="8" y2="2.5"/><line x1="8" y1="13.5" x2="8" y2="15"/><line x1="1" y1="8" x2="2.5" y2="8"/><line x1="13.5" y1="8" x2="15" y2="8"/></svg>Auto-Mastering DSP
- </button>
-<button class="btn btn-secondary" disabled="" id="btnAiSuggest" type="button" aria-label="Sugerir con IA (sin masterizar)">
- <svg class="btn-vector-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-2px;"><path d="M8 2.5v2.5"/><path d="M8 11v2.5"/><path d="M2.5 8h2.5"/><path d="M11 8h2.5"/><circle cx="8" cy="8" r="2"/></svg>Sugerir Parámetros
- </button>
-<button class="btn btn-primary" disabled="" id="btnMaster" type="button" aria-label="Masterizar">Masterizar</button>
+<!-- Entender el material -->
 <div class="grid-2cols-tight" id="secondaryBtnGrid">
 <button class="btn btn-secondary" disabled="" id="btnAnalyzeGrid" type="button" aria-label="Analizar">
  Analizar
@@ -1643,21 +1643,36 @@
 <button class="btn btn-secondary" disabled="" id="btnSpectrum" type="button" aria-label="Spectrum">
  Spectrum
  </button>
+<button class="btn btn-secondary" disabled="" id="btnStems" type="button" aria-label="Separar stems">Separar Stems</button>
 <select class="select-full" id="s-stems-mode" aria-label="Modo de separación de stems">
 <option selected="" value="demucs_4stem">Demucs v4 — 4 stems (Voz/Batería/Bajo/Otros)</option>
 <option value="vocals_hq">BS-Roformer — Vocal/Instrumental (HQ)</option>
 </select>
-<button class="btn btn-secondary" disabled="" id="btnStems" type="button" aria-label="Separar stems">Separar Stems</button>
-<button class="btn btn-ab grid-full" disabled="" id="btnAB" type="button" aria-label="Comparar A/B">
+</div>
+<!-- Decidir (asistencia) -->
+<button class="btn btn-automaster" disabled="" id="btnAutoMaster" type="button" aria-label="Auto-Mastering IA">
+ <svg class="btn-vector-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-2px;"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><circle cx="8" cy="8" r="2.5"/><line x1="8" y1="1" x2="8" y2="2.5"/><line x1="8" y1="13.5" x2="8" y2="15"/><line x1="1" y1="8" x2="2.5" y2="8"/><line x1="13.5" y1="8" x2="15" y2="8"/></svg>Auto-Mastering DSP
+ </button>
+<button class="btn btn-secondary" disabled="" id="btnAiSuggest" type="button" aria-label="Sugerir con IA (sin masterizar)">
+ <svg class="btn-vector-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:-2px;"><path d="M8 2.5v2.5"/><path d="M8 11v2.5"/><path d="M2.5 8h2.5"/><path d="M11 8h2.5"/><circle cx="8" cy="8" r="2"/></svg>Sugerir Parámetros
+ </button>
+<!-- Masterizar -->
+<button class="btn btn-primary" disabled="" id="btnMaster" type="button" aria-label="Masterizar">Masterizar</button>
+<!-- Verificar -->
+<div class="grid-2cols-tight">
+<button class="btn btn-ab" disabled="" id="btnAB" type="button" aria-label="Comparar A/B">
  A/B Compare
  </button>
-<button class="btn btn-secondary grid-full" id="btnMultiRef" type="button" aria-label="Masterizar contra múltiples referencias">
+<button class="btn btn-secondary" id="btnMultiRef" type="button" aria-label="Masterizar contra múltiples referencias">
  Multi-Referencia
  </button>
 </div>
+<!-- Entregar -->
 <input aria-label="Nombre del tema para la descarga" class="hidden-panel" id="trackNameInput" maxlength="120" name="trackName" autocomplete="off" placeholder="Nombre del tema para la descarga" type="text"/>
+<div class="grid-2cols-tight">
 <button class="btn btn-download" id="btnDownload" type="button" aria-label="Descargar">Descargar Master</button>
 <button class="btn btn-report" id="btnReport" type="button" aria-label="Reporte JSON">Reporte JSON</button>
+</div>
 </div>
 <div class="aside-scroll-hint" id="asideScrollHint"></div>
 </div>

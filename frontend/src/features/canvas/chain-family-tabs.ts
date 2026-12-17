@@ -187,15 +187,24 @@ export function buildChainFamilyTabs(): void {
   let currentFamily: ChainFamily = 'input';
   for (const child of Array.from(body.children)) {
     if (!(child instanceof HTMLElement)) continue;
-    const tag = child.tagName.toLowerCase();
-    const txt = textOf(child);
-    const byText = familyForText(txt);
-    if (byText) currentFamily = byText;
-    if (tag === 'h3') {
-      const hFamily = familyForText(txt);
-      if (hFamily) currentFamily = hFamily;
+    // Clasificación explícita del markup (data-chain-family en el HTML del
+    // panel) manda sobre la heurística de texto: renombrar un título ya no
+    // puede re-clasificar un módulo en la familia equivocada. La heurística
+    // queda como fallback para nodos sin atributo (p. ej. inyecciones dinámicas).
+    const explicit = child.dataset.chainFamily;
+    if (isChainFamily(explicit)) {
+      currentFamily = explicit;
+    } else {
+      const tag = child.tagName.toLowerCase();
+      const txt = textOf(child);
+      const byText = familyForText(txt);
+      if (byText) currentFamily = byText;
+      if (tag === 'h3') {
+        const hFamily = familyForText(txt);
+        if (hFamily) currentFamily = hFamily;
+      }
+      child.dataset.chainFamily = currentFamily;
     }
-    child.dataset.chainFamily = currentFamily;
     const list = groupedMap.get(currentFamily);
     if (list) list.push(child);
   }
@@ -331,14 +340,15 @@ export function teardownChainFamilyTabs(): void {
     activeController = null;
   }
 
-  // Restore the chain body: un-hide every grouped node and drop the markers
-  // the build stamped on them.
+  // Restore the chain body: un-hide every grouped node and drop the visibility
+  // marker. `data-chain-family` NO se remueve: puede venir del markup como
+  // fuente de verdad (clasificación explícita del panel) — el próximo build lo
+  // reusa tal cual o lo reescribe con el mismo valor.
   if (grouped) {
     for (const nodes of grouped.values()) {
       for (const node of nodes) {
         node.hidden = false;
         node.classList.remove('chain-family-visible');
-        node.removeAttribute('data-chain-family');
       }
     }
   }
