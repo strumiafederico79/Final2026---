@@ -298,7 +298,10 @@ def master_stream_to_pcm(audio: np.ndarray, sr: int,
             _abs_block,
         )
         if pcm_format == "int16":
-            return (clipped * 32767.0).astype(np.int16).tobytes()
+            # BUGFIX: `.astype(np.int16)` TRUNCA hacia cero; el path pcm24 de
+            # abajo usa np.rint (redondea). Error de cuantización sistemático en
+            # el stream de preview. Se redondea igual que el 24-bit.
+            return np.rint(clipped * 32767.0).astype(np.int16).tobytes()
         if pcm_format in ("pcm24", "int24"):
             # PCM lineal entero firmado de 24 bits, little-endian, intercalado.
             # El rango útil es [-8388608, 8388607].

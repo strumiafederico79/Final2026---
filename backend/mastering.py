@@ -672,8 +672,11 @@ def _write_master_output(audio_out: np.ndarray, sr: int, output_path: str,
         # Evita el doble I/O en disco (sf.write tmp_wav + pydub read) y el
         # overhead de AudioSegment. En tracks de 4-5 min el ahorro es ~2-4s.
         import subprocess
-        # Convertir a int16 PCM para el pipe (ffmpeg espera s16le)
-        pcm = (np.clip(audio_out, -1.0, 1.0) * 32767).astype(np.int16)
+        # Convertir a int16 PCM para el pipe (ffmpeg espera s16le).
+        # BUGFIX: `.astype(np.int16)` TRUNCA hacia cero en vez de redondear →
+        # error de cuantización sistemático (distorsión) en cada conversión.
+        # Se redondea antes de castear (y se recorta al rango int16 por seguridad).
+        pcm = np.clip(np.round(np.clip(audio_out, -1.0, 1.0) * 32767.0), -32768, 32767).astype(np.int16)
         # Si es stereo (2, N) → intercalar canales → (N, 2) → flatten
         if pcm.ndim == 2:
             pcm = pcm.T.copy()  # (N, 2)
@@ -6831,10 +6834,17 @@ def normalize_by_lufs(input_path: str,
     input_lufs = measure_lufs_integrated(audio, sr)
     input_peak = float(np.max(np.abs(audio)) + 1e-12)
     input_peak_db = 20.0 * np.log10(input_peak)
+    # BUGFIX: el techo de seguridad debe medirse contra el TRUE PEAK (inter-
+    # sample, 4x oversampled), no contra el pico de muestra. En material con
+    # inter-sample peaks el pico de muestra subestima el pico real hasta ~3 dB,
+    # así que el gain resultante podía empujar el output POR ENCIMA de
+    # `true_peak_safety_db` aunque el docstring promete "nunca excede el techo".
+    # `input_peak_db` de reporte sigue siendo el de muestra; acá va el real.
+    input_tp_lin = float(10.0 ** (true_peak_dbfs(audio, sr) / 20.0) + 1e-12)
 
     gain_for_lufs_db = float(target_lufs) - input_lufs
     safety_ceiling_lin = float(np.clip(10.0 ** (true_peak_safety_db / 20.0), 0.1, 0.999))
-    gain_max_safe_db = 20.0 * np.log10(safety_ceiling_lin / input_peak)
+    gain_max_safe_db = 20.0 * np.log10(safety_ceiling_lin / input_tp_lin)
 
     gain_db = min(gain_for_lufs_db, gain_max_safe_db)
     peak_limited = bool(gain_for_lufs_db > gain_max_safe_db + 0.01)
@@ -6843,6 +6853,7 @@ def normalize_by_lufs(input_path: str,
     audio_out_arr = audio * (10.0 ** (gain_db / 20.0))
     output_lufs = measure_lufs_integrated(audio_out_arr, sr)
     output_peak = float(np.max(np.abs(audio_out_arr)) + 1e-12)
+    output_tp_db = true_peak_dbfs(audio_out_arr, sr)
 
     base = os.path.splitext(os.path.basename(input_path))[0]
     output_path = f"processed/{base}_{uuid.uuid4().hex[:8]}_lufsnorm.{output_format}"
@@ -6866,6 +6877,7 @@ def normalize_by_lufs(input_path: str,
             "target_lufs":        round(float(target_lufs), 2),
             "output_lufs":        round(float(output_lufs), 2),
             "output_peak_db":     round(20.0 * np.log10(output_peak), 2),
+            "output_true_peak_db": round(output_tp_db, 2),
             "gain_applied_db":    round(gain_db, 2),
             "true_peak_safety_db": round(true_peak_safety_db, 2),
             "peak_limited":       peak_limited,  # True = no se llegó al target_lufs pedido para no clipear
