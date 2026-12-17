@@ -5737,6 +5737,12 @@ def build_matching_fir(curve: list, sr: int, precision: float = 1.1) -> np.ndarr
     nyq = sr / 2.0
     freqs = np.clip(np.array([f for f, _ in curve], dtype=np.float64), 1.0, nyq - 1.0)
     gains_db = np.array([g for _, g in curve], dtype=np.float64)
+    # Tanda B · item 8 (guard de gap plano): si la corrección de FORMA es
+    # despreciable (máx 0.25 dB), la diferencia era de NIVEL y la resuelve la
+    # etapa de loudness — meter un FIR largo por 0.2 dB solo agrega coloración
+    # residual y costo. Identidad = "se aplicó ganancia, no EQ".
+    if float(np.max(np.abs(gains_db))) < 0.25:
+        return np.array([1.0], dtype=np.float64)
     # Extiende con puntos planos en 0 Hz y en Nyquist para que firwin2 tenga
     # un dominio completo 0..nyquist bien definido.
     freqs_ext = np.concatenate(([0.0], freqs, [nyq]))
@@ -5921,10 +5927,25 @@ def iterative_eq_matching(audio: np.ndarray, sr: int,
 
     result = audio.copy()
 
+    # ── Tanda B · item 5: convergencia real ─────────────────────────────────
+    # La schedule de blends era a ojo (2-3 pasadas fijas sin medir si mejoran):
+    # una pasada de más podía OVERCORREGIR y dejar el match peor que en la
+    # iteración anterior. Ahora cada pasada se ACEPTA solo si mejora el MAE
+    # espectral (la misma métrica que el reporte), se conserva el mejor estado y
+    # se aborta al segundo estancamiento. Las pasadas extra pasan de "posible
+    # empeoramiento" a "posible ahorro".
+    def _mae(sig: np.ndarray) -> float:
+        return float(spectral_match_score(
+            spectral_energy_at_bands(sig, sr, band_edges), ref_bands
+        )["mean_abs_diff_db"])
+
+    ref_bands = spectral_energy_at_bands(ref_audio, ref_sr, band_edges)
+    best_mae = _mae(result)
+    stalls = 0
+
     for i, blend in enumerate(blend_schedule):
         # Medir el residuo espectral actual vs referencia
         src_bands = spectral_energy_at_bands(result, sr, band_edges)
-        ref_bands = spectral_energy_at_bands(ref_audio, ref_sr, band_edges)
 
         if str(eq_fit_method).lower() == "ddsp":
             src_mr = spectral_energy_at_bands_multires(result, sr, band_edges)
@@ -5942,7 +5963,8 @@ def iterative_eq_matching(audio: np.ndarray, sr: int,
                                                max_cut_db=max_cut_db,
                                                blend=blend, smooth_window=smooth_window)
 
-        # Aplicar pasada
+        # Aplicar pasada SOBRE COPIA y aceptar solo si mejora (item 5):
+        trial = result
         if ms_mode and result.ndim == 2 and result.shape[0] == 2:
             src_mr_ms = spectral_energy_at_bands_multires(result, sr, band_edges) \
                         if eq_fit_method == "ddsp" else None
@@ -5956,10 +5978,20 @@ def iterative_eq_matching(audio: np.ndarray, sr: int,
                 src_bands_multires=src_mr_ms, ref_bands_multires=ref_mr_ms,
                 smooth_window=smooth_window,
             )
-            result = apply_ms_matching_fir(result, sr, curve_mid, curve_side, eq_q=eq_q)
+            trial = apply_ms_matching_fir(result, sr, curve_mid, curve_side, eq_q=eq_q)
         else:
             taps = build_matching_fir(curve, sr, precision=eq_q)
-            result = apply_matching_fir(result, sr, taps)
+            trial = apply_matching_fir(result, sr, taps)
+
+        trial_mae = _mae(trial)
+        if trial_mae < best_mae - 0.02:   # mejora real (umbral 0.02 dB)
+            result = trial
+            best_mae = trial_mae
+            stalls = 0
+        else:
+            stalls += 1
+            if stalls >= 2:   # dos pasadas sin mejora = convergió
+                break
 
     return result
 
@@ -6474,9 +6506,45 @@ def derive_mb_chain_params_from_reference(audio: np.ndarray, sr: int,
     return params
 
 
+def stereo_mono_rho(x: np.ndarray) -> float:
+    """Correlación Mid/Side = (var(M)-var(S))/(var(M)+var(S)) — compatibilidad
+    MONO (1 = mono perfecto, 0 = decorrelado, <0 = cancelación en mono).
+    Tanda B · item 7 (premium_translation_check REAL)."""
+    if x.ndim != 2 or x.shape[0] != 2:
+        return 1.0
+    m, s = encode_ms(x)
+    vm, vs = float(np.var(m) + 1e-12), float(np.var(s) + 1e-12)
+    return (vm - vs) / (vm + vs)
+
+
+def apply_profile_tilt(audio: np.ndarray, sr: int, profile: str,
+                       amount_db: float = 1.0) -> np.ndarray:
+    """Tanda B · item 7: TILT TONAL DEL PERFIL premium_match_profile.
+
+    'bright': refuerza agudos/corta bajos levemente; 'warm': lo contrario;
+    'balanced' (o desconocido): identidad. ±amount_db de tilt entre 100 Hz y
+    10 kHz, aplicado con la misma infra de FIR de fase mínima del EQ de
+    matching (curva tilt → build_matching_fir) — coherente de fase con el
+    resto de la cadena.
+
+    Antes `premium_match_profile` era un parámetro que SOLO se espejaba en el
+    reporte (humo de producto): ahora cambia el audio, de verdad y en su
+    justa medida (±1 dB, decisión tonal sutil, no un EQ extra).
+    """
+    p = str(profile or "balanced").lower()
+    if p not in ("bright", "warm"):
+        return audio
+    sign = 1.0 if p == "bright" else -1.0
+    a = abs(float(amount_db))
+    curve = [(100.0, sign * -a * 0.5), (2000.0, 0.0), (10000.0, sign * a)]
+    taps = build_matching_fir(curve, sr, precision=1.0)
+    return apply_matching_fir(audio, sr, taps)
+
+
 def match_lra(audio: np.ndarray, sr: int, own_lra: float, ref_lra: float,
              margin: float = 1.0,
-             oversample: int = DEFAULT_DSP_OVERSAMPLE) -> tuple:
+             oversample: int = DEFAULT_DSP_OVERSAMPLE,
+             allow_expand: bool = False) -> tuple:
     """Ajusta la macro-dinámica (LRA, rango dinámico "a largo plazo") con un
     compresor tipo 'glue' (attack/release lentos) cuando el track propio es
     notablemente más variable en el tiempo que la referencia. Al igual que
@@ -6496,6 +6564,19 @@ def match_lra(audio: np.ndarray, sr: int, own_lra: float, ref_lra: float,
                                        attack_ms=50.0, release_ms=500.0, makeup_db=0.0,
                                        oversample=oversample)
         meta.update({"applied": True, "ratio": round(ratio, 2), **comp_meter})
+    elif allow_expand and gap < -max(margin, 3.0):
+        # Tanda B · item 6a: la referencia es MÁS dinámica (track más comprimido
+        # que su objetivo). Históricamente se ignoraba ("nunca expande") — con
+        # `allow_dynamics_expand` se restaura crest suavemente vía transient
+        # shaper (mismo módulo, mecanismo ya probado en dim 5): refuerzo de
+        # ataque + ligera reducción de sustain, proporcional al gap y acotado
+        # (máx 2 pasos de shaper). Sin compresores inversos: sin pumping/gating.
+        steps = min(2, int(abs(gap) // max(margin, 3.0)))
+        for _ in range(steps):
+            audio = transient_shaper(audio, sr,
+                                     attack_amount=0.15, sustain_amount=-0.12)
+        meta.update({"applied": True, "expanded": True, "gap_db": round(gap, 2),
+                     "steps": steps})
     return audio, meta
 
 # ─── Estéreo multibanda por referencia ─────────────────────────────────────────
@@ -6558,6 +6639,69 @@ def match_stereo_bands(audio: np.ndarray, sr: int, target_corr: dict,
     return np.stack([out_l, out_r]), k_applied
 
 # ─── Dimensión 5: matching de transientes / punch ─────────────────────────────
+
+def match_envelope_transfer(audio: np.ndarray, sr: int,
+                            ref_audio: np.ndarray, ref_sr: int,
+                            amount: float = 0.5,
+                            max_gain_db: float = 6.0) -> tuple:
+    """Tanda B · item 6b: transferencia de DISTRIBUCIÓN DE ENVOLVENTES para el
+    matching de punch/dinámica percibida (mismo principio que los "Dynamics
+    Assistant" de Neutron/Ozone).
+
+    match_transient_punch iguala densidad de onsets + crest global: dos números
+    que no capturan cómo se reparte la dinámica (un estribillo aplastado y un
+    verso dinámico pueden tener la misma densidad y crest). Acá se comparan los
+    PERCENTILES de la envolvente (RMS 50 ms) de ambos y se escala la envolvente
+    propia hacia esa distribución, mezclada por `amount` y suavizada (200 ms) —
+    ataque, cuerpo y sustain se ajustan juntos según cómo se distribuye la
+    energía en el tiempo de la referencia.
+
+    Conservador por diseño: ganancias clippeadas a ±max_gain_db, mezcla parcial
+    por amount y suavizado — nunca gating ni expansión abrupta.
+    """
+    def _env(x: np.ndarray) -> np.ndarray:
+        mono = x.mean(axis=0) if x.ndim == 2 else x
+        w = max(8, int(sr * 0.05))
+        k = np.ones(w) / w
+        return np.sqrt(np.convolve(mono.astype(np.float64) ** 2, k, mode="same") + 1e-12)
+
+    e_src = _env(audio)
+    e_ref = _env(ref_audio)
+    pcts = [10.0, 25.0, 50.0, 75.0, 90.0]
+    src_p = np.maximum(np.percentile(e_src, pcts), 1e-9)
+    ref_p = np.maximum(np.percentile(e_ref, pcts), 1e-9)
+    ratios_db = 20.0 * np.log10(ref_p / src_p)
+    lim = abs(max_gain_db)
+    ratios_db = np.clip(ratios_db, -lim, lim)
+
+    # Ganancia por instante: interpola la corrección entre percentiles propios
+    # (los extremos quedan planos — no se inventa corrección fuera de rango).
+    gain_db = np.interp(e_src, src_p, ratios_db)
+    # Suavizado 200 ms (evita que la ganancia siga la micro-envolvente).
+    w = max(8, int(sr * 0.20))
+    k = np.ones(w) / w
+    gain_db = np.convolve(gain_db, k, mode="same")
+    # Mezcla parcial por amount + límite duro final.
+    gain_db = np.clip(gain_db * float(np.clip(amount, 0.0, 1.0)), -lim, lim)
+    gain = 10.0 ** (gain_db / 20.0)
+
+    if audio.ndim == 1:
+        out = audio * gain
+    else:
+        out = audio * gain[np.newaxis, :]
+
+    meta = {
+        "applied": True,
+        "mode": "envelope_transfer",
+        "percentiles": pcts,
+        "src_pcts_db": [round(float(20 * np.log10(p)), 1) for p in src_p],
+        "ref_pcts_db": [round(float(20 * np.log10(p)), 1) for p in ref_p],
+        "mean_gain_db": round(float(np.mean(gain_db)), 2),
+        "max_gain_db": round(float(np.max(np.abs(gain_db))), 2),
+        "amount": round(float(np.clip(amount, 0.0, 1.0)), 2),
+    }
+    return out, meta
+
 
 def match_transient_punch(audio: np.ndarray, sr: int,
                            own_density: float, ref_density: float,
@@ -6798,7 +6942,8 @@ def reference_intelligent_report(tonal_after: dict, loudness_gain_db: float,
                                   sub_meta: Optional[dict] = None,
                                   desser_meta: Optional[dict] = None,
                                   saturation_meta: Optional[dict] = None,
-                                  ref_quality: Optional[dict] = None) -> dict:
+                                  ref_quality: Optional[dict] = None,
+                                  translation_meta: Optional[dict] = None) -> dict:
     """Combina el resultado de las 8 dimensiones del matching (tonal,
     loudness, dinámica por banda + LRA, estéreo por banda, transientes/punch,
     perfil de sub-graves, de-esser calibrado y carácter armónico/saturación)
@@ -6825,6 +6970,16 @@ def reference_intelligent_report(tonal_after: dict, loudness_gain_db: float,
             "track) para que el matching no herede sus artefactos."
         )
         score -= 3.0
+
+    # ── Tanda B · item 7: traducción a mono ──────────────────────────────────
+    if translation_meta and translation_meta.get("degraded"):
+        issues.append(
+            f"La compatibilidad MONO empeoró (rho {translation_meta.get('rho_before')} → "
+            f"{translation_meta.get('rho_after')}): en sistemas mono (radio, celular) puede "
+            "sonar con cancelaciones. El matching M/S corrigió Side en exceso."
+        )
+        tips.append("Bajá 'stereo blend' o desactivá 'match stereo' para preservar la compatibilidad mono.")
+        score -= 5.0
 
     tonal_pct = tonal_after.get("match_percent", 100.0)
     if tonal_pct < 60:
@@ -7052,6 +7207,16 @@ def process_audio_with_reference(
     dynamics_margin_db: float = 2.0,  # era 1.0 — margen más conservador
     stereo_blend: float = 0.65,  # era 0.85 — más suave
     match_transient: bool = True,
+    # Tanda B · item 6b: modo del matching de punch. "envelope" (default) =
+    # transferencia de percentiles de envolvente (captura la distribución de
+    # dinámicas, como los Dynamics Assistant de Neutron/Ozone); "density" =
+    # comportamiento histórico (densidad de onsets + crest).
+    transient_mode: str = "envelope",
+    # Tanda B · item 6a: permitir EXPANSIÓN suave de macro-dinámica cuando la
+    # referencia es más dinámica que el track (históricamente "solo comprime,
+    # nunca expande"). Opt-in por default: la expansión cambia el carácter del
+    # master y merece decisión explícita del usuario.
+    allow_dynamics_expand: bool = False,
     match_sub_bass: bool = True,
     match_desser: bool = True,
     match_saturation: bool = False,  # default False — decisión artística del usuario
@@ -7223,6 +7388,9 @@ def process_audio_with_reference(
     # el residuo espectral que dejó la anterior sin overcorrect. Resultado:
     # curva efectiva más suave, menos ringing, más natural al oído.
     # Modo legacy (ms_eq_matching=False, iterative_eq_passes=1): comportamiento anterior.
+    # Tanda B · item 7: rho de compatibilidad mono ANTES del EQ (el matching
+    # M/S es el que puede degradarla; se compara post-match más abajo).
+    _translation_rho_before = stereo_mono_rho(audio)
     _report(progress_cb, 20, "Calculando y aplicando EQ de matching iterativo (FIR M/S)")
     audio = eq_high_pass(audio, sr, cutoff_hz=hp_cutoff)
 
@@ -7334,6 +7502,11 @@ def process_audio_with_reference(
             gain    = float(entry.get("gain_db", 0.0))
             if freq_hz < 10 or freq_hz > 22000:
                 continue
+            # Tanda B · item 7 (premium_vocal_protect REAL): en la zona de voz
+            # (2-5 kHz) los ajustes manuales se acotan a ±1 dB — un boost/corte
+            # manual ahí es lo que más rápido destruye una voz.
+            if premium_vocal_protect and 2000.0 <= freq_hz <= 5000.0:
+                gain = float(np.clip(gain, -1.0, 1.0))
             _applied_band_gains.append({"freq_hz": round(freq_hz, 1), "gain_db": gain})
             if abs(gain) >= 0.1:
                 audio = eq_parametric_band(audio, sr, freq=freq_hz, gain_db=gain, q=auto_q)
@@ -7371,7 +7544,8 @@ def process_audio_with_reference(
 
         cur_lra = measure_lra(audio, sr)
         audio, lra_meta = match_lra(audio, sr, cur_lra, analysis_reference.get("lra", cur_lra),
-                                    margin=dynamics_margin_db, oversample=ovs)
+                                    margin=dynamics_margin_db, oversample=ovs,
+                                    allow_expand=allow_dynamics_expand)
 
     # ── 4. Ancho estéreo: matching banda por banda (graves/medios/agudos)   ──
     # ── de la correlación L/R contra la referencia. Ver match_stereo_bands. ──
@@ -7407,11 +7581,36 @@ def process_audio_with_reference(
     }
     _report(progress_cb, 63, "Igualando punch/transientes contra la referencia")
     if match_transient:
-        audio, transient_meta = match_transient_punch(
-            audio, sr,
-            own_density=own_density, ref_density=ref_density,
-            own_crest_db=own_crest_db, ref_crest_db=ref_crest_db,
-        )
+        if str(transient_mode).lower() == "envelope":
+            try:
+                # Tanda B · item 6b: envolvente (ver match_envelope_transfer) con
+                # fallback documentado al mecanismo histórico si falla.
+                audio, transient_meta = match_envelope_transfer(
+                    audio, sr, ref_audio, ref_sr, amount=0.5,
+                )
+                transient_meta.update({
+                    "own_density": round(own_density, 3),
+                    "ref_density": round(ref_density, 3),
+                    "own_crest_db": round(own_crest_db, 2),
+                    "ref_crest_db": round(ref_crest_db, 2),
+                    "attack_amount": 0.0,
+                    "sustain_amount": 0.0,
+                })
+            except Exception as _e:
+                transient_meta["error"] = str(_e)
+                audio, _punch_meta = match_transient_punch(
+                    audio, sr,
+                    own_density=own_density, ref_density=ref_density,
+                    own_crest_db=own_crest_db, ref_crest_db=ref_crest_db,
+                )
+                transient_meta.update(_punch_meta)
+        else:
+            audio, _punch_meta = match_transient_punch(
+                audio, sr,
+                own_density=own_density, ref_density=ref_density,
+                own_crest_db=own_crest_db, ref_crest_db=ref_crest_db,
+            )
+            transient_meta.update(_punch_meta)
 
     # ── 6. Perfil de sub-graves (20-250 Hz): shelving dedicado ────────────
     # ── Complementa el EQ FIR de matching (dim 2) con un ajuste fino de   ──
@@ -7451,12 +7650,16 @@ def process_audio_with_reference(
         # ya puede haber corregido esa región → doble corrección. Medición
         # residual sobre el audio actual (mismo método que la ref: la función
         # detect_sibilance que usa analyze_audio).
+        # Tanda B · item 7 (premium_vocal_protect REAL): con protección de voz
+        # activa, la reducción del de-esser se acota a 3 dB (vs 5 normal) —
+        # sobre-de-essar desarma las 's' naturales y oscurece 4-8 kHz.
         src_sibilance = detect_sibilance(audio, sr)
         ref_sibilance = analysis_reference.get("sibilance", {})
         audio, desser_meta = match_desser_calibrated(
             audio, sr,
             src_sibilance=src_sibilance,
             ref_sibilance=ref_sibilance,
+            max_reduction_db=(3.0 if premium_vocal_protect else 5.0),
         )
 
     # ── 7b. Carácter armónico / saturación calibrada ────────────────────────
@@ -7469,6 +7672,26 @@ def process_audio_with_reference(
         # la cadena y cropped al preview — eso daba lecturas incorrectas de
         # asimetría en tracks donde el intro es más limpio que el cuerpo.
         audio, saturation_meta = match_saturation_character(audio, sr, _own_char_raw, _ref_char_raw)
+
+    # ── Tanda B · item 7 (premium_match_profile REAL): tilt tonal del perfil ─
+    # (antes solo se espejaba en el reporte: "balanced"/"bright"/"warm" no
+    # cambiaban nada del audio).
+    _profile_meta = {"applied": False, "profile": str(premium_match_profile)}
+    if str(premium_match_profile).lower() in ("bright", "warm"):
+        audio = apply_profile_tilt(audio, sr, premium_match_profile, amount_db=1.0)
+        _profile_meta["applied"] = True
+
+    # ── Tanda B · item 7 (premium_translation_check REAL): compatibilidad ───
+    # MONO. El matching M/S puede corregir Mid y Side en direcciones que
+    # suenan bien en estéreo pero colapsan en mono (radio, parlantes chicos).
+    # Se mide la correlación (var(M)-var(S))/(var(M)+var(S)) antes y después:
+    # si degrada, el reporte lo dice (antes el flag era decorativo).
+    translation_meta = {"applied": bool(premium_translation_check), "degraded": False}
+    if premium_translation_check and audio.ndim == 2 and audio.shape[0] == 2:
+        _rho_after = stereo_mono_rho(audio)
+        translation_meta["rho_before"] = round(_translation_rho_before, 3)
+        translation_meta["rho_after"] = round(_rho_after, 3)
+        translation_meta["degraded"] = bool(_rho_after < _translation_rho_before - 0.05)
 
     # ── Gain staging pre-loudness ─────────────────────────────────────────────
     # Todos los pasos 3-7 (dinámica, estéreo, transientes, sub, de-esser,
@@ -7661,7 +7884,21 @@ def process_audio_with_reference(
     intelligent_report = reference_intelligent_report(
         match_after, loudness_gain_db, dynamics_band_meta, lra_meta, stereo_k_applied,
         transient_meta=transient_meta, sub_meta=sub_meta, desser_meta=desser_meta,
-        saturation_meta=saturation_meta, ref_quality=ref_quality)
+        saturation_meta=saturation_meta, ref_quality=ref_quality,
+        translation_meta=translation_meta)
+
+    # ── Tanda B · item 5: métrica medible del match ──────────────────────────
+    # "error por bandas ±X dB" para la UI (el score 0-100 existe, pero no dice
+    # cuánto dB de error queda por banda). Forma normalizada por nivel: lo que
+    # el EQ debía igualar, medido en sus propias unidades.
+    _fb_final = spectral_energy_at_bands(audio, sr, band_edges)
+    _fb_ref = spectral_energy_at_bands(ref_audio, ref_sr, band_edges)
+    _form_residual = (np.asarray(_fb_final) - float(np.mean(_fb_final))) - \
+                     (np.asarray(_fb_ref) - float(np.mean(_fb_ref)))
+    form_error_db = {
+        "mean": round(float(np.mean(np.abs(_form_residual))), 2),
+        "max": round(float(np.max(np.abs(_form_residual))), 2),
+    }
 
     base = os.path.splitext(os.path.basename(input_path))[0]
     suffix = "_preview_refmatch" if preview_seconds else "_refmatch"
@@ -7685,6 +7922,24 @@ def process_audio_with_reference(
         dither_mode=dither_mode,
     )
 
+    # ── Tanda B · item 7 (premium_alt_versions REAL) ─────────────────────────
+    # Versiones alternativas tonales del render final (tilt warm/bright sobre el
+    # MISMO master vía apply_profile_tilt) — honestidad de alcance: son variantes
+    # tonales, no re-renders con chain distinta (coste: 1 filtro por variante en
+    # vez de 1 render completo por variante). Antes el flag solo se espejaba en
+    # el reporte.
+    alt_versions: list = []
+    if premium_alt_versions:
+        for _alt in ("warm", "bright"):
+            if _alt == str(premium_match_profile).lower():
+                continue   # la variente del perfil elegido ES el output principal
+            _alt_audio = apply_profile_tilt(audio_out, sr, _alt, amount_db=1.0)
+            _alt_path = os.path.join(
+                output_dir, f"{base}_{uuid.uuid4().hex[:8]}{suffix}-alt-{_alt}.{output_format}")
+            _write_master_output(_alt_audio, sr, _alt_path, output_format,
+                                 output_bit_depth, dither_mode=dither_mode)
+            alt_versions.append({"profile": _alt, "output_path": _alt_path})
+
     _report(progress_cb, 100, "Mastering por referencia completado")
     return {
         "output_path":       output_path,
@@ -7696,6 +7951,11 @@ def process_audio_with_reference(
         # Tanda A · gate de calidad de la referencia (clipeada/hot) — el
         # cliente puede avisar en UI con esto además del reporte inteligente.
         "reference_quality": ref_quality,
+        # Tanda B · item 7: perfil premium aplicado de verdad + check de
+        # traducción mono (antes flags decorativos del panel).
+        "premium_profile": _profile_meta,
+        "translation_check": translation_meta,
+        "alt_versions": alt_versions,
         "mix_advice_before": mix_advice(analysis_before),
         "mix_advice_after":  mix_advice(analysis_after),
         "recommendations_before": generate_mastering_recommendations(analysis_before),
@@ -7708,6 +7968,12 @@ def process_audio_with_reference(
             "eq_curve_mid_db":         [{"freq_hz": round(f, 1), "gain_db": round(g, 2)} for f, g in (curve_mid or _eq_curve_for_report)],
             "eq_curve_side_db":        [{"freq_hz": round(f, 1), "gain_db": round(g, 2)} for f, g in (curve_side or _eq_curve_for_report)],
             "band_gains_applied":      _applied_band_gains,
+            # Tanda B · item 5: error de FORMA medible (nivel normalizado) +
+            # item 8: gap plano = solo ganancia de loudness, sin EQ.
+            "form_error_db":           form_error_db,
+            "flat_gap":                bool(
+                _eq_curve_for_report and
+                max((abs(g) for _, g in _eq_curve_for_report), default=0.0) < 0.25),
             "loudness_gain_applied_db": round(loudness_gain_db, 2),
             "loudness_match":          loudness_match_meta,
             "parallel_compression":    _parallel_meta,
