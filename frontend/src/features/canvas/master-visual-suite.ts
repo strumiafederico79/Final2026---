@@ -125,10 +125,19 @@ function $button(id: string): HTMLButtonElement | null {
       const viewGonio = $("meterViewGonio");
       const viewSphere = $("meterViewSphere");
 
-      if (viewBars) viewBars.style.display = view === "bars" ? "flex" : "none";
-      if (viewVu) viewVu.style.display = view === "vu" ? "flex" : "none";
-      if (viewGonio) viewGonio.style.display = view === "gonio" ? "flex" : "none";
-      if (viewSphere) viewSphere.style.display = view === "sphere" ? "flex" : "none";
+      // BUGFIX (vistas apiladas / switcher muerto): la skin declaraba las 4
+      // vistas con `display: flex !important`, que gana al inline sin prioridad
+      // — las 4 se veían a la vez (rack de 1113px) y estos toggles no ocultaban
+      // nada. `setProperty(..., 'important')` pone prioridad inline, que gana a
+      // !important de stylesheet (cascada CSS). La skin ya dejó de forzar
+      // display, pero la prioridad acá blinda contra regresiones futuras.
+      const applyView = (el: HTMLElement | null, on: boolean): void => {
+        if (el) el.style.setProperty("display", on ? "flex" : "none", "important");
+      };
+      applyView(viewBars, view === "bars");
+      applyView(viewVu, view === "vu");
+      applyView(viewGonio, view === "gonio");
+      applyView(viewSphere, view === "sphere");
 
       if (modeLabel) {
         modeLabel.textContent =

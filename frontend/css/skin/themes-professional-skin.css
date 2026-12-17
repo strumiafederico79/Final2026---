@@ -1340,7 +1340,8 @@ input[type="range"]:hover::-moz-range-thumb {
   padding: 2px 7px !important;
 }
 .lg-meter-pair {
-  display: flex !important;
+  /* sin !important: el switcher de vistas oculta/muestra por estilo inline */
+  display: flex;
   justify-content: center !important;
   gap: var(--space-4) !important;
   margin: var(--space-2) 0 !important;
@@ -1413,11 +1414,97 @@ input[type="range"]:hover::-moz-range-thumb {
   height: 100% !important;
 }
 .spectrum-freq-scale {
-  display: flex !important;
-  justify-content: space-between !important;
+  /* BUGFIX (escala desalineada): antes `justify-content: space-between`
+     repartía las etiquetas en partes IGUALES sobre un eje LOG — medido:
+     x=6/73/140… px (equiespaciado) vs posiciones reales 0/91/160/251… px
+     (log 20 Hz→20 kHz, mismas que xForBand() del draw). Posiciones absolutas
+     por log, mismo criterio que .mxr-db-scale. */
+  position: relative !important;
+  height: 1.5em !important;
   margin-top: var(--space-1) !important;
-  padding: 4px var(--space-1) !important;
 }
+.spectrum-freq-scale span {
+  position: absolute !important;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+/* 20Hz 0% · 50Hz 13.3% · 100Hz 23.3% · 250Hz 36.6% · 500Hz 46.6%
+   · 1kHz 56.6% · 2.5kHz 69.9% · 5kHz 79.9% · 10kHz 90% · 20kHz 100% */
+.spectrum-freq-scale span:nth-child(1)  { left: 0;      transform: none; }
+.spectrum-freq-scale span:nth-child(2)  { left: 13.3%; }
+.spectrum-freq-scale span:nth-child(3)  { left: 23.3%; }
+.spectrum-freq-scale span:nth-child(4)  { left: 36.6%; }
+.spectrum-freq-scale span:nth-child(5)  { left: 46.6%; }
+.spectrum-freq-scale span:nth-child(6)  { left: 56.6%; }
+.spectrum-freq-scale span:nth-child(7)  { left: 69.9%; }
+.spectrum-freq-scale span:nth-child(8)  { left: 79.9%; }
+.spectrum-freq-scale span:nth-child(9)  { left: 90%; }
+.spectrum-freq-scale span:nth-child(10) { left: 100%;   transform: translateX(-100%); }
+
+/* ── EQ CHAIN (respuesta combinada) ─────────────────────────────────────────
+   BUGFIX ("se ven mal"): esta sección venía SIN NINGÚN CSS — las etiquetas dB
+   (-24…+24) caían en fila horizontal pegadas al borde (medido: x=25..113 de
+   716px, en vez de eje Y) y las de frecuencia apelotonadas a la izquierda
+   (sin posiciones). Overlay con el mismo criterio que el ANALYZER: dB = eje Y
+   derecho (escala LINEAL → reparto parejo correcto), frecuencias = LOG (las
+   mismas posiciones que xOf() del draw: 0 / 23.3 / 46.6 / 56.6 / 79.9 / 100%). */
+.lg-eq-chain-section {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.lg-eq-chain-stage {
+  position: relative !important;
+  height: var(--canvas-md) !important;
+  background: var(--ui-bg) !important;
+  border: 1px solid var(--ui-border-2) !important;
+  box-shadow: var(--mat-groove) !important;
+  overflow: hidden !important;
+}
+.lg-eq-chain-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+.eq-chain-grid {
+  position: absolute;
+  top: 6px;
+  bottom: 18px;
+  right: 8px;
+  display: flex;
+  /* column-reverse: -24 dB abajo → +24 arriba, igual que yOf() del draw */
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.eq-chain-grid span {
+  font-family: var(--ui-font-mono);
+  font-size: var(--text-2xs);
+  color: var(--ui-faint);
+}
+.eq-chain-freq-scale {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 1.2em;
+  pointer-events: none;
+}
+.eq-chain-freq-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-family: var(--ui-font-mono);
+  font-size: var(--text-2xs);
+  color: var(--ui-faint);
+  white-space: nowrap;
+}
+.eq-chain-freq-scale span:nth-child(1) { left: 0;      transform: none; }
+.eq-chain-freq-scale span:nth-child(2) { left: 23.3%; }
+.eq-chain-freq-scale span:nth-child(3) { left: 46.6%; }
+.eq-chain-freq-scale span:nth-child(4) { left: 56.6%; }
+.eq-chain-freq-scale span:nth-child(5) { left: 79.9%; }
+.eq-chain-freq-scale span:nth-child(6) { left: 100%;   transform: translateX(-100%); }
 .lg-console-transport {
   margin-top: var(--space-2) !important;
 }
@@ -1942,7 +2029,8 @@ input[type="range"]:hover::-moz-range-thumb {
 
 /* ── 12.4 Dual Analog Galvanometer Needle VU Meter Bridge ────────────────── */
 .lg-analog-vu-rack {
-  display: flex !important;
+  /* sin !important: el switcher de vistas oculta/muestra por estilo inline */
+  display: flex;
   gap: 8px !important;
   width: 100% !important;
   padding: 4px 0 !important;
@@ -2087,7 +2175,8 @@ input[type="range"]:hover::-moz-range-thumb {
 
 /* ── 12.5 Lissajous Vectorscope / Goniometer ─────────────────────────────── */
 .lg-goniometer-rack {
-  display: flex !important;
+  /* sin !important: el switcher de vistas oculta/muestra por estilo inline */
+  display: flex;
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
@@ -3204,7 +3293,8 @@ input[type="range"]:hover::-moz-range-thumb {
 
 /* ── 13.4 3D Holographic Vectorsphere HUD ────────────────────────────────── */
 .lg-sphere-rack {
-  display: flex !important;
+  /* sin !important: el switcher de vistas oculta/muestra por estilo inline */
+  display: flex;
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;

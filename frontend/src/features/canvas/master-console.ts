@@ -168,7 +168,7 @@ interface ConsoleState {
   }
 
   function drawIdleWaveform(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, label: string) {
-    ctx.fillStyle = 'rgba(116,230,255,.28)';
+    ctx.fillStyle = uiColorA('--ui-accent', 0.35, '#23e7ff');
     ctx.font = `${Math.max(10, 11 * dpr)}px ${getComputedStyle(document.documentElement).getPropertyValue('--ui-font-mono') || 'monospace'}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -176,7 +176,7 @@ interface ConsoleState {
     ctx.beginPath();
     ctx.moveTo(0, h / 2);
     ctx.lineTo(w, h / 2);
-    ctx.strokeStyle = 'rgba(116,230,255,.18)';
+    ctx.strokeStyle = uiColorA('--ui-accent', 0.18, '#23e7ff');
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -193,6 +193,47 @@ interface ConsoleState {
     return { width: r.width, height: r.height };
   }
 
+  // ── Tokens del tema para los painters (identidad "Consola grabada") ──────
+  // BUGFIX ("se ven mal"): los 3 painters de la consola (scope, EQ chain,
+  // analyzer + waterfall) dibujaban con la paleta glass vieja en hex crudo
+  // (#42e8ff, rgba(87,230,255)…) — violación de identidad y de la auditoría
+  // (hex crudos + un acento que ya no existe). Convención: SEÑAL viva (onda,
+  // espectro) = --ui-accent (señal de medición); VOZ de la cadena (respuesta
+  // EQ) y el trazo RMS = --ui-warm (latón héroe). Cache con TTL corto para no
+  // llamar getComputedStyle N veces por frame a 60fps.
+  let _tokCacheAt = 0;
+  const _tokCache: Record<string, string> = {};
+  function uiColor(name: string, fallback: string): string {
+    const now = performance.now();
+    if (now - _tokCacheAt > 500) {
+      for (const k of Object.keys(_tokCache)) delete _tokCache[k];
+      _tokCacheAt = now;
+    }
+    const hit = _tokCache[name];
+    if (hit !== undefined) return hit;
+    let v = fallback;
+    try {
+      v = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+    } catch { /* ignore */ }
+    _tokCache[name] = v;
+    return v;
+  }
+  function uiColorA(name: string, alpha: number, fallback: string): string {
+    return colorAlpha(uiColor(name, fallback), alpha);
+  }
+  function colorAlpha(color: string, alpha: number): string {
+    const m = /^#([0-9a-fA-F]{6})$/.exec(color.trim());
+    if (!m) return color;
+    const nn = parseInt(m[1], 16);
+    return `rgba(${(nn >> 16) & 255}, ${(nn >> 8) & 255}, ${nn & 255}, ${alpha})`;
+  }
+  function colorRgb(color: string, fb: [number, number, number]): [number, number, number] {
+    const m = /^#([0-9a-fA-F]{6})$/.exec(color.trim());
+    if (!m) return fb;
+    const nn = parseInt(m[1], 16);
+    return [(nn >> 16) & 255, (nn >> 8) & 255, nn & 255];
+  }
+
   function drawWaveform() {
     const canvas = byId<HTMLCanvasElement>('lgmdmWaveformCanvas'); if (!canvas) return;
     const rect = measureCanvas(canvas, 'lgmdmWaveformCanvas'); const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -202,7 +243,7 @@ interface ConsoleState {
     // may have left a dpr-scale transform that would double our drawing).
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(116,230,255,.09)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = uiColorA('--ui-accent', 0.09, '#23e7ff'); ctx.lineWidth = 1;
     for (let i = 1; i < 8; i++) { const y = h / 8 * i; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
     const mid = h / 2;
     const playing = isSignalPlaying();
@@ -236,7 +277,10 @@ interface ConsoleState {
       if (state.waveHistoryLen < 90) state.waveHistoryLen++;
     }
     const grad = ctx.createLinearGradient(0,0,w,0);
-    grad.addColorStop(0,'rgba(87,230,255,.35)'); grad.addColorStop(.5,'rgba(169,140,255,.95)'); grad.addColorStop(1,'rgba(87,230,255,.35)');
+    // Trazo: acento (señal) con núcleo de latón (héroe) — antes glass cian/violeta.
+    grad.addColorStop(0, uiColorA('--ui-accent', 0.35, '#23e7ff'));
+    grad.addColorStop(.5, uiColorA('--ui-warm-bright', 0.95, '#f0b840'));
+    grad.addColorStop(1, uiColorA('--ui-accent', 0.35, '#23e7ff'));
     ctx.strokeStyle = grad; ctx.lineWidth = Math.max(1, 1.4 * dpr);
     ctx.beginPath();
     const step = Math.max(1, Math.floor(n / w));
@@ -255,7 +299,7 @@ interface ConsoleState {
       const y = mid + a * (h * 0.42);
       x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
-    ctx.strokeStyle = 'rgba(87,230,255,.28)'; ctx.lineWidth = Math.max(1, 1 * dpr); ctx.stroke();
+    ctx.strokeStyle = uiColorA('--ui-accent', 0.28, '#23e7ff'); ctx.lineWidth = Math.max(1, 1 * dpr); ctx.stroke();
     // Amber RMS history trail (real metrics, not fake texture)
     // W1: itera el ring en orden cronológico (oldest→newest). Si el ring
     // está lleno (90), el oldest está en writeIdx; sino, en 0..len-1.
@@ -270,7 +314,7 @@ interface ConsoleState {
         const y = mid - item.rms * h * 0.36;
         i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
       }
-      ctx.strokeStyle = 'rgba(255,202,101,.85)'; ctx.lineWidth = Math.max(1, 1 * dpr); ctx.stroke();
+      ctx.strokeStyle = uiColorA('--ui-warm', 0.85, '#e8a020'); ctx.lineWidth = Math.max(1, 1 * dpr); ctx.stroke();
     }
   }
 
@@ -284,9 +328,9 @@ interface ConsoleState {
     const tap = playing ? ensureScopeTap() : null;
     const an = tap?.analyserWaterfall;
     if (!playing || !an) {
-      ctx.fillStyle = '#070c24';
+      ctx.fillStyle = uiColor('--ui-bg', '#0c0e13');
       ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(116,230,255,.35)';
+      ctx.fillStyle = uiColorA('--ui-accent', 0.35, '#23e7ff');
       ctx.font = `${Math.max(9, 10 * dpr)}px monospace`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('Sin señal', w / 2, h / 2);
@@ -304,13 +348,23 @@ interface ConsoleState {
     const img = ctx.getImageData(0, 0, w, h);
     ctx.putImageData(img, 0, 1);
     const bins = state.wfBuf.length;
+    // Rampa de calor de la identidad (antes glass azul→rosa en hex crudo):
+    // grafito → latón oscuro → latón brillante (el material héroe).
+    const rampC0 = colorRgb(uiColor('--ui-bg', '#0c0e13'), [12, 14, 19]);
+    const rampC1 = colorRgb(uiColor('--ui-warm-dark', '#a8720c'), [168, 114, 12]);
+    const rampC2 = colorRgb(uiColor('--ui-warm-bright', '#ffd77a'), [255, 215, 122]);
+    const heat = (t: number): string => {
+      const a = t < 0.5 ? rampC0 : rampC1;
+      const b = t < 0.5 ? rampC1 : rampC2;
+      const u = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+      return `rgb(${Math.round(a[0] + (b[0] - a[0]) * u)},`
+        + `${Math.round(a[1] + (b[1] - a[1]) * u)},`
+        + `${Math.round(a[2] + (b[2] - a[2]) * u)})`;
+    };
     for (let x = 0; x < w; x++) {
       const binIdx = Math.min(bins - 1, Math.floor(Math.pow(x / w, 1.5) * (bins - 1)));
       const mag = state.wfBuf[binIdx] / 255;
-      const r = Math.min(255, mag * 320) | 0;
-      const g = Math.min(255, mag * 220) | 0;
-      const b = Math.min(255, 40 + mag * 180) | 0;
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillStyle = heat(mag);
       ctx.fillRect(x, 0, 1, 1);
     }
   }
@@ -442,12 +496,12 @@ interface ConsoleState {
     const cw = rect.width, ch = rect.height;
     const xOf = (f: number): number => (Math.log10(f) - fMin) / (fMax - fMin) * cw;
     const yOf = (db: number): number => (dbMax - db) / (dbMax - dbMin) * ch;
-    ctx.strokeStyle = 'rgba(120, 130, 160, 0.45)';
+    ctx.strokeStyle = uiColorA('--ui-faint', 0.45, 'rgba(120,130,160,0.45)');
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, yOf(0)); ctx.lineTo(cw, yOf(0));
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(120, 130, 160, 0.2)';
+    ctx.strokeStyle = uiColorA('--ui-faint', 0.2, 'rgba(120,130,160,0.2)');
     [100, 1000, 10000].forEach((f) => {
       const x = xOf(f);
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ch); ctx.stroke();
@@ -458,9 +512,10 @@ interface ConsoleState {
     ctx.lineTo(cw, yOf(0));
     ctx.closePath();
     const grad = ctx.createLinearGradient(0, 0, 0, ch);
-    grad.addColorStop(0, 'rgba(66, 232, 255, 0.25)');
-    grad.addColorStop(0.5, 'rgba(66, 232, 255, 0.10)');
-    grad.addColorStop(1, 'rgba(66, 232, 255, 0)');
+    // Fill bajo la curva: latón (la voz de la cadena) — antes glass cian.
+    grad.addColorStop(0, uiColorA('--ui-warm', 0.25, '#e8a020'));
+    grad.addColorStop(0.5, uiColorA('--ui-warm', 0.10, '#e8a020'));
+    grad.addColorStop(1, uiColorA('--ui-warm', 0.0, '#e8a020'));
     ctx.fillStyle = grad;
     ctx.fill();
     ctx.beginPath();
@@ -468,7 +523,7 @@ interface ConsoleState {
       const x = xOf(freqs[i]), y = yOf(dbArr[i]);
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = '#42e8ff';
+    ctx.strokeStyle = uiColor('--ui-warm', '#e8a020');
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
@@ -503,7 +558,13 @@ interface ConsoleState {
     const ctx = canvas.getContext('2d'); if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    if (!bands || bands.length === 0) return;
+    if (!bands || bands.length === 0) {
+      // BUGFIX ("no anda": canvas 0% pintado): sin datos retornaba sin dibujar
+      // NADA — el ANALYZER era una caja negra vacía sin feedback. Mismo idle
+      // explícito que la onda del scope.
+      drawIdleWaveform(ctx, w, h, dpr, 'Sin señal — cargá y reproducí el Preview');
+      return;
+    }
     const N = bands.length;
     const minDb = -90, maxDb = 0;
     const xForBand = (i: number): [number, number] => {
@@ -522,11 +583,11 @@ interface ConsoleState {
       const barW = Math.max(2, (xHi - xLo) * 0.85);
       const y = h - barH;
       const grad = ctx.createLinearGradient(0, y, 0, h);
-      grad.addColorStop(0, 'rgba(125,232,255,0.95)');
-      grad.addColorStop(1, 'rgba(87,180,255,0.55)');
+      grad.addColorStop(0, uiColorA('--ui-accent', 0.95, '#23e7ff'));
+      grad.addColorStop(1, uiColorA('--ui-accent', 0.45, '#23e7ff'));
       ctx.fillStyle = grad;
       ctx.fillRect(xCenter - barW / 2, y, barW, barH);
-      ctx.fillStyle = 'rgba(125,232,255,0.45)';
+      ctx.fillStyle = uiColorA('--ui-accent', 0.4, '#23e7ff');
       ctx.fillRect(xCenter - 0.5, 0, 1, h);
     }
   }
