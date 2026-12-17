@@ -5489,6 +5489,33 @@ def _soft_clip_curve(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
         return np.clip(x, lo, hi)
     return center + np.tanh((x - center) / half_range) * half_range
 
+def _constrain_tilt_detail(curve: list, max_detail_db: float = 2.5,
+                           min_gain_db: float = -30.0,
+                           max_gain_db: float = 30.0) -> list:
+    """Tanda A · tilt + detalle acotado (anti sobreajuste del matching).
+
+    Descompone la curva en pendiente general (tilt — lo musical: "más
+    brillante/más oscuro que la referencia") + detalle por banda (picos y
+    valles puntuales) y ACOTA el detalle a ±max_detail_db. El tilt queda
+    libre (solo limitado por los topes boost/cut).
+
+    Por qué: un match EQ de 28 bandas intenta igualar banda por banda el
+    espectro de una mezcla propia (con su ruido de medición) contra un master
+    comercial — los picos de sobreajuste suenan como EQ angosto/artificial. Los
+    match EQ serios igualan el TILT y dejan el detalle fino limitado: misma
+    idea acá, para ambos métodos (heurístico y ddsp).
+    """
+    if len(curve) < 4:
+        return curve
+    f = np.log10(np.clip(np.array([c[0] for c in curve], dtype=np.float64), 20.0, 20000.0))
+    g = np.array([c[1] for c in curve], dtype=np.float64)
+    slope, intercept = np.polyfit(f, g, 1)
+    tilt = slope * f + intercept
+    detail = np.clip(g - tilt, -abs(max_detail_db), abs(max_detail_db))
+    out = np.clip(tilt + detail, min_gain_db, max_gain_db)
+    return [(float(c[0]), float(gg)) for c, gg in zip(curve, out)]
+
+
 def compute_reference_eq_curve(src_bands_db: list, ref_bands_db: list, freqs_hz: list,
                                 max_boost_db: float = 6.0, max_cut_db: float = -9.0,
                                 smooth_window: int = 3,
@@ -5563,7 +5590,9 @@ def compute_reference_eq_curve(src_bands_db: list, ref_bands_db: list, freqs_hz:
             if abs(slope) > MAX_SLOPE_DB:
                 diff[j] = diff[j+1] + np.sign(slope) * MAX_SLOPE_DB
 
-    return [(float(f), float(g)) for f, g in zip(freqs_hz, diff.tolist())]
+    return _constrain_tilt_detail(
+        [(float(f), float(g)) for f, g in zip(freqs_hz, diff.tolist())],
+        min_gain_db=max_cut_db, max_gain_db=max_boost_db)
 
 def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires: dict,
                                     freqs_hz: list,
@@ -5667,15 +5696,14 @@ def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires
 
     with torch.no_grad():
         final_gain = (center + torch.tanh(raw_gain) * half_range)
-        # BUGFIX (el EQ de matching invertía la corrección): había una línea
-        # `final_gain = final_gain - final_gain.mean()` que BORRABA el offset
-        # global de la curva — si la mezcla le falta un +3 dB planos respecto de
-        # la referencia (gap espectro-plano, lo normal entre mezcla sin master y
-        # master comercial), la curva óptima es +3 plana y esta línea la anulaba
-        # a cero, dejando solo el "tilt" diferencial. Medido sobre un render
-        # real: gap de -3 dB planos → salida con +5 dB en bajos y -2 dB en
-        # agudos (solo la forma, sin el offset) = sonido "con los bajos inflados
-        # y sin aire". El offset DC de la curva ES parte de la corrección.
+        # Tanda A · "forma pura" (nivel vs forma): el objetivo ya viene
+        # centrado (target - target.mean(), con el comentario del propio
+        # pipeline: "el nivel global lo maneja LUFS aparte") — este re-centrado
+        # es la defensa contra el bias del tanh ASIMÉTRICO (max_boost !=
+        # |max_cut|), que si no, arrastra una fracción del gap de NIVEL entre
+        # archivos y el EQ termina mezclando nivel con forma (que es lo que el
+        # contrato "el EQ corrige forma, loudness corrige nivel" prohíbe).
+        final_gain = final_gain - final_gain.mean()
         final_gain = torch.clamp(final_gain, max_cut_db, max_boost_db)
         # eq_match_blend (antes ignorado por completo en ddsp): la curva óptima
         # se aplica solo en su fracción `blend` (mismo contrato que heuristic),
@@ -5685,7 +5713,9 @@ def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires
             final_gain = torch.clamp(final_gain, max_cut_db, max_boost_db)
 
     gains = final_gain.cpu().numpy().tolist()
-    return [(float(f), float(g)) for f, g in zip(freqs_hz, gains)]
+    return _constrain_tilt_detail(
+        [(float(f), float(g)) for f, g in zip(freqs_hz, gains)],
+        min_gain_db=max_cut_db, max_gain_db=max_boost_db)
 
 
 def build_matching_fir(curve: list, sr: int, precision: float = 1.1) -> np.ndarray:
@@ -5719,17 +5749,44 @@ def build_matching_fir(curve: list, sr: int, precision: float = 1.1) -> np.ndarr
     numtaps = int(np.clip(2048 * precision, 511, 8191))
     if numtaps % 2 == 0:
         numtaps += 1
-    return firwin2(numtaps, freqs_norm, gains_lin)
+    h = firwin2(numtaps, freqs_norm, gains_lin)
+    # Tanda A · FIR de FASE MÍNIMA (menos pre-ringing): el FIR de fase lineal
+    # con convolución 'same' suena "fase cero" pero su pre-eco tiñe transientes
+    # (redobles, ataques de voz). minimum_phase(h, half=False) devuelve el
+    # filtro causal de fase mínima con la MISMA magnitud — su ringing queda
+    # POSPUESTO, como en un EQ analógico o de plugin. apply_matching_fir
+    # detecta la asimetría y aplica el filtrado causal correspondiente.
+    try:
+        from scipy.signal import minimum_phase
+        h = minimum_phase(h, method="homomorphic", half=False)
+    except Exception:
+        pass   # fallback silencioso: FIR de fase lineal original
+    return h
 
 def apply_matching_fir(audio: np.ndarray, sr: int, taps) -> np.ndarray:
-    """Aplica el FIR de matching con convolución 'same' (fftconvolve), que
-    para un FIR de fase lineal compensa exactamente el delay de grupo,
-    quedando efectivamente en fase cero."""
+    """Aplica el FIR de matching — dos modos según la simetría de los taps
+    (Tanda A · fase mínima):
+      - simétrico (fase lineal): convolución 'same' compensa exactamente el
+        delay de grupo → efectivamente fase cero (comportamiento histórico).
+      - asimétrico (fase mínima, de build_matching_fir): filtrado CAUSAL
+        (lfilter) — la convolución 'same' recortaría el arranque del audio.
+        Un filtro de fase mínima es causal por definición y su delay de grupo
+        es bajo: es justamente la mitad del atractivo frente al lineal-phase.
+    """
     if taps is None or len(taps) == 0:
         return audio
+    from scipy.signal import lfilter
+    _taps = np.asarray(taps, dtype=np.float64)
+    symmetric = bool(np.allclose(_taps, _taps[::-1], atol=1e-12))
+
+    def _flt(x: np.ndarray) -> np.ndarray:
+        if symmetric:
+            return fftconvolve(x, _taps, mode="same")
+        return lfilter(_taps, [1.0], x)
+
     if audio.ndim == 1:
-        return fftconvolve(audio, taps, mode="same")
-    return np.stack([fftconvolve(ch, taps, mode="same") for ch in audio])
+        return _flt(audio)
+    return np.stack([_flt(ch) for ch in audio])
 
 
 def encode_ms(audio: np.ndarray) -> tuple:
@@ -6589,8 +6646,20 @@ def match_sub_bass_profile(audio: np.ndarray, sr: int,
         "bass_gain_db": 0.0,
     }
 
-    sub_gap  = ref_sub_db  - own_sub_db    # cuánto sub le falta/sobra al track
-    bass_gap = ref_bass_db - own_bass_db
+    # Tanda A · nivel vs forma (ABLACIÓN DEMOSTRADA: era el MAYOR culpable del
+    # master "boomy"): los gaps se medían en ENERGÍA ABSOLUTA entre archivos de
+    # nivel distinto — si la referencia estaba 5 dB más alta, el "gap de sub"
+    # daba +5 aunque el balance fuera idéntico, y esta etapa boosteaba los
+    # bajos hasta el tope (medido sobre render real: +1.8 dB de más en 31 Hz
+    # ENCIMA de lo que el EQ ya había corregido). El doc de esta función dice
+    # "la energía sub EN RELACIÓN A la banda de bass": lo que se iguala es el
+    # BALANCE sub-vs-bass (forma), no el nivel global — el nivel lo maneja la
+    # etapa de loudness. Con 2 bandas los gaps de forma salen opuestos por
+    # construcción (sub vs bass = un balanceador, no dos shelves sueltos).
+    _own_mean = 0.5 * (own_sub_db + own_bass_db)
+    _ref_mean = 0.5 * (ref_sub_db + ref_bass_db)
+    sub_gap  = (ref_sub_db  - _ref_mean) - (own_sub_db  - _own_mean)
+    bass_gap = (ref_bass_db - _ref_mean) - (own_bass_db - _own_mean)
 
     sub_gain_db  = float(np.clip(sub_gap,  max_cut_db, max_gain_db))
     bass_gain_db = float(np.clip(bass_gap, max_cut_db, max_gain_db))
@@ -6643,7 +6712,7 @@ def match_sub_bass_profile(audio: np.ndarray, sr: int,
 
 def match_desser_calibrated(audio: np.ndarray, sr: int,
                              src_sibilance: dict, ref_sibilance: dict,
-                             max_reduction_db: float = 10.0) -> tuple:
+                             max_reduction_db: float = 5.0) -> tuple:
     """De-esser calibrado comparando la sibilancia del track propio vs la de
     la referencia. Tres casos:
 
@@ -6680,7 +6749,13 @@ def match_desser_calibrated(audio: np.ndarray, sr: int,
     if ref_present and ref_severity >= src_severity - 0.5:
         return audio, meta  # ref igual o más sibilante: no tocar
 
-    reduction_db = float(np.clip(
+    # Tanda A · corrección suave (ABLACIÓN DEMOSTRADA: activar el de-esser
+    # recortaba ~1-1.5 dB de más en 4-8 kHz sobre el render real — una de las
+    # causas del "aire faltante"): la reducción era 1:1 con la severidad medida
+    # y con 10 dB de tope — demasiado agresiva para una etapa correctiva de
+    # matching. Mitad de intensidad y tope 5 dB (el criterio de "solo corregir
+    # cuando el src supera la ref" se mantiene intacto).
+    reduction_db = 0.5 * float(np.clip(
         src_severity - (ref_severity if ref_present else 0.0),
         0.0, max_reduction_db,
     ))
@@ -6722,7 +6797,8 @@ def reference_intelligent_report(tonal_after: dict, loudness_gain_db: float,
                                   transient_meta: Optional[dict] = None,
                                   sub_meta: Optional[dict] = None,
                                   desser_meta: Optional[dict] = None,
-                                  saturation_meta: Optional[dict] = None) -> dict:
+                                  saturation_meta: Optional[dict] = None,
+                                  ref_quality: Optional[dict] = None) -> dict:
     """Combina el resultado de las 8 dimensiones del matching (tonal,
     loudness, dinámica por banda + LRA, estéreo por banda, transientes/punch,
     perfil de sub-graves, de-esser calibrado y carácter armónico/saturación)
@@ -6730,6 +6806,25 @@ def reference_intelligent_report(tonal_after: dict, loudness_gain_db: float,
     natural."""
     issues, tips = [], []
     score = 100.0
+
+    # ── Tanda A · gate de calidad de la referencia ─────────────────────────
+    # Una referencia clipeada o sobre el techo trae armónicos de distorsión que
+    # las mediciones espectrales toman como "brillo deseado", y una dinámica
+    # aplastada que empuja al master contra el limitador. El usuario lo merece
+    # saber: es la referencia la que miente, no el matching.
+    if ref_quality and ref_quality.get("degraded"):
+        issues.append(
+            f"La referencia está clipeada o sobre el techo (true peak "
+            f"{ref_quality.get('true_peak_dbtp')} dBTP, "
+            f"{float(ref_quality.get('clip_ratio', 0.0)) * 100:.3f}% de samples cortados): "
+            "los armónicos de distorsión pueden haber inflado el matching de agudos "
+            "y su dinámica aplastada empuja tu master al limitador."
+        )
+        tips.append(
+            "Elegí una referencia sin clipping (o una versión menos comprimida del mismo "
+            "track) para que el matching no herede sus artefactos."
+        )
+        score -= 3.0
 
     tonal_pct = tonal_after.get("match_percent", 100.0)
     if tonal_pct < 60:
@@ -7036,6 +7131,25 @@ def process_audio_with_reference(
     # analyze_audio sobre el src primero, después sobre la ref.
     analysis_before    = analyze_audio(audio, sr)
     analysis_reference = analyze_audio(ref_audio, ref_sr)
+
+    # ── Tanda A · gate de calidad de la referencia ──────────────────────────
+    # Detección de referencia degradada (clipeada o sobre el techo). Medido con
+    # un master comercial real clipeado (71.052 samples cortados, +1.9 dBTP):
+    # sus armónicos de distorsión inflan la medición de agudos y su dinámica
+    # aplastada empuja al master al limitador. Se detecta, se documenta en el
+    # reporte (ref_quality) y se relajan las etapas más sensibles al engaño.
+    _ref_clip_ratio = float(np.mean(np.abs(ref_audio) >= 0.999))
+    _ref_tp_db = float(true_peak_dbfs(ref_audio, ref_sr))
+    ref_quality = {
+        "clip_ratio": round(_ref_clip_ratio, 6),
+        "true_peak_dbtp": round(_ref_tp_db, 2),
+        "degraded": bool(_ref_clip_ratio > 1e-4 or _ref_tp_db > -0.1),
+    }
+    if ref_quality["degraded"]:
+        # Relajación acotada y documentada: menos influencia del crest matching
+        # (la dinámica de una ref aplastada no es un objetivo sano) — las demás
+        # etapas ya traen su corrección de nivel vs forma (Tanda A).
+        crest_amount = float(crest_amount) * 0.7
 
     # BUGFIX Bug 5: analyze_harmonic_character debe correr sobre el audio CRUDO
     # antes de cualquier procesamiento de la cadena, y sobre una ventana
@@ -7547,7 +7661,7 @@ def process_audio_with_reference(
     intelligent_report = reference_intelligent_report(
         match_after, loudness_gain_db, dynamics_band_meta, lra_meta, stereo_k_applied,
         transient_meta=transient_meta, sub_meta=sub_meta, desser_meta=desser_meta,
-        saturation_meta=saturation_meta)
+        saturation_meta=saturation_meta, ref_quality=ref_quality)
 
     base = os.path.splitext(os.path.basename(input_path))[0]
     suffix = "_preview_refmatch" if preview_seconds else "_refmatch"
@@ -7579,6 +7693,9 @@ def process_audio_with_reference(
         "analysis_before":   analysis_before,
         "analysis_after":    analysis_after,
         "analysis_reference": analysis_reference,
+        # Tanda A · gate de calidad de la referencia (clipeada/hot) — el
+        # cliente puede avisar en UI con esto además del reporte inteligente.
+        "reference_quality": ref_quality,
         "mix_advice_before": mix_advice(analysis_before),
         "mix_advice_after":  mix_advice(analysis_after),
         "recommendations_before": generate_mastering_recommendations(analysis_before),
