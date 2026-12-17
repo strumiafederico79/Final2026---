@@ -4,6 +4,12 @@
  *  - Fixed `.auth-tab.active` layout shift: base `.auth-tab` now uses transparent border
  *  - Removed unused `"Inter"` from font-family (font never loaded)
  *  - Removed dead `.auth-form-inner` (no CSS rule, only HTML class)
+ *
+ * Identidad "Consola grabada" (mismo material que themes-professional-skin):
+ * entrada de la consola = chasis grafito + card anodizada + placa de LATÓN
+ * (marca y acción primaria). Todos los colores viven en los tokens --ui-*.
+ * (Antes: colores hardcodeados cian/violeta + radiales que no existían en
+ * ningún otro lado de la identidad.)
  */
 
 .auth-container {
@@ -12,16 +18,17 @@
   margin: auto;
 }
 
+/* Card = placa anodizada con biseles de metal. */
 .auth-card {
-  background: linear-gradient(145deg, rgba(16, 22, 38, 0.95), rgba(24, 28, 50, 0.95));
-  border: 1px solid rgba(125, 232, 255, 0.22);
+  background: linear-gradient(180deg, var(--ui-surface-2) 0%,
+      color-mix(in srgb, var(--ui-surface) 82%, var(--ui-surface-3)) 100%);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-xl);
   padding: 2.2rem var(--space-8);
   box-shadow:
-    0 30px 80px rgba(0, 0, 0, 0.7),
-    0 0 45px rgba(66, 232, 255, 0.07);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+    inset 0 1px 0 color-mix(in srgb, var(--ui-text) 7%, transparent),
+    inset 0 -1px 0 rgba(0, 0, 0, .35),
+    0 24px 60px rgba(0, 0, 0, .5);
   position: relative;
 }
 
@@ -30,39 +37,58 @@
   margin-bottom: 1.8rem;
 }
 
+/* Marca: letras grabadas en latón. */
 .brand-logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.6rem;
+  font-family: var(--sans);
   font-size: var(--text-xl);
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  color: #ffffff;
-  text-shadow: 0 0 25px rgba(82, 242, 189, 0.35);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ui-heading-warm);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .55);
 }
 
 .brand-logo span.icon {
-  font-size: var(--text-xl);
-  filter: drop-shadow(0 0 8px rgba(82, 242, 189, 0.5));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, var(--ui-warm-bright) 0%, var(--ui-warm) 55%,
+      color-mix(in srgb, var(--ui-warm) 62%, black) 100%);
+  color: var(--ui-text-on-accent);
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 220, .5), inset 0 -1px 0 rgba(0, 0, 0, .4);
+}
+
+.brand-logo span.icon svg {
+  filter: none;
 }
 
 .brand-subtitle {
   display: block;
   margin-top: 0.35rem;
+  font-family: var(--label);
   font-size: var(--text-sm);
-  font-weight: 700;
-  letter-spacing: 0.18em;
+  font-weight: 600;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: #8c7dff;
+  color: var(--ui-muted);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .55);
 }
 
+/* Tabs = teclas mecanizadas; activa = latón. */
 .auth-tabs {
   display: flex;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--ui-surface);
   padding: 4px;
   border-radius: var(--radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--ui-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
   margin-bottom: 1.6rem;
 }
 
@@ -71,25 +97,27 @@
   padding: 0.65rem 0.85rem;
   border: 1px solid transparent; /* FIX: prevents 2px layout shift on .active */
   background: transparent;
-  color: #94a3b8;
+  color: var(--ui-muted);
+  font-family: var(--label);
   font-size: var(--text-md);
   font-weight: 600;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease;
+  transition: color, background, border-color .18s ease;
   text-align: center;
 }
 
 .auth-tab:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.04);
+  color: var(--ui-text-soft);
+  background: var(--ui-surface-ghost);
 }
 
 .auth-tab.active {
-  background: linear-gradient(135deg, rgba(66, 232, 255, 0.2), rgba(167, 139, 255, 0.18));
-  color: #ffffff;
-  border-color: rgba(66, 232, 255, 0.45);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  background: linear-gradient(180deg, var(--ui-warm-bright) 0%, var(--ui-warm) 55%,
+      color-mix(in srgb, var(--ui-warm) 62%, black) 100%);
+  color: var(--ui-text-on-accent);
+  border-color: color-mix(in srgb, var(--ui-warm) 55%, black);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 220, .5), 0 2px 8px rgba(0, 0, 0, .3);
   font-weight: 700;
 }
 
@@ -106,59 +134,69 @@
 }
 
 .form-label {
+  font-family: var(--label);
   font-size: var(--text-sm);
   font-weight: 600;
-  color: #94a3b8;
-  letter-spacing: 0.02em;
+  color: var(--ui-muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .5);
 }
 
+/* Campos = ranuras hundidas en el panel. */
 .form-input {
   width: 100%;
   padding: 0.8rem var(--space-4);
-  border-radius: var(--radius-lg);
-  border: 1px solid rgba(125, 232, 255, 0.22);
-  background: rgba(13, 19, 36, 0.85);
-  color: #f1f5f9;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--ui-border-2);
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--sans);
   font-size: var(--text-lg);
   outline: none;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
+  transition: border-color .15s ease, box-shadow .15s ease;
 }
 
 .form-input:focus {
-  border-color: #5ce8ff;
-  background: rgba(16, 24, 46, 0.95);
-  box-shadow: 0 0 0 3px rgba(92, 232, 255, 0.18);
+  border-color: var(--ui-border-strong);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 3px color-mix(in srgb, var(--ui-warm) 18%, transparent);
 }
 
 .form-input::placeholder {
-  color: #64748b;
+  color: var(--ui-faint);
 }
 
 .form-input[aria-invalid="true"] {
-  border-color: rgba(255, 71, 87, 0.55);
-  box-shadow: 0 0 0 3px rgba(255, 71, 87, 0.18);
+  border-color: color-mix(in srgb, var(--ui-danger) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-danger) 15%, transparent);
 }
 
+/* Acción primaria = PLACA DE LATÓN (el héroe de la entrada). */
 .auth-submit-btn {
   width: 100%;
   padding: 0.85rem var(--space-4);
   margin-top: 0.4rem;
-  border-radius: var(--radius-lg);
-  border: 1px solid rgba(92, 232, 255, 0.4);
-  background: linear-gradient(135deg, #42d9ff 0%, #9b59ff 100%);
-  color: #060c18;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black);
+  background: linear-gradient(180deg, var(--ui-warm-bright) 0%, var(--ui-warm) 55%,
+      color-mix(in srgb, var(--ui-warm) 62%, black) 100%);
+  color: var(--ui-text-on-accent);
+  font-family: var(--label);
   font-size: var(--text-lg);
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease;
-  box-shadow: 0 4px 18px rgba(66, 217, 255, 0.28);
+  transition: filter .15s ease, box-shadow .15s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 246, 220, .5), inset 0 -1px 0 rgba(0, 0, 0, .4),
+              0 3px 12px color-mix(in srgb, var(--ui-warm) 22%, transparent);
 }
 
 .auth-submit-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 25px rgba(66, 217, 255, 0.45);
   filter: brightness(1.06);
+  box-shadow: inset 0 1px 0 rgba(255, 246, 220, .5), inset 0 -1px 0 rgba(0, 0, 0, .4),
+              0 5px 16px color-mix(in srgb, var(--ui-warm) 30%, transparent);
 }
 
 .auth-submit-btn:active:not(:disabled) {
@@ -193,27 +231,27 @@
 }
 
 .auth-msg.error {
-  background: rgba(255, 71, 87, 0.14);
-  border: 1px solid rgba(255, 71, 87, 0.38);
-  color: #ff6b81;
+  background: color-mix(in srgb, var(--ui-danger) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-danger) 38%, transparent);
+  color: var(--ui-danger);
 }
 
 .auth-msg.success {
-  background: rgba(74, 222, 128, 0.14);
-  border: 1px solid rgba(74, 222, 128, 0.38);
-  color: #4ade80;
+  background: color-mix(in srgb, var(--ui-good) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-good) 38%, transparent);
+  color: var(--ui-good);
 }
 
 .auth-msg.warning {
-  background: rgba(251, 191, 36, 0.14);
-  border: 1px solid rgba(251, 191, 36, 0.38);
-  color: #fbbf24;
+  background: var(--ui-warn-glow);
+  border: 1px solid color-mix(in srgb, var(--ui-warn) 38%, transparent);
+  color: var(--ui-warn);
 }
 
 .auth-msg.info {
-  background: rgba(66, 232, 255, 0.10);
-  border: 1px solid rgba(66, 232, 255, 0.32);
-  color: #5ce8ff;
+  background: var(--ui-accent-ghost);
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 32%, transparent);
+  color: var(--ui-accent);
 }
 
 .hidden {
@@ -223,12 +261,14 @@
 .footer-note {
   text-align: center;
   margin-top: 1.6rem;
+  font-family: var(--label);
   font-size: var(--text-sm);
-  color: #64748b;
+  letter-spacing: 0.08em;
+  color: var(--ui-faint);
 }
 
 .footer-note a {
-  color: #52f2bd;
+  color: var(--ui-heading-warm);
   text-decoration: none;
 }
 
@@ -244,14 +284,25 @@ body.login-page {
   align-items: center;
   justify-content: center;
   font-family: var(--sans);
-  background-color: #080b14;
-  background-image:
-    radial-gradient(900px 500px at 15% 10%, rgba(140, 125, 255, 0.12), transparent 60%),
-    radial-gradient(800px 500px at 85% 90%, rgba(82, 242, 189, 0.08), transparent 60%),
-    linear-gradient(145deg, #070913 0%, #0d1222 100%);
-  color: #f1f5f9;
+  /* Chasis grafito + grano cepillado (misma materia que la consola). */
+  background-color: var(--ui-bg);
+  background-image: linear-gradient(180deg,
+      color-mix(in srgb, var(--ui-surface) 35%, var(--ui-bg)) 0%,
+      var(--ui-bg) 45%);
+  color: var(--ui-text);
   padding: var(--space-6);
   overflow-x: clip;
+}
+
+body.login-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(0deg,
+      color-mix(in srgb, var(--ui-text) 1.6%, transparent) 0 1px,
+      transparent 1px 3px);
+  opacity: .5;
 }
 
 .noscript-card {
@@ -261,7 +312,7 @@ body.login-page {
 }
 
 .noscript-msg {
-  color: #ff6b81;
+  color: var(--ui-danger);
   font-weight: 700;
 }
 
