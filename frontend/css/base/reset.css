@@ -114,3 +114,14 @@ body.lg-window-dim {
   body.lg-window-dim #app,
   body.lg-window-dim { filter: none; }
 }
+
+/* ── Escala tipográfica (auditoría de tamaños) ───────────────────────────────
+   small: el default de UA es 0.8333em RELATIVO al padre → en la consola daba
+   8.33px (padre 10px), 9.17px (11px) y 10.83px (13px) — ilegibles y fuera de
+   la escala de tokens (10/11/12/13/14/16/20). Un solo paso de escala: 10px.
+   font-synthesis: none — IBM Plex Mono y Archivo Narrow se self-hostean solo
+   en 500/600/700; con font-weight 800/900 (~82 usos medidos) el browser
+   inventaba FAUX BOLD (misma clase de defecto que el italic sintético).
+   Archivo var (100-900) sigue interpolando pesos REALES, sin síntesis. */
+small { font-size: var(--text-2xs); }
+* { font-synthesis: none; }

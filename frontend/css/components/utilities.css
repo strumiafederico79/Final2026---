@@ -523,6 +523,18 @@
         margin: 0;
       }
 
+      /* Touch-area 24px (auditoría de botones): .link-inline (18px),
+         .library-row__info (19px) y los botones 🗑 de la library (19px) eran
+         objetivos táctiles por debajo del mínimo del proyecto (24px, mismo
+         criterio L2.1 de los sliders). Área crece, el look queda centrado. */
+      .link-inline,
+      .library-row__info,
+      .library-row button {
+        min-height: 24px;
+        display: inline-flex;
+        align-items: center;
+      }
+
       .link-inline:hover {
         color: rgba(167, 139, 250, 0.95);
       }

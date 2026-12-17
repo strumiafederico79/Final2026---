@@ -316,7 +316,7 @@ function listItemStyle(): string {
     'margin-bottom: 4px',
     'cursor: pointer',
     `transition: ${transition}`,
-    'font-size: 0.8em',
+    'font-size: var(--text-2xs)',
     'border: none',
     'color: inherit',
     'text-align: left',
@@ -354,7 +354,7 @@ function createHistoryPanel(): HTMLDivElement {
     z-index: var(--z-modal, 1200);
     box-shadow: -4px 4px 12px rgba(0, 0, 0, 0.3);
     font-family: var(--sans);
-    font-size: 0.85em;
+    font-size: var(--text-xs);
     color: var(--ui-text);
     display: none;
   `;

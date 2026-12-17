@@ -123,7 +123,7 @@ export class LoudnessWarWidget {
     card.className = 'pro-meter-card lw-widget';
     card.innerHTML = `
       <div class="lw-widget__head">
-        <strong class="pro-card-title" style="font-size:.78rem;">
+        <strong class="pro-card-title" style="font-size:var(--text-sm);">
           ⚔ Loudness War Detector Timeline
         </strong>
         <span class="lw-widget__head-meta">
@@ -149,37 +149,37 @@ export class LoudnessWarWidget {
             </span>
             <div id="lwBadge"
                  style="display:inline-block;margin-top:.4rem;padding:.4rem .8rem;
-                        border-radius:999px;font-size:.85rem;font-weight:800;
+                        border-radius:999px;font-size:var(--text-md);font-weight:800;
                         background:rgba(255,216,77,.18);color:#ffd84d;
                         border:1px solid rgba(255,216,77,.45);">
               Balanced
             </div>
             <div id="lwAvg"
-                 style="font-size:1.1rem;font-weight:800;color:#dcfbff;margin-top:.4rem;">
+                 style="font-size:var(--text-lg);font-weight:800;color:#dcfbff;margin-top:.4rem;">
               Avg DR: —
             </div>
           </div>
           <div class="pro-meter-card"
                style="padding:.7rem;border-radius:12px;background:rgba(255,255,255,.025);
                       border:1px solid rgba(255,255,255,.06);">
-            <span style="font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;
+            <span style="font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:.06em;
                          color:var(--ui-muted,#9ba6c4);">
               Análisis
             </span>
             <div id="lwExplain"
-                 style="font-size:.72rem;color:#dcfbff;margin-top:.4rem;line-height:1.4;">
+                 style="font-size:var(--text-xs);color:#dcfbff;margin-top:.4rem;line-height:1.4;">
               Esperando análisis de timeline…
             </div>
           </div>
           <div class="pro-meter-card"
                style="padding:.7rem;border-radius:12px;background:rgba(255,255,255,.025);
                       border:1px solid rgba(255,255,255,.06);">
-            <span style="font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;
+            <span style="font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:.06em;
                          color:var(--ui-muted,#9ba6c4);">
               Duración total
             </span>
             <div id="lwDuration"
-                 style="font-size:1.1rem;font-weight:800;color:#dcfbff;margin-top:.3rem;">
+                 style="font-size:var(--text-lg);font-weight:800;color:#dcfbff;margin-top:.3rem;">
               — s · — secciones
             </div>
           </div>

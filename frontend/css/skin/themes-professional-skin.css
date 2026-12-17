@@ -1993,6 +1993,8 @@ input[type="range"]:hover::-moz-range-thumb {
 .dsp-node {
   display: inline-flex !important;
   align-items: center !important;
+  /* touch-area 24px (medido 23px) */
+  min-height: 24px;
   gap: 4px !important;
   background: #0d121c !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
@@ -2263,6 +2265,8 @@ input[type="range"]:hover::-moz-range-thumb {
 }
 
 .meter-view-btn {
+  /* touch-area 24px (medido 19px) */
+  min-height: 24px;
   background: var(--mat-plate) !important;
   border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-xs)!important;
@@ -3170,6 +3174,8 @@ input[type="range"]:hover::-moz-range-thumb {
 }
 
 .spec-view-btn {
+  /* touch-area 24px (medido 21px) */
+  min-height: 24px;
   background: var(--mat-plate) !important;
   border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-xs)!important;

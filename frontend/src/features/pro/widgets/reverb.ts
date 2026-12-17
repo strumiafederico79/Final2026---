@@ -102,7 +102,7 @@ export class ReverbWidget {
     card.className = 'pro-meter-card reverb-widget';
     card.innerHTML = `
       <div class="reverb-widget__head">
-        <strong class="pro-card-title" style="font-size:.78rem;">
+        <strong class="pro-card-title" style="font-size:var(--text-sm);">
           🌫 Automatic Reverb Designer
         </strong>
         <span class="reverb-widget__head-meta">
@@ -118,7 +118,7 @@ export class ReverbWidget {
 
       <div class="pro-control-row reverb-widget__types-row"
            style="display:grid;grid-template-columns:140px 1fr;align-items:center;gap:.8rem;">
-        <label style="font-size:.72rem;color:var(--ui-muted);">Reverb Type</label>
+        <label style="font-size:var(--text-xs);color:var(--ui-muted);">Reverb Type</label>
         <div id="rvTypes" class="reverb-widget__types">
           ${REVERB_TYPES.map((t) => `
             <button type="button" class="rv-type-btn" data-type="${t.id}">
@@ -270,9 +270,9 @@ export class ReverbWidget {
                        transform:translate(-50%, 0) rotate(${angle}deg);
                        pointer-events:none;"></span>
         </div>
-        <strong style="font-size:.62rem;color:#dcfbff;font-weight:750;">${k.label}</strong>
+        <strong style="font-size:var(--text-2xs);color:#dcfbff;font-weight:750;">${k.label}</strong>
         <output class="rv-knob-val" data-knob="${k.id}"
-                style="font-size:.68rem;color:#bdf8ff;font-family:monospace;">
+                style="font-size:var(--text-xs);color:#bdf8ff;font-family:monospace;">
           ${k.fmt(v)}
         </output>
       </div>

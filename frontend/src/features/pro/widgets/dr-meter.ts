@@ -86,7 +86,7 @@ export class DrMeterWidget {
     card.className = 'pro-meter-card dr-meter-widget';
     card.innerHTML = `
       <div class="dr-meter-widget__head">
-        <strong class="pro-card-title" style="font-size:.78rem;">
+        <strong class="pro-card-title" style="font-size:var(--text-sm);">
           📊 Dynamic Range (DR) Meter
         </strong>
         <span id="drwCrest" class="dr-meter-widget__head-meta">

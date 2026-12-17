@@ -230,7 +230,7 @@ export class MultibandTransientWidget {
                              background:#f4f1ea;opacity:0;pointer-events:none;"></span>
               </span>
               <span class="mtw-clip" data-idx="${i}" hidden
-                    style="font-size:.55rem;font-weight:700;color:#ff5f72;letter-spacing:.04em;">CLIP</span>
+                    style="font-size:var(--text-2xs);font-weight:700;color:#ff5f72;letter-spacing:.04em;">CLIP</span>
             </div>
           </div>
         `;
@@ -240,10 +240,10 @@ export class MultibandTransientWidget {
     return `
       <div style="display:flex;flex-direction:column;gap:.75rem;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;">
-          <strong class="pro-card-title" style="font-size:.78rem;">
+          <strong class="pro-card-title" style="font-size:var(--text-sm);">
             ⚡ Multiband Transient Designer
           </strong>
-          <span style="font-size:.6rem;color:var(--ui-muted,#9ba6c4);">
+          <span style="font-size:var(--text-2xs);color:var(--ui-muted,#9ba6c4);">
             Per-band envelope shaping · 3 bandas
           </span>
         </div>
@@ -255,11 +255,11 @@ export class MultibandTransientWidget {
 
         <div class="pro-control-row" style="display:grid;grid-template-columns:140px 1fr 90px;
                                             align-items:center;gap:.8rem;margin:.4rem 0 0;">
-          <label for="mtw-amount-${u}" style="font-size:.72rem;color:var(--ui-muted,#9ba6c4);">Amount</label>
+          <label for="mtw-amount-${u}" style="font-size:var(--text-xs);color:var(--ui-muted,#9ba6c4);">Amount</label>
           <input type="range" id="mtw-amount-${u}" min="0" max="100" step="1" value="${amountPct}"
                  style="width:100%;" aria-label="Amount">
           <output id="mtw-amount-val-${u}"
-                  style="text-align:right;color:#bdf8ff;font-size:.72rem;">
+                  style="text-align:right;color:#bdf8ff;font-size:var(--text-xs);">
             ${amountPct}%
           </output>
         </div>

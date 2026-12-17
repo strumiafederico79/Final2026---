@@ -308,10 +308,10 @@ async function submitReferenceMasterJob(): Promise<void> {
       const gainStr = (gain >= 0 ? '+' : '') + gain.toFixed(1) + ' dB';
 
       div.innerHTML = `
-        <label style="font-size:${n > 14 ? '0.62rem' : '0.68rem'}">
+        <label style="font-size:${n > 14 ? 'var(--text-2xs)' : 'var(--text-xs)'}">
           ${fmtHz(freq)}
         </label>
-        <span class="val" id="${valId}" style="font-size:${n > 14 ? '0.62rem' : '0.68rem'}">${gainStr}</span>
+        <span class="val" id="${valId}" style="font-size:${n > 14 ? 'var(--text-2xs)' : 'var(--text-xs)'}">${gainStr}</span>
         <input type="range" id="${slId}" min="-12" max="12" step="0.5" value="${gain}"
           style="${n > 14 ? 'height:3px;' : ''}" />
       `;

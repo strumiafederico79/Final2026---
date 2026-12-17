@@ -221,12 +221,12 @@ function showShortcutsModal(): void {
   const title = document.createElement('h2');
   title.id = 'shortcuts-modal-title';
   title.textContent = '⌨️ Atajos de Teclado';
-  Object.assign(title.style, { margin: '0 0 1rem', fontSize: '1.5em' });
+  Object.assign(title.style, { margin: '0 0 1rem', fontSize: 'var(--text-xl)' });
   content.appendChild(title);
 
   const grid = document.createElement('div');
   Object.assign(grid.style, {
-    display: 'grid', gridTemplateColumns: '140px 1fr', gap: '0.5rem 1rem', fontSize: '0.9em',
+    display: 'grid', gridTemplateColumns: '140px 1fr', gap: '0.5rem 1rem', fontSize: 'var(--text-sm)',
   });
   for (const action of Object.values(SHORTCUTS)) {
     const combo = Object.keys(SHORTCUTS).find((k) => SHORTCUTS[k] === action) || '';
@@ -235,7 +235,7 @@ function showShortcutsModal(): void {
     Object.assign(kbd.style, {
       background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
       borderRadius: '4px', padding: '2px 6px', fontFamily: 'var(--mono, monospace)',
-      textTransform: 'uppercase', fontSize: '0.85em',
+      textTransform: 'uppercase', fontSize: 'var(--text-xs)',
     });
     grid.appendChild(kbd);
 
@@ -245,7 +245,7 @@ function showShortcutsModal(): void {
 
     const expl = document.createElement('span');
     expl.textContent = action.description;
-    Object.assign(expl.style, { gridColumn: '2', color: 'var(--ui-muted, #94a3b8)', fontSize: '0.85em' });
+    Object.assign(expl.style, { gridColumn: '2', color: 'var(--ui-muted, #94a3b8)', fontSize: 'var(--text-xs)' });
     grid.appendChild(expl);
   }
   content.appendChild(grid);
@@ -304,7 +304,7 @@ function addHelpIndicator(): void {
     position: 'fixed', bottom: '20px', left: '20px',
     padding: '8px 12px', background: 'var(--ui-surface, #0b1224)',
     border: '1px solid var(--ui-border, rgba(125,232,255,0.22))',
-    borderRadius: '6px', fontSize: '0.85em',
+    borderRadius: '6px', fontSize: 'var(--text-xs)',
     color: 'var(--ui-text, #f1f5f9)', cursor: 'pointer',
     zIndex: '9997',
   });

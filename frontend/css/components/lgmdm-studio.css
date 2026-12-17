@@ -38,7 +38,13 @@
   gap: var(--space-2);
 }
 .lg-workspace-workspace-tab {
+  /* touch-area mínima 24px (medidas: 16px de alto — el peor objetivo de toda
+     la consola). El área crece, el look queda centrado. */
   flex: 1; line-height: normal;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .console-workspace { display: none; }
 .console-workspace.active { display: flex; flex-direction: column; gap: var(--space-2); }
