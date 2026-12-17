@@ -235,7 +235,11 @@ export function applyMasteringState(state: MasteringState): void {
   const applyPreset = window.applyPresetToUI;
   if (typeof applyPreset === 'function') {
     try {
-      applyPreset(state);
+      // undoLabel = null → el restore de undo/redo NO debe registrarse como
+      // un cambio nuevo (si no, "deshacer" crearía una entrada que deshace el
+      // deshacer). El registro vuelve por los eventos sintéticos, que el
+      // listener delegado filtra por isTrusted.
+      applyPreset(state, null);
     } catch (err) {
       console.error('[undo-redo] applyPresetToUI failed:', err);
     }
@@ -566,6 +570,15 @@ export function teardownUndoRedo(): void {
   }
   panelController = null;
 
+  // Destruir los listeners delegados de ediciones manuales (rebind en re-init).
+  try {
+    manualController?.abort();
+  } catch (err) {
+    console.error('[undo-redo] manualController abort failed:', err);
+  }
+  manualController = null;
+  pendingBefore = null;
+
   try {
     historyListUnsubscribe?.();
   } catch (err) {
@@ -605,6 +618,80 @@ g0.undo.undoLastChange = undoLastChange;
 g0.undo.redoLastChange = redoLastChange;
 g0.undo.toggleHistoryPanel = toggleHistoryPanel;
 
+// ── Registro de cambios COMPLETADOS en el historial ───────────────
+// BUGFIX (historial vacío): `saveState` no tenía NI UN caller en src/ — la
+// pila de undo vivía siempre vacía y "Deshacer" nunca tenía nada que hacer.
+// `recordChange` es el punto de entrada único para los commits (IA, presets,
+// mastering-actions y los gestos manuales delegados más abajo).
+//
+// Semántica del manager: saveState(nuevo) empuja el estado PREVIO
+// (currentState) a la pila de undo. El primer cambio de la sesión necesita
+// sembrar currentState con el estado ANTES del cambio (`before`), o ese
+// estado inicial se pierde como destino de undo.
+export function recordChange(before: MasteringState, after: MasteringState, label: string): void {
+  if (manager.currentState === null && before) {
+    manager.saveState(before, label);
+  }
+  manager.saveState(after, label);
+}
+
+// ── Historial de ediciones manuales (solo eventos confiables) ────
+// Los cambios sintéticos (applyPresetToUI, restore de undo/redo) se registran
+// en su propio punto de commit; este listener delegado cubre los gestos del
+// usuario y se protege de doble registro filtrando `ev.isTrusted`
+// (dispatchEvent sintético → isTrusted=false → no entra acá).
+let pendingBefore: MasteringState | null = null;
+
+/** AbortController de los listeners delegados de ediciones manuales.
+ *  Propio de este módulo (el panelController es de initPanel/teardown de UI);
+ *  lo destruye teardownUndoRedo para poder rebindear en un re-init. */
+let manualController: AbortController | null = null;
+
+function ensureManualController(): AbortController {
+  if (!manualController) manualController = new AbortController();
+  return manualController;
+}
+
+function collectNow(): MasteringState {
+  const collect = lgmdm().params?.collect;
+  if (typeof collect !== 'function') return {};
+  const raw = collect() as Record<string, unknown>;
+  const out: MasteringState = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v !== undefined && v !== null) out[k] = v as MasteringState[string];
+  }
+  return out;
+}
+
+function manualTarget(ev: Event): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null {
+  const el = ev.target as HTMLElement | null;
+  if (!(el instanceof Element)) return null;
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) return null;
+  return el.closest('#pasoCadena, #pasoSalida') ? el : null;
+}
+
+function onManualStart(ev: Event): void {
+  if (!ev.isTrusted) return;
+  if (!manualTarget(ev)) return;
+  if (pendingBefore === null) pendingBefore = collectNow();
+}
+
+function onManualCommit(ev: Event): void {
+  if (!ev.isTrusted) return;
+  const el = manualTarget(ev);
+  if (!el) return;
+  const before = pendingBefore ?? collectNow();
+  pendingBefore = null;
+  const labelText = (('labels' in el) ? el.labels?.[0]?.textContent?.trim() : null) || el.id || 'parámetro';
+  recordChange(before, collectNow(), `Ajuste: ${labelText}`);
+}
+
+const manualBind = ensureManualController();
+for (const type of ['pointerdown', 'keydown', 'focusin'] as const) {
+  document.addEventListener(type, onManualStart, { capture: true, signal: manualBind.signal });
+}
+document.addEventListener('change', onManualCommit, { signal: manualBind.signal });
+
 // Expose the state-replay helper as a window global for legacy callers.
 window.applyMasteringState = applyMasteringState;
 
@@ -620,7 +707,9 @@ declare global {
     applyMasteringState?: (state: MasteringState) => void;
     /** Optional preset→UI replay (set by the preset/params modules). When
      *  present, applyMasteringState delegates to it instead of the slider
-     *  fallback. */
-    applyPresetToUI?: (state: MasteringState) => void;
+     *  fallback. `undoLabel` etiqueta el cambio en el historial; `null` = no
+     *  registrar (restore de undo/redo). Devuelve la cantidad de campos
+     *  realmente aplicados. */
+    applyPresetToUI?: (state: MasteringState, undoLabel?: string | null) => number;
   }
 }

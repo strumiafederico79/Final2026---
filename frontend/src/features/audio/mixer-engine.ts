@@ -257,15 +257,27 @@ export async function playPreview(): Promise<void> {
   previewEngine.duration = maxDur;
   if (previewEngine.position >= previewEngine.duration) previewEngine.position = 0;
   const startOffset = previewEngine.position;
+  // BUGFIX (carrera inicial): marcar playing ANTES del loop. El guard de
+  // startStemSource (FIX C9: `if (!previewEngine.playing) return`) exigía
+  // playing=true, pero playing se seteaba recién DESPUÉS del loop → en el
+  // arranque inicial TODAS las startStemSource salían temprano: "▶ playing"
+  // con timer de fin corriendo y CERO fuentes creadas (sin audio). El guard
+  // sigue protegiendo el path caliente: un stopPreview durante los awaits
+  // pone playing=false y las iteraciones/resto abortan igual que antes.
+  previewEngine.playing = true;
   for (const n of names) {
     await startStemSource(n, startOffset);
   }
   // FIX A13: re-check post-await. Si stopPreview/teardownMixerEngine corrió
-  // durante los awaits (resume, ensureDecoded, startStemSource), no debemos
-  // setear playing=true ni programar endTimer → queda "playing" sin audio.
-  if (!previewEngine.ctx || previewEngine.ctx.state === 'closed') return;
-  previewEngine.playing = true;
-  previewEngine.startCtxTime = previewEngine.ctx ? previewEngine.ctx.currentTime : 0;
+  // durante los awaits (resume, ensureDecoded, startStemSource) o el ctx se
+  // cerró, no programar endTimer ni fijar posiciones → evita timer huérfano
+  // y "playing sin audio".
+  if (!previewEngine.playing || !previewEngine.ctx || previewEngine.ctx.state === 'closed') {
+    previewEngine.playing = false;
+    updateTransportUI();
+    return;
+  }
+  previewEngine.startCtxTime = previewEngine.ctx.currentTime;
   previewEngine.startOffset = startOffset;
   updateAllMuteSolo();
   if (previewEngine.endTimer) clearTimeout(previewEngine.endTimer);

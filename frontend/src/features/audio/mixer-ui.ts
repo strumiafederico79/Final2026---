@@ -15,7 +15,9 @@ import { formatDbValue as formatDbValueCore } from '../../core/utils';
 // ── Tipos ──────────────────────────────────────────────────────────────
 
 interface MixerUiModelShape {
-  defaultStemParams: () => StemParams;
+  // BUGFIX de firma: siempre recibió el nombre del stem (para detectStemType);
+  // la firma sin args ocultaba el TypeError de defaultStemParams(undefined).
+  defaultStemParams: (name: string) => StemParams;
   detectStemType: (filename: string) => string;
   stemEmoji: (type: string) => string;
 }
@@ -726,6 +728,11 @@ function addChannelToDOM(name: string): void {
         if (label) label.textContent = b.label;
         const freqInput = eqDiv.querySelector<HTMLInputElement>('[data-param="eq_freq"]');
         if (freqInput) {
+          // BUGFIX: la template usaba claves genéricas (eq_freq/eq_gain_db/
+          // eq_q) para las 4 bandas → TODAS pisaban la MISMA clave del modelo
+          // y eq_low_freq…eq_high_q nunca cambiaban: el EQ de canal no sonaba
+          // y el payload llevaba claves basura. Clave real por banda.
+          freqInput.dataset.param = `eq_${b.key}_freq`;
           freqInput.dataset.stem = name;
           freqInput.min = String(b.fmin); freqInput.max = String(b.fmax); freqInput.step = String(b.fstep);
           freqInput.value = String(b.freq);
@@ -737,6 +744,7 @@ function addChannelToDOM(name: string): void {
         }
         const gainInput = eqDiv.querySelector<HTMLInputElement>('[data-param="eq_gain_db"]');
         if (gainInput) {
+          gainInput.dataset.param = `eq_${b.key}_gain_db`;
           gainInput.dataset.stem = name;
           gainInput.value = String(b.gain);
           const gainVal = gainInput.parentElement?.querySelector<HTMLElement>('.mxr-eqband-val');
@@ -747,6 +755,7 @@ function addChannelToDOM(name: string): void {
         }
         const qInput = eqDiv.querySelector<HTMLInputElement>('[data-param="eq_q"]');
         if (qInput) {
+          qInput.dataset.param = `eq_${b.key}_q`;
           qInput.dataset.stem = name;
           qInput.value = String(b.q);
           const qVal = qInput.parentElement?.querySelector<HTMLElement>('.mxr-eqband-val');
@@ -813,7 +822,7 @@ function bindMixerEvents(): void {
         const m = model();
         if (m) {
           const p = r.mixerState.stems[stem]?.params;
-          if (p) Object.assign(p, m.defaultStemParams());
+          if (p) Object.assign(p, m.defaultStemParams(stem));
           renderMixer();
         }
       }
@@ -906,7 +915,7 @@ async function handleDroppedFiles(files: File[]): Promise<void> {
   for (const file of files) {
     const name = file.name.replace(/\.[^.]+$/, '');
     if (!r.mixerState.stems[name]) {
-      const params = { ...m.defaultStemParams(), stem_type: m.detectStemType(name) };
+      const params = { ...m.defaultStemParams(name), stem_type: m.detectStemType(name) };
       r.mixerState.stems[name] = { uploaded: false, params, file };
     } else {
       r.mixerState.stems[name].file = file;

@@ -1,5 +1,7 @@
 // Mixer domain model — pure helpers (no DOM, no audio).
 
+import { lgmdm } from '../../core/lgmdm';
+
 export type StemType = 'kick' | 'snare' | 'bass' | 'vocals' | 'guitar' | 'synth' | 'drums' | 'fx' | 'other';
 
 export interface StemParams {
@@ -88,3 +90,8 @@ export function stemBadge(t: StemType): string {
 export const stemEmoji = stemBadge;
 
 export const mixerUiModel = Object.freeze({ defaultStemParams, detectStemType, stemEmoji });
+
+// BUGFIX: el modelo se exportaba pero NUNCA se montaba en el bridge —
+// mixer-ui lo consume vía lg().mixerUiModel y `model()` devolvía siempre
+// null → drag&drop de stems, reset y librería del mixer eran no-op.
+lgmdm().mixerUiModel = mixerUiModel;

@@ -3,6 +3,9 @@
 import { byId, requireById } from '../../core/dom';
 import { lgmdm } from '../../core/lgmdm';
 import { escapeHtml } from '../../core/ui';
+// Sin ciclo: undo-redo no importa params-builder (usa window.applyPresetToUI).
+import { recordChange } from '../editor/undo-redo';
+import type { MasteringState } from '../editor/undo-redo';
 
 (function () {
   // dom/ui/formatters directos de core; namespace vía core/lgmdm.
@@ -325,8 +328,21 @@ import { escapeHtml } from '../../core/ui';
         platform_target: "s-platform",
       };
 
-      function applyPresetToUI(params: Record<string, unknown>): number {
+      function applyPresetToUI(params: Record<string, unknown>, undoLabel: string | null = 'Ajuste de parámetros'): number {
         if (!params || typeof params !== "object") return 0;
+        // BUGFIX (undo real): snapshot del estado ANTES de mutar controles;
+        // si el apply toca algún campo, se registra en el historial vía
+        // recordChange (undo-redo) para que la edición sea deshacible.
+        // undoLabel=null → no registrar (restore de undo/redo: applyMasteringState).
+        const snapshot = (): MasteringState => {
+          const raw = collectMasterParamsObj();
+          const out: MasteringState = {};
+          for (const [k, v] of Object.entries(raw)) {
+            if (v !== undefined && v !== null) out[k] = v as MasteringState[string];
+          }
+          return out;
+        };
+        const before = snapshot();
         // Normalizar alias/escalas del backend IA antes de tocar controles:
         // - thresholds que vienen lineales (0..1, chat/fallback) -> *_db dB
         // - target_lufs -> loudness_target + activar "usar LUFS"
@@ -386,6 +402,16 @@ import { escapeHtml } from '../../core/ui';
           applied++;
         }
         if (skipped.length) console.debug(`[applyPresetToUI] ${applied} aplicados; sin control para: ${skipped.join(", ")}`);
+        // Registrar el cambio COMPLETADO en el historial (una entrada de undo
+        // por apply de IA/preset/mastering-actions). Si nada se aplicó no hay
+        // cambio que registrar.
+        if (applied > 0 && undoLabel) {
+          try {
+            recordChange(before, snapshot(), undoLabel);
+          } catch (err) {
+            console.error('[applyPresetToUI] recordChange failed:', err);
+          }
+        }
         return applied;
       }
 

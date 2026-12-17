@@ -164,12 +164,25 @@ function aiAppendSuggestionCard(suggestedParams: Record<string, unknown>, summar
   applyBtn.type = 'button';
   applyBtn.textContent = 'Confirmar cambios';
   applyBtn.addEventListener('click', () => {
-    const fn = (window as { applyPresetToUI?: (s: unknown) => void }).applyPresetToUI;
-    if (typeof fn === 'function') {
-      fn(suggestedParams);
+    // BUGFIX (ai-person-in-charge): antes se pintaba "✓ Aplicado" y se
+    // deshabilitaban los botones aunque NO se hubiera aplicado nada (claves
+    // desconocidas → applyPresetToUI devolvía 0) y la edición no era
+    // deshacible (sin registro en el historial de undo). Ahora se confirma
+    // SOLO lo que pasó de verdad y el cambio queda registrado/deshacible.
+    const fn = (window as {
+      applyPresetToUI?: (s: unknown, undoLabel?: string | null) => number;
+    }).applyPresetToUI;
+    if (typeof fn !== 'function') {
+      aiAppendNote('No se pudo aplicar: el motor de parámetros no está disponible.');
+      return;
+    }
+    const applied = fn(suggestedParams, 'Sugerencia IA');
+    if (!applied) {
+      aiAppendNote('Ningún parámetro de la propuesta era aplicable (claves sin control en la cadena).');
+      return;
     }
     document.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
-    applyBtn.textContent = '✓ Aplicado';
+    applyBtn.textContent = `✓ Aplicado (${applied})`;
     applyBtn.disabled = true;
     cancelBtn.disabled = true;
     card.classList.add('applied');

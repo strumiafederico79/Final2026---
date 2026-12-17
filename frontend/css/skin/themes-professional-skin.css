@@ -1075,8 +1075,7 @@ input[type="range"]:hover::-moz-range-thumb {
 .param .val {
   color: var(--ui-text-soft) !important;
 }
-/* ==========================================================================
-   
+
 /* ─────────────────────────────────────────────────────────────
    11. GEOMETRÍA (paridad con la skin anterior)
    Layout que vivía SOLO en la capa skin: alturas de stages y
@@ -1659,7 +1658,8 @@ input[type="range"]:hover::-moz-range-thumb {
   .lg-spectrum-stage { height: var(--canvas-sm) !important; }
 }
 
-SECTION 12: THE 10 MASTERING HARDWARE VISUAL SYSTEMS
+/* ==========================================================================
+   SECTION 12: THE 10 MASTERING HARDWARE VISUAL SYSTEMS
    ========================================================================== */
 
 /* ── 12.1 19" Rack Chassis Mounting Ears & 3D Allen Screws ───────────────── */
