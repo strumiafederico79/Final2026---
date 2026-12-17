@@ -529,20 +529,13 @@ function publishApi(): void {
     open: openReferenceLibrary,
     reload: loadReferenceLibrary,
   };
-  // FIX G10: stopRefPreview — limpia el state de reference preview.
-  // master-console.ts:127 lo llama para parar el preview de referencia
-  // antes de iniciar otro. No hay audio element específico, así que
-  // reseteamos el state y notificamos.
   if (typeof g.reference.stopRefPreview !== 'function') {
+    // BUGFIX (semántica opuesta): esta implementación fallback BORRABA la
+    // referencia elegida (state.reference.file/libraryId) — "Stop" del preview
+    // destruía la selección del usuario. La implementación real (reference-
+    // mastering) solo detiene el preview; el fallback solo notifica.
     g.reference.stopRefPreview = function stopRefPreview(): void {
-      try {
-        const state = lgmdm().state as { reference?: { file: File | null; libraryId: string | null } } | undefined;
-        if (state?.reference) {
-          state.reference.file = null;
-          state.reference.libraryId = null;
-        }
-        window.dispatchEvent(new CustomEvent('lgmdm:ref-preview-stopped'));
-      } catch (_) { /* ignore */ }
+      window.dispatchEvent(new CustomEvent('lgmdm:ref-preview-stopped'));
     };
   }
 }

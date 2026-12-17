@@ -311,6 +311,12 @@ async function aiSendMessage(): Promise<void> {
 
   try {
     const api = lgApi();
+    // BUGFIX (ai-current-state): el modelo recibía analysis/preset/platform
+    // pero NO el estado actual de la cadena — las ediciones relativas ("bajale
+    // un poco el threshold") las resolvía a ciegas. Snapshot real de parámetros.
+    const collectFn = (lg() as {
+      params?: { collect?: () => Record<string, unknown> };
+    }).params?.collect;
     const res = await api.client.post(`${api.apiBase()}/ai/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -318,6 +324,7 @@ async function aiSendMessage(): Promise<void> {
         message: msg,
         history: aiChatHistory,
         analysis: lg().state?.lastAnalysisData,
+        params: typeof collectFn === 'function' ? collectFn() : undefined,
         preset: aiCurrentPreset(),
         platform: aiCurrentPlatform(),
       }),

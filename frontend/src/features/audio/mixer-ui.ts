@@ -226,10 +226,10 @@ function initFaderDrags(container: HTMLElement): void {
       if (id === 'master') {
         const inp = cachedEl('mix-master-gain') as HTMLInputElement | null;
         if (inp) inp.value = String(db);
-        const lbl = cachedEl('mix-master-gain-val');
+        // BUGFIX: 'mix-master-gain-val' no existe (el id real del readout es
+        // 'mix-master-gain-val-ch') — lectura muerta de un id fantasma.
+        const lbl = cachedEl('mix-master-gain-val-ch');
         if (lbl) lbl.textContent = formatDbValue(db);
-        const lblCh = cachedEl('mix-master-gain-val-ch');
-        if (lblCh) lblCh.textContent = formatDbValue(db);
         if (previewEngine.ctx) {
           previewEngine.masterGain.gain.setTargetAtTime(dbToLin(db), previewEngine.ctx.currentTime, 0.015);
         }
@@ -996,7 +996,10 @@ function renderMixerSidePanel(): void {
   const r = runtime();
   if (!r) return;
   const stemCount = Object.keys(r.mixerState.stems).length;
-  panel.innerHTML = `<div class="mxr-side-info"><h3>Mixer</h3><p>${stemCount} stem${stemCount !== 1 ? 's' : ''} activos.</p></div>`;
+  // mxrServerPreviewStatus: el status del preview por WS se escribía en este
+  // id que NUNCA se creaba ("Renderizando…" iba a la nada) — ahora tiene
+  // destino real en el side panel.
+  panel.innerHTML = `<div class="mxr-side-info"><h3>Mixer</h3><p>${stemCount} stem${stemCount !== 1 ? 's' : ''} activos.</p></div><div class="mxr-side-info" id="mxrServerPreviewStatus" role="status"></div>`;
 }
 
 // ── Init ───────────────────────────────────────────────────────────────

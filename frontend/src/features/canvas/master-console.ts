@@ -56,28 +56,11 @@ interface ConsoleState {
     _windowListeners: null, _fileNameObserver: null, unsubscribeMetrics: null,
   };
 
-  const refs = {
-    input: ['s-ingain', 'consoleInputFader'],
-    compThreshold: ['s-thresh', 'consoleCompThreshold'],
-    compRatio: ['s-ratio', 'consoleCompRatio'],
-    stereo: ['s-width', 'consoleStereoFader'],
-    limiter: ['s-ceiling', 'consoleLimiterFader'],
-  };
-
-  function mirror(srcId: string, dstId: string) {
-    const src = byId(srcId) as HTMLInputElement | null, dst = byId(dstId) as HTMLInputElement | null;
-    if (!src || !dst) return;
-    dst.value = src.value;
-    const event: string = dst.tagName === 'SELECT' || dst.type === 'checkbox' ? 'change' : 'input';
-    dst.addEventListener(event, () => {
-      src.value = dst.value;
-      src.dispatchEvent(new Event(event, { bubbles: true }));
-      updateReadouts();
-      updateStageCards();
-    });
-    src.addEventListener('input', () => { dst.value = src.value; updateReadouts(); });
-    src.addEventListener('change', () => { dst.value = src.value; updateReadouts(); updateStageCards(); });
-  }
+  // BUGFIX (estado muerto): existía un `mirror()` que sincronizaba 5 pares
+  // slider-real ↔ input proxy (consoleInputFader, consoleCompThreshold, …).
+  // Nadie leía esos proxies en todo el repo (eran `hidden aria-hidden`) y sin
+  // min/max/step no podían reflejar siquiera el dominio real → triple estado
+  // del mismo valor (slider + proxy + knob). Eliminados con su wiring.
 
     function formatDb(v: number | string): string { return `${Number(v) >= 0 ? '+' : ''}${Number(v).toFixed(1)} dB`; }
   function ceilingDb(v: number | string): number { return 20 * Math.log10(Math.max(0.01, Number(v))); }
@@ -649,7 +632,6 @@ interface ConsoleState {
   function wire(){
     if (wired) return;
     wired = true;
-    mirror(refs.input[0], refs.input[1]); mirror(refs.compThreshold[0], refs.compThreshold[1]); mirror(refs.compRatio[0], refs.compRatio[1]); mirror(refs.stereo[0], refs.stereo[1]); mirror(refs.limiter[0], refs.limiter[1]);
     const _waveformCanvas = byId<HTMLCanvasElement>('lgmdmWaveformCanvas');
     if (_waveformCanvas && typeof window.setupCanvasResize === 'function') {
       state._waveformCleanup = window.setupCanvasResize(_waveformCanvas, () => drawWaveform());

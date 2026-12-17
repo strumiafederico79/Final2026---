@@ -400,9 +400,15 @@ async function runServerPreview(): Promise<void> {
   names.forEach((n) => { stemParams[n] = mixerState.stems[n].params; });
   const mixParamsPayload = {
     master_gain_db: parseFloat(cachedEl<HTMLInputElement>('mix-master-gain')?.value || '0'),
-    target_lufs: parseFloat(cachedEl<HTMLInputElement>('mix-lufs')?.value || '-14'),
-    normalize_before_master: cachedEl<HTMLInputElement>('mix-normalize')?.checked ?? true,
-    master_limiter_ceiling: parseFloat(cachedEl<HTMLInputElement>('mix-master-ceiling')?.value || '0.95'),
+    // BUGFIX (contratos DOM rotos): los ids mix-lufs / mix-normalize /
+    // mix-master-ceiling no existen en NINGÚN markup (0 apariciones en el
+    // repo) — las lecturas devolvían SIEMPRE los defaults y eran una promesa
+    // rota de UI. Hasta que existan esos controles del mix master (decisión de
+    // producto), los defaults viven acá explícitos: mismo comportamiento, sin
+    // fingir que hay un control leyéndose.
+    target_lufs: MIX_MASTER_DEFAULTS.target_lufs,
+    normalize_before_master: MIX_MASTER_DEFAULTS.normalize_before_master,
+    master_limiter_ceiling: MIX_MASTER_DEFAULTS.master_limiter_ceiling,
     // MAJ-9 (Skill 6 EC-7, DC-3): antes `chain_params: {}` se mandaba vacío
     // → el backend no podía aplicar EQ/comps/limiter por stem. Reusamos
     // `stemParams` que ya construimos arriba (per-stem params).
@@ -699,6 +705,15 @@ let _stemLibraryLoadedAt = 0;
 // forzado siempre pasa (force=true).
 const STEM_LIB_TTL_MS = 30_000;
 
+// Defaults del render del mix por WS cuando no hay controles de UI (ver nota
+// en runServerPreview: los ids mix-lufs/mix-normalize/mix-master-ceiling no
+// existen en el markup).
+const MIX_MASTER_DEFAULTS = {
+  target_lufs: -14,
+  normalize_before_master: true,
+  master_limiter_ceiling: 0.95,
+} as const;
+
 function _freezeStem(_stem: { params: unknown }): void {
   // No-op intencional: el freeze de stems del aporte original no se porta al TS.
   // Se llama desde _onStemChange (línea 611) para mantener el contrato de la API
@@ -777,11 +792,27 @@ export function createMixerLibraryService(ctx: CreateMixerLibraryServiceCtx): {
   addStemFromLibrary: typeof addStemFromLibrary;
   deleteStemFromLibrary: typeof deleteStemFromLibrary;
 } {
+  // BUGFIX (ctx ignorado): los callbacks de UI que mixer-ui inyecta
+  // (addChannelToDOM / renderMixerSidePanel / decodeStemForPreview) nunca se
+  // llamaban — "Usar librería" solo refrescaba un array interno sin repintar
+  // nada (acción sin feedback). Ahora cada mutación repinta el mixer.
   return Object.freeze({
     normalizeStemName,
-    refreshStemLibrary,
-    addStemFromLibrary,
-    deleteStemFromLibrary,
+    refreshStemLibrary: async (force?: boolean) => {
+      const items = await refreshStemLibrary(force);
+      ctx.renderMixerSidePanel?.();
+      return items;
+    },
+    addStemFromLibrary: async (item: MixerLibraryItem) => {
+      await addStemFromLibrary(item);
+      const stemName = normalizeStemName(item.original_filename, item.id);
+      ctx.addChannelToDOM?.(stemName);
+      ctx.renderMixerSidePanel?.();
+    },
+    deleteStemFromLibrary: async (item: MixerLibraryItem) => {
+      await deleteStemFromLibrary(item);
+      ctx.renderMixerSidePanel?.();
+    },
   });
 }
 

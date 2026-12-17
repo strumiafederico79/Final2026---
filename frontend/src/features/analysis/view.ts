@@ -137,14 +137,20 @@ function setStatus(state: string, text: string, progress: number | null = null):
   // respeto de `prefers-reduced-motion` es efectivo.
   const status = byId('analysisStatus');
   if (status) {
-    status.textContent =
-      progress != null
-        ? `${state.toUpperCase()} ${Math.round(progress)}%`
-        : state.toUpperCase();
+    // BUGFIX (a11y-live-readout): #analysisStatus es live region `polite` —
+    // escribir `${STATE} ${progress}%` en cada evento de progreso hacía que el
+    // SR anunciara ruido numérico. El anuncio cambia solo en transiciones de
+    // SIGNIFICADO (texto del estado); el % se muestra en el tooltip.
+    const STATE_TEXT: Record<string, string> = {
+      processing: 'Analizando…', ready: 'Listo', error: 'Error',
+    };
+    status.textContent = (text && text.trim()) ? text : (STATE_TEXT[state] ?? state);
+    status.title = progress != null
+      ? `${state.toUpperCase()} ${Math.round(progress)}%`
+      : (text || '');
     status.classList.toggle('processing', state === 'processing');
     status.classList.toggle('ready', state === 'ready');
     status.classList.toggle('error', state === 'error');
-    status.title = text || '';
   }
 
   // Skeleton loader mientras el server-side procesa.
@@ -270,7 +276,10 @@ export async function requestAnalysis(
         detail: { state: 'ready', text: 'Análisis completo del servidor disponible', progress: 100 },
       }),
     );
-    window.dispatchEvent(new CustomEvent('analysis-updated', { detail: data }));
+    // BUGFIX (evento duplicado): `g.ai.setContext(data)` (arriba) ya despacha
+    // 'analysis-updated' — este segundo dispatch hacía que el listener de
+    // premium-suite hiciera teardown+remount del tab activo DOS veces por
+    // análisis (los widgets con RAF se recreaban 2x). Un solo emisor.
     return data;
   } catch (err) {
     if (seq === requestSeq) {

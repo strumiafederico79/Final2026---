@@ -190,11 +190,17 @@ function ensureToastContainer(): HTMLElement {
   if (!container) {
     container = document.createElement('div');
     container.id = 'toast-container';
-    container.setAttribute('role', 'region');
-    container.setAttribute('aria-live', 'polite');
-    container.setAttribute('aria-label', 'Notificaciones');
     container.className = 'toast-container';
     document.body.appendChild(container);
+  }
+  // BUGFIX (consolidación de toasts): el container puede venir del HTML
+  // estático (que traía solo aria-live) o de la clase Toast legacy — asegurar
+  // la semántica completa aquí, dueño único del container.
+  container.setAttribute('role', 'region');
+  container.setAttribute('aria-live', 'polite');
+  container.setAttribute('aria-label', 'Notificaciones');
+  if (!container.classList.contains('toast-container')) {
+    container.className = 'toast-container';
   }
   toastContainer = container;
   return container;
@@ -211,6 +217,9 @@ export function showToast(message: unknown, type: ToastOptions['type'] = 'info',
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
   toast.textContent = String(message ?? '');
+  // BUGFIX: los errores se anunciaban igual que el resto (región polite del
+  // container). Un error es una interrupción justificada: role="alert".
+  if (type === 'error') toast.setAttribute('role', 'alert');
   container.appendChild(toast);
   requestAnimationFrame(() => toast.classList.add('show'));
   const ms = Math.max(0, Number(duration) || 0);

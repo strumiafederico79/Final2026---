@@ -403,6 +403,11 @@ export function bindSliderGrammar(s: HTMLInputElement, v: HTMLElement | null, fm
       const page = e.key === 'PageUp' || e.key === 'PageDown';
       if (!up && !down && !page) return;
       e.preventDefault();
+      // BUGFIX (doble paso por tecla): este handler YA movió el slider — sin
+      // stopPropagation, la pulsación seguía burbujeando al handler global de
+      // keyboard-shortcuts (adjustFocusedSlider), que le sumaba +1 Hz encima
+      // y despachaba OTRO input+change (doble commit por tecla).
+      e.stopPropagation();
       const dir = up || e.key === 'PageUp' ? 1 : -1;
       const share = (page || e.shiftKey ? 0.1 : 0.01) * EQ_FREQ_IDX_MAX * dir;
       applyVal(eqIdxToHz(eqHzToIdx(parseFloat(s.value)) + share));

@@ -1,4 +1,15 @@
-// Toast notification system
+// Toast notification system — fachada sobre core/ui.showToast.
+//
+// BUGFIX (duplicado ×3): esta clase, core/ui.showToast y el HTML estático
+// (#toast-container de index.html) creaban/usaban el MISMO contenedor con
+// contratos distintos: esta clase creaba el container sin role/aria-label y
+// cerraba a los 3 s; core/ui lo creaba con role="region" y cerraba a 4 s;
+// el HTML estático lo declaraba solo con aria-live. Ganaba "el primero en
+// correr" y todo llegaba por región polite (los errores deberían ser alert).
+// Una sola implementación real (core/ui.showToast) y esta clase queda como
+// alias de compatibilidad para los callers existentes.
+import { showToast } from '../../core/ui';
+
 export interface ToastOptions {
   message: string;
   type?: 'error' | 'success' | 'warning' | 'info';
@@ -6,22 +17,6 @@ export interface ToastOptions {
 }
 
 export class Toast {
-  private container: HTMLElement;
-
-  constructor() {
-    const existing = document.getElementById('toast-container');
-    if (existing) {
-      this.container = existing;
-    } else {
-      this.container = document.createElement('div');
-      this.container.id = 'toast-container';
-      this.container.className = 'toast-container';
-      this.container.setAttribute('aria-live', 'polite');
-      this.container.setAttribute('aria-atomic', 'true');
-      document.body.appendChild(this.container);
-    }
-  }
-
   error(message: string, duration = 3000): void {
     this.show({ message, type: 'error', duration });
   }
@@ -39,25 +34,6 @@ export class Toast {
   }
 
   private show(options: ToastOptions): void {
-    const toast = document.createElement('div');
-    toast.className = `toast toast-${options.type || 'info'}`;
-    toast.textContent = options.message;
-
-    this.container.appendChild(toast);
-
-    // Animate in
-    requestAnimationFrame(() => {
-      toast.classList.add('show');
-    });
-
-    // Remove after duration
-    setTimeout(() => {
-      toast.classList.remove('show');
-      setTimeout(() => {
-        toast.remove();
-      }, 300); // Wait for animation
-    }, options.duration);
+    showToast(options.message, options.type ?? 'info', options.duration ?? 3000);
   }
 }
-
-export const toast = new Toast();

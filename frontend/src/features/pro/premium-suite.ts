@@ -2674,8 +2674,16 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
             ]
           });
         }
-        if (status) status.textContent = `✓ Penalty ${penalty.toFixed(2)} dB · ${codec} ${bitrate}kbps`;
-        showToast(`Loudness Penalty: ${penalty.toFixed(2)} dB (${codec} ${bitrate}kbps).`, 'success', 3500);
+        // BUGFIX: antes `!= null` dejaba pasar NaN/"n/a" del backend → el status
+        // mostraba "✓ Penalty NaN dB" (y el widget "DR-NaN"). Solo se formatea
+        // lo finito; el resto cae a 'n/d'.
+        const fmt = (v: unknown, digits: number, unit: string): string =>
+          typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(digits)}${unit}` : 'n/d';
+        if (status) status.textContent = `✓ Penalty ${fmt(penalty, 2, ' dB')} · ${codec} ${bitrate}kbps`;
+        showToast(
+          `Loudness Penalty: ${fmt(penalty, 2, ' dB')} (${codec} ${bitrate}kbps).`,
+          Number.isFinite(penalty) ? 'success' : 'warning', 3500,
+        );
       } catch (err) {
         if (status) status.textContent = `❌ Error: Loudness Penalty falló`;
         LGMDM?.errors?.safeToast?.('Loudness Penalty', err);
@@ -2930,8 +2938,12 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
             genre_classification: String(json.genre_classification || 'Pop / Rock')
           });
         }
-        if (status) status.textContent = `✓ DR-${Number(json.dr_score).toFixed(1)} · LRA ${Number(json.lra).toFixed(1)} LU · ${json.genre_classification}`;
-        showToast(`DR Meter: DR-${Number(json.dr_score).toFixed(1)} · ${json.genre_classification}.`, 'success', 3500);
+        // BUGFIX: Number(undefined).toFixed() → "DR-NaN" en status y toast.
+        const drTxt = Number.isFinite(Number(json.dr_score)) ? Number(json.dr_score).toFixed(1) : 'n/d';
+        const lraTxt = Number.isFinite(Number(json.lra)) ? Number(json.lra).toFixed(1) : 'n/d';
+        const genreTxt = String(json.genre_classification || 'Pop / Rock');
+        if (status) status.textContent = `✓ DR-${drTxt} · LRA ${lraTxt} LU · ${genreTxt}`;
+        showToast(`DR Meter: DR-${drTxt} · ${genreTxt}.`, 'success', 3500);
       } catch (err) {
         if (status) status.textContent = `❌ Error: DR Meter falló`;
         LGMDM?.errors?.safeToast?.('DR Meter', err);

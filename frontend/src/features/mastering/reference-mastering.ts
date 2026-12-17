@@ -442,10 +442,14 @@ async function submitReferenceMasterJob(): Promise<void> {
 
   function updateMetrics(m: Record<string, unknown>): void {
     const set = (id: string, v: string): void => { const el = byId(id); if (el) el.textContent = v; };
-    set('rp-lufs', m.lufs_momentary != null ? (m.lufs_momentary as number).toFixed(1) + ' LUFS' : '--');
-    set('rp-peak', m.peak_db != null ? (m.peak_db as number).toFixed(1) + ' dBFS' : '--');
-    set('rp-rms', m.rms_db != null ? (m.rms_db as number).toFixed(1) + ' dB' : '--');
-    set('rp-corr', m.stereo_correlation != null ? (m.stereo_correlation as number).toFixed(2) : '--');
+    // BUGFIX: `!= null` dejaba pasar NaN/"n/a" del backend → "NaN LUFS" /
+    // "NaN dBFS" en vivo. Solo se formatea lo finito; el resto → '--'.
+    const fmt = (v: unknown, digits: number, unit: string): string =>
+      typeof v === 'number' && Number.isFinite(v) ? `${v.toFixed(digits)}${unit}` : '--';
+    set('rp-lufs', fmt(m.lufs_momentary, 1, ' LUFS'));
+    set('rp-peak', fmt(m.peak_db, 1, ' dBFS'));
+    set('rp-rms', fmt(m.rms_db, 1, ' dB'));
+    set('rp-corr', fmt(m.stereo_correlation, 2, ''));
   }
 
   function initAudioCtx(): AudioContext | null {
@@ -505,6 +509,11 @@ async function submitReferenceMasterJob(): Promise<void> {
   }
 
   let previewActive = false;
+  // BUGFIX: Stop no detenía los AudioBufferSourceNode ya agendados (se creaban
+  // sueltos y solo se desconectaban en onended) → la cola programada seguía
+  // sonando hasta 1 s después del Stop. Registro de fuentes vivas para
+  // cortarlas todas al parar el preview.
+  const liveSources = new Set<AudioBufferSourceNode>();
   const INITIAL_BUFFER_SEC = 0.30;
   const MIN_AHEAD_SEC = 0.15;
 
@@ -531,14 +540,19 @@ async function submitReferenceMasterJob(): Promise<void> {
     const now = actx.currentTime;
     if (refAudioState.playTime < now + MIN_AHEAD_SEC) refAudioState.playTime = now + INITIAL_BUFFER_SEC;
     src.start(refAudioState.playTime);
+    liveSources.add(src);
     // RP1: liberar el buffer del pool cuando el source termina — evita
     // entregar un buffer todavía en reproducción a un chunk nuevo.
-    src.onended = () => { src.disconnect(); releaseBuffer(buf); };
+    src.onended = () => { liveSources.delete(src); src.disconnect(); releaseBuffer(buf); };
     refAudioState.playTime += buf.duration;
   }
 
   function stopRefPreview(): void {
     previewActive = false;
+    // Detener la cola agendada de reproducción (bugfix M19): cortar todas las
+    // fuentes vivas para que "Stop" detenga de verdad.
+    liveSources.forEach((s) => { try { s.stop(); } catch { /* ya terminó */ } });
+    liveSources.clear();
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
@@ -1265,9 +1279,13 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
       </div>`;
   }).join('');
 
+  // BUGFIX: `lra.own_lra` viajaba crudo en el string (podía ser undefined/
+  // NaN del backend → "LRA undefined →…" o "12.3456789"). Formato fijo.
+  const fmtLra = (v: unknown): string =>
+    typeof v === 'number' && Number.isFinite(v) ? v.toFixed(1) : '--';
   const lraText = lra.applied
-    ? `LRA ${lra.own_lra} → acercado a ${lra.ref_lra} LU (ratio ${lra.ratio}:1)`
-    : `LRA propio: ${lra.own_lra ?? '--'} LU · referencia: ${lra.ref_lra ?? '--'} LU`;
+    ? `LRA ${fmtLra(lra.own_lra)} → acercado a ${fmtLra(lra.ref_lra)} LU (ratio ${fmtLra(lra.ratio)}:1)`
+    : `LRA propio: ${fmtLra(lra.own_lra)} LU · referencia: ${fmtLra(lra.ref_lra)} LU`;
 
   const loudnessBar = _matchBarRow('Loudness (LUFS)', ownAnalysis?.lufs as number, refAnalysis?.lufs as number, ' LUFS', 0.5, (v: number) => v.toFixed(1));
   const loudnessMatch = (rm.loudness_match as { adaptive?: boolean; source?: { perceived_lufs?: number; presence_correction_db?: number }; reference?: { perceived_lufs?: number; presence_correction_db?: number } }) || {};
