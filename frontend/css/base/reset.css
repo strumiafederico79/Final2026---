@@ -100,3 +100,17 @@ html {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Dim de foco de ventana (audio-ui: dim interface when unfocused) ──
+   body.lg-window-dim lo pone features/ui/focus-dim.ts al perder el foco de
+   la ventana. Graduado a la identidad "Consola grabada": sin grayscale(1)
+   (mataría el latón y las señales de medición) — leve desaturación. */
+body.lg-window-dim #app,
+body.lg-window-dim {
+  filter: saturate(0.88) brightness(0.97);
+  transition: filter 0.45s ease;
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.lg-window-dim #app,
+  body.lg-window-dim { filter: none; }
+}

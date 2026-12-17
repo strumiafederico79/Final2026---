@@ -72,6 +72,12 @@
   --ui-warm:        #e8a020;
   --ui-warm-soft:   #e7b15a;
   --ui-warm-bright: #f0b840;
+  /* Completan la familia cálida (bugfix P1-M3): warm-dark/warm-light/warm-rgb
+     no existían en ningún tema — pro-insert-rack y los alias de paleta
+     cyber-*-warm recibían indefinidos. */
+  --ui-warm-dark: #a8720c;
+  --ui-warm-light: #ffd77a;
+  --ui-warm-rgb: 232,160,32;
 
   --ui-accent-ghost: rgba(47,208,226,.07);
   --ui-accent2-ghost: rgba(155,124,232,.07);
@@ -239,6 +245,35 @@
   --ui-heading-warm: #d4c18d;
   --ui-text-warm: #fff9e6;
   --ui-text-on-accent: #1a1206;
+
+  /* Alias semánticos (bugfix A2-M3): pro-widgets-v2 consumía
+     --ui-warn-good/warn-warn/warn-bad, que NUNCA existieron (herencia sin
+     fallback). Apuntan a los semánticos reales. */
+  --ui-warn-good: var(--ui-good);
+  --ui-warn-warn: var(--ui-warn);
+  --ui-warn-bad: var(--ui-bad);
+
+  /* Etiquetas de laboratorio MIX-LAB (bugfix A2-M2): los widgets las
+     consumían sin definición previa en ningún tema. Son "pegatinas de mezcla"
+     de consola: superficie oscura + ink claro en todos los temas (como el VFD
+     del VU-meter). */
+  --lab-violet-fill: #2a1f3d;
+  --lab-violet-ink: #e8d9ff;
+  --lab-green-fill: #16301f;
+  --lab-green-ink: #c8f2d4;
+  --lab-yellow-fill: #3a2f0c;
+  --lab-yellow-ink: #ffe9a8;
+  --lab-red-fill: #3a1418;
+  --lab-red-ink: #ffccd2;
+  --lab-neutral-fill: var(--ui-surface-3);
+  --lab-neutral-ink: var(--ui-text);
+
+  /* Aliases por temperatura de las paletas cyber de widgets (bugfix A2-M7):
+     pro-widgets-v2 y pro-insert-rack consumen cyber-*-warm y nunca hubo defs
+     (caían a herencia). Apuntan a la familia cálida real. */
+  --cyber-blue-warm: var(--ui-warm);
+  --cyber-violet-warm: var(--ui-warm);
+  --cyber-amber-warm: var(--ui-warm-bright);
 }
 :root[data-theme="light"] {
   /* Light = "taller de día": aluminio claro cepillado (cálido) + latón.

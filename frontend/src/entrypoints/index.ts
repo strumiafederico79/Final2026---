@@ -63,6 +63,7 @@ import '../features/ai/assistant'; // AI panel: /ai/status, /ai/chat, /analysis 
 // audio-tap/master-console leen LGMDM.mixerEngine con ?. (null-safe).
 import '../features/theme/switcher';
 import '../features/ui/toast';
+import { initFocusDim } from '../features/ui/focus-dim';
 import '../features/presets/save'; // exposes window.saveCurrentPreset
 
 // Workspace navigation + layout.
