@@ -40,6 +40,7 @@ import './../../css/layout/responsive.css';
 // cuando la suite/widgets están cargados.
 
 import { validateSession, getSession } from '../features/auth/session';
+import { initUserBar } from '../features/auth/user-bar';
 import { USER_KEY } from '../core/api';
 import { lg } from '../core/lgmdm';
 import '../core/compat'; // browser compat check (wall si Chrome<108/Firefox<108/Opera<94) — must load FIRST
@@ -186,17 +187,27 @@ const _mockAuth = import.meta.env.DEV && (() => {
 
 async function boot(): Promise<void> {
   // WT1: skip validation in mockauth mode (session injected above).
-  if (_mockAuth) return;
+  if (_mockAuth) {
+    initUserBar();
+    return;
+  }
 
   // Login activo: sin sesión válida, a login.html (antes estaba desactivado
   // y la consola quedaba abierta sin usuario — los endpoints con sesión
   // real (ticket WS, panel admin, descargas autenticadas) fallaban callados).
   try {
     const ok = await validateSession();
-    if (!ok) window.location.replace('login.html');
+    if (!ok) {
+      window.location.replace('login.html');
+      return;
+    }
+    // Sesión confirmada → revelar la barra de usuario + cablear logout
+    // (antes el markup era muerto: sin forma de cerrar sesión).
+    initUserBar();
   } catch {
     window.location.replace('login.html');
   }
 }
 
+initFocusDim();
 void boot();

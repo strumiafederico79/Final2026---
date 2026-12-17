@@ -328,6 +328,30 @@ export function buildChainFamilyTabs(): void {
   r2Toggle = toggle;
   grouped = groupedMap;
   built = true;
+
+  // BUGFIX (estado inicial inconsistente): el tab activo marcaba "input" pero
+  // TODOS los nodos quedaban visibles — el body medía ~9.4k px (12 pantallas
+  // de scroll) y la pestaña "activa" era mentira. Aplicar la familia real:
+  // URL ?chain= (la persiste showFamily) → storage → 'input'.
+  const urlFamily = (() => {
+    try {
+      return new URL(window.location.href).searchParams.get('chain');
+    } catch {
+      return null;
+    }
+  })();
+  let initialFamily: ChainFamily = 'input';
+  if (isChainFamily(urlFamily)) {
+    initialFamily = urlFamily;
+  } else {
+    try {
+      const stored = storage.get(CHAIN_FAMILY_KEY);
+      if (isChainFamily(stored)) initialFamily = stored;
+    } catch {
+      /* storage */
+    }
+  }
+  showFamily(initialFamily);
 }
 
 // ── Teardown ──────────────────────────────────────────────────

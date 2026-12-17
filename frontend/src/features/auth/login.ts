@@ -1,6 +1,6 @@
 // login.ts — login page controller
 
-import { login, register, validateSession, clearSession } from './session';
+import { login, register, validateSession, clearSession, logout, getSession } from './session';
 
 const REDIRECT_TARGET = 'index.html';
 const SUBMIT_BUSY_TEXT = 'Ingresando…';
@@ -32,12 +32,53 @@ function redirect(): void {
   window.location.replace(REDIRECT_TARGET);
 }
 
+function showSessionBanner(who: string): void {
+  // BUGFIX (login "inactivo"): con sesión válida esta página se borraba sola
+  // (redirect silencioso) y, sin logout cableado en el header, no había forma
+  // de volver — el usuario veía el login "apagado". Ahora el login queda
+  // ACTIVO siempre: estado de sesión arriba con acciones, formulario usable
+  // abajo (cambiar de cuenta).
+  const card = document.querySelector('.auth-card');
+  if (!card || document.getElementById('sessionBanner')) return;
+  const banner = document.createElement('div');
+  banner.id = 'sessionBanner';
+  banner.className = 'session-banner';
+  banner.setAttribute('role', 'status');
+  const txt = document.createElement('span');
+  txt.className = 'session-banner-txt';
+  txt.textContent = who ? `Sesión activa: ${who}` : 'Sesión activa';
+  const actions = document.createElement('span');
+  actions.className = 'session-banner-actions';
+  const go = document.createElement('button');
+  go.type = 'button';
+  go.id = 'sessionGoConsole';
+  go.className = 'session-banner-go';
+  go.textContent = 'Ir a la consola';
+  go.addEventListener('click', () => redirect());
+  const out = document.createElement('button');
+  out.type = 'button';
+  out.id = 'sessionLogout';
+  out.className = 'session-banner-out';
+  out.textContent = 'Cerrar sesión';
+  out.addEventListener('click', () => {
+    void logout().finally(() => window.location.reload());
+  });
+  actions.appendChild(go);
+  actions.appendChild(out);
+  banner.appendChild(txt);
+  banner.appendChild(actions);
+  card.insertBefore(banner, card.firstChild);
+}
+
 async function handleExistingSession(): Promise<void> {
-  // If a valid session exists, redirect to the console. If the server is
-  // unreachable, stay on the login page (do NOT bypass auth).
+  // If a valid session exists, show the session state ON the login page (it
+  // stays usable — see showSessionBanner). On failure, validateSession already
+  // cleared the session if it was 401/403; if the server is unreachable, stay
+  // on the login page (do NOT bypass auth).
   const ok = await validateSession();
-  if (ok) redirect();
-  // On failure, validateSession already cleared the session if it was 401/403.
+  if (!ok) return;
+  const s = getSession();
+  showSessionBanner(s?.user?.name || s?.user?.email || '');
 }
 
 function initTabs(): void {

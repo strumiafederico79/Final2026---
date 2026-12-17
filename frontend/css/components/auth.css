@@ -322,3 +322,54 @@ body.login-page::before {
 /* FIX revisión: .js-required-* movido a css/components/base.css — index.ts
    importa base.css pero NO auth.css (solo login), así que el overlay
    <noscript> de la consola principal quedaba sin estilos. */
+
+/* ── Banner de sesión activa (login "activo": el estado se ve y se actúa) ──
+   bugfix: con cookie viva la página se borraba sola (redirect silencioso) y
+   no había forma de volver al login ni de cerrar sesión. */
+.session-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--mat-plate);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius);
+  box-shadow: var(--mat-raise);
+}
+.session-banner-txt {
+  font-family: var(--label);
+  font-size: var(--text-sm);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ui-heading-warm);
+  text-shadow: var(--engrave);
+}
+.session-banner-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.session-banner-go,
+.session-banner-out {
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--label);
+  font-size: var(--text-sm);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.session-banner-go {
+  background: var(--brass-plate);
+  color: var(--ui-text-on-accent);
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black);
+  box-shadow: var(--brass-bevel);
+}
+.session-banner-out {
+  background: transparent;
+  color: var(--ui-text-soft);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--mat-groove);
+}

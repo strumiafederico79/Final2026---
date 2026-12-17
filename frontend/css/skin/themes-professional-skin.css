@@ -254,22 +254,55 @@ body::before {
    5. CONTROLES & SLIDERS — mecanizado de precisión
    ───────────────────────────────────────────────────────────── */
 input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
   background: transparent !important;
 }
-input[type="range"]::-webkit-slider-runnable-track,
-input[type="range"]::-moz-range-track {
-  background: var(--ui-surface-3) !important;
+/* BUGFIX (sliders invisibles): cada pseudo va en su PROPIA regla — una lista
+   que mezcla ::-webkit-* y ::-moz-* se descarta ENTERA en cada motor (el
+   selector del otro motor es inválido y anula la lista completa), así que
+   track y thumb jamás se pintaban y los sliders de la cadena eran fantasma.
+   Geometría explícita (sin ella el thumb colapsa con appearance:none) y fill
+   cálido por --pct (el setter vive en sliders-ui). */
+input[type="range"]::-webkit-slider-runnable-track {
+  height: var(--lg-range-h, 4px);
+  background: linear-gradient(90deg,
+      var(--ui-warm) var(--pct, 0%),
+      var(--ui-surface-3) var(--pct, 0%)) !important;
   border: 1px solid var(--ui-border-2) !important;
   border-radius: var(--radius-pill) !important;
   box-shadow: var(--mat-groove) !important;
 }
-input[type="range"]::-webkit-slider-thumb,
-input[type="range"]::-moz-range-thumb {
+input[type="range"]::-moz-range-track {
+  height: var(--lg-range-h, 4px);
+  background: linear-gradient(90deg,
+      var(--ui-warm) var(--pct, 0%),
+      var(--ui-surface-3) var(--pct, 0%)) !important;
+  border: 1px solid var(--ui-border-2) !important;
+  border-radius: var(--radius-pill) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px !important;
+  height: 14px !important;
+  margin-top: calc((var(--lg-range-h, 4px) - 14px) / 2) !important;
+  border-radius: 50% !important;
   background: var(--brass-plate) !important;
   border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black) !important;
   box-shadow: var(--brass-bevel), 0 1px 3px rgba(0, 0, 0, .45) !important;
 }
-input[type="range"]:active::-webkit-slider-thumb,
+input[type="range"]::-moz-range-thumb {
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 50% !important;
+  background: var(--brass-plate) !important;
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+  box-shadow: var(--brass-bevel), 0 1px 3px rgba(0, 0, 0, .45) !important;
+}
+input[type="range"]:active::-webkit-slider-thumb {
+  background: var(--ui-warm-bright) !important;
+}
 input[type="range"]:active::-moz-range-thumb {
   background: var(--ui-warm-bright) !important;
 }
@@ -971,7 +1004,9 @@ input[type="range"]:active::-moz-range-thumb {
 .cd-controls input[type="range"] {
   background: transparent !important;
 }
-input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:hover::-webkit-slider-thumb {
+  background: var(--ui-warm-bright) !important;
+}
 input[type="range"]:hover::-moz-range-thumb {
   background: var(--ui-warm-bright) !important;
 }
