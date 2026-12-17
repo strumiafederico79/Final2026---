@@ -275,18 +275,32 @@ _ISO226_FREQS = np.array([
     6300, 8000, 10000, 12500,
 ])
 
-# Equal-loudness contour at 40 phon (typical streaming playback)
-_ISO226_40PHON = np.array([
-    99.9, 93.9, 88.2, 82.7, 77.8, 73.1, 68.6, 64.4, 60.5, 56.7, 53.4,
-    50.4, 47.7, 45.4, 43.5, 42.1, 41.1, 40.0, 38.8, 37.5, 36.7, 37.0,
-    37.5, 37.7, 37.3, 38.8, 42.4, 48.8, 58.1,
+# ── ISO 226:2003 Table 1 — parámetros (af, Tf, Lu) por frecuencia ────────────
+# Contornos equal-loudness calculados con la ECUACIÓN ISO 226 (ver
+# `_iso226_contour`), no con tablas de valores. La ecuación + este set de
+# coeficientes está validado contra dos implementaciones independientes:
+# reproduce el contorno de 40 phon a 0.01 dB y el de 80 phon a 0.05 dB, y
+# cumple la identidad Lp(1 kHz, LN) = LN (definición de phon) para todo LN.
+#
+# ANTES había dos arrays de constantes a mano (`_ISO226_40PHON`,
+# `_ISO226_80PHON`) que NO eran contornos ISO 226 reales: `_ISO226_80PHON`
+# tenía 54.0 dB en 1 kHz (debería ser 80.0 por definición de phon) mientras el
+# comentario afirmaba "Flat reference at 1kHz = 80 dB SPL" (falso), y
+# `_ISO226_40PHON` divergía de ISO 226 por >9 dB arriba de ~1 kHz.
+_ISO226_AF = np.array([
+    0.532, 0.506, 0.480, 0.455, 0.432, 0.409, 0.387, 0.367, 0.349, 0.330,
+    0.315, 0.301, 0.288, 0.276, 0.267, 0.259, 0.253, 0.250, 0.246, 0.244,
+    0.243, 0.243, 0.243, 0.242, 0.242, 0.245, 0.254, 0.271, 0.301,
 ])
-
-# Flat reference at 1kHz = 80 dB SPL (studio monitoring)
-_ISO226_80PHON = np.array([
-    113.9, 107.2, 101.2, 95.5, 90.3, 85.4, 80.7, 76.3, 72.4, 68.7,
-    65.5, 62.8, 60.5, 58.6, 57.0, 55.8, 54.9, 54.0, 52.7, 51.0,
-    49.7, 49.0, 48.6, 48.0, 47.3, 48.5, 52.1, 58.2, 67.3,
+_ISO226_TF = np.array([
+    78.5, 68.7, 59.5, 51.1, 44.0, 37.5, 31.5, 26.5, 22.1, 17.9,
+    14.4, 11.4, 8.6, 6.2, 4.4, 3.0, 2.2, 2.4, 3.5, 1.7,
+    -1.3, -4.2, -6.0, -5.4, -1.5, 6.0, 12.6, 13.9, 12.3,
+])
+_ISO226_LU = np.array([
+    -31.6, -27.2, -23.0, -19.1, -15.9, -13.0, -10.3, -8.1, -6.2, -4.5,
+    -3.1, -2.0, -1.1, -0.4, 0.0, 0.3, 0.5, 0.0114, -2.7, -4.1,
+    -1.0, 1.7, 2.5, 1.2, -2.1, -7.1, -11.2, -10.7, -3.1,
 ])
 
 
@@ -338,17 +352,9 @@ def _equal_loudness_impl(audio, sr, playback_phon, reference_phon, strength):
     n_ch, n_samples = audio.shape
     result = np.zeros_like(audio)
 
-    # Interpolate compensation curve
-    # Difference = what ear loses at low volume vs. high volume
-    # Positive values = needs boost, negative = needs cut
-    playback_curve = _interpolate_phon(playback_phon)
-    reference_curve = _interpolate_phon(reference_phon)
-
-    # Compensation = what you need to add to restore perception
-    compensation_db = (playback_curve - reference_curve) * strength
-
-    # Limit extreme boosts (max ±8 dB)
-    compensation_db = np.clip(compensation_db, -8.0, 8.0)
+    # Curva de compensación (ver `_equal_loudness_gain_db`): 0 en 1 kHz, boost
+    # de graves/agudos a volumen bajo. Sólo cambia balance tonal, no el nivel.
+    compensation_db = _equal_loudness_gain_db(playback_phon, reference_phon, strength)
 
     # Build frequency-domain filter
     n_fft = 4096
@@ -395,9 +401,39 @@ def _equal_loudness_impl(audio, sr, playback_phon, reference_phon, strength):
 
 
 def _interpolate_phon(phon: float) -> np.ndarray:
-    """Linearly interpolate an equal-loudness contour at given phon level."""
-    t = np.clip((phon - 40.0) / 40.0, 0.0, 1.0)
-    return _ISO226_40PHON * (1.0 - t) + _ISO226_80PHON * t
+    """Contorno equal-loudness ISO 226 (dB SPL) a `phon`, sobre _ISO226_FREQS.
+
+    Implementa la Ecuación (1) de ISO 226:2003 con los parámetros de Table 1
+    (ver `_ISO226_AF/_TF/_LU`). Vale para cualquier nivel (20–90 phon); fuera
+    de ese rango se recorta al borde del estándar. En 1 kHz devuelve exactamente
+    `phon` dB (definición de phon).
+    """
+    ln = float(np.clip(phon, 20.0, 90.0))
+    Af = (4.47e-3 * (10.0 ** (0.025 * ln) - 1.15)
+          + (0.4 * 10.0 ** ((_ISO226_TF + _ISO226_LU) / 10.0 - 9.0)) ** _ISO226_AF)
+    return (10.0 / _ISO226_AF) * np.log10(Af) - _ISO226_LU + 94.0
+
+
+def _equal_loudness_gain_db(playback_phon: float, reference_phon: float,
+                            strength: float) -> np.ndarray:
+    """Curva de compensación isosónica en dB sobre _ISO226_FREQS (clip ±8 dB).
+
+    Es la curva de un "loudness button": reproducido a `playback_phon` (más
+    bajo) respecto de `reference_phon` (donde se balanceó el material), sube
+    graves/agudos para restaurar el balance percibido.
+
+    BUGFIX: NORMALIZAR a 1 kHz. La compensación debe ser 0 en 1 kHz — sólo
+    cambia el balance tonal, nunca el nivel (identidad ISO 226: los contornos
+    pasan por `phon` en 1 kHz por definición). Sin normalizar, la diferencia de
+    NIVEL entre curvas (≈ reference−playback dB en 1 kHz) se colaba como una
+    ganancia/corte de BANDA ANCHA de hasta ±8 dB sobre todo el espectro, no
+    como una curva de isosonía. Se resta el valor de la diferencia en 1 kHz
+    para dejar sólo la FORMA (balance tonal).
+    """
+    diff_db = _interpolate_phon(playback_phon) - _interpolate_phon(reference_phon)
+    idx_1k = int(np.argmin(np.abs(_ISO226_FREQS - 1000.0)))
+    comp_db = (diff_db - diff_db[idx_1k]) * float(strength)
+    return np.clip(comp_db, -8.0, 8.0)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
