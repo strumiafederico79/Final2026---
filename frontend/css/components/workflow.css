@@ -431,3 +431,36 @@
       }
       /* ── Studio hero (sidebar) ── */
                         
+/* ── Tanda B (UI del reporte de matching por referencia) ──────────────────
+   .ref-quality-warn: banner del gate de calidad de la referencia (clipeada/
+   hot) — señal de advertencia honesta antes del score.
+   .ref-alt-link: variantes tonales descargables (botones: el CSP de
+   script-src 'self' prohíbe handlers inline). */
+.ref-quality-warn {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--ui-warn) 14%, var(--ui-surface));
+  border: 1px solid color-mix(in srgb, var(--ui-warn) 55%, transparent);
+  border-left: 3px solid var(--ui-warn);
+  border-radius: var(--radius-sm);
+  color: var(--ui-text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.ref-alt-link {
+  padding: 2px 10px;
+  background: var(--mat-plate);
+  color: var(--ui-heading-warm);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--mat-raise);
+  font-family: var(--label);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.ref-alt-link:hover {
+  background: var(--brass-plate);
+  color: var(--ui-text-on-accent);
+}

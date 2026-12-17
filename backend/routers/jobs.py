@@ -295,9 +295,20 @@ def create_jobs_router(*, jobs, sanitize_track_name, processed_dir: Optional[str
         return job
 
     @router.get("/download/{job_id}", tags=["Jobs"])
-    def download(job_id: str, name: Optional[str] = Query(None, description="Nombre del tema para el archivo descargado")):
+    def download(job_id: str, name: Optional[str] = Query(None, description="Nombre del tema para el archivo descargado"),
+                 variant: Optional[str] = Query(None, description="Variante tonal (warm/bright) del mastering por referencia")):
         job = _done_job_or_404(job_id)
-        output_path = job.get("result", {}).get("output_path")
+        if variant:
+            # Tanda B (premium_alt_versions REAL, cierre de circuito): las
+            # variantes tonales viven en result.alt_versions — sin este parámetro
+            # los archivos se generaban pero el usuario no podía descargarlos.
+            alts = job.get("result", {}).get("alt_versions") or []
+            pick = next((a for a in alts if a.get("profile") == variant), None)
+            output_path = (pick or {}).get("output_path")
+            if not output_path:
+                raise HTTPException(404, f"Variante '{variant}' no disponible")
+        else:
+            output_path = job.get("result", {}).get("output_path")
         if not output_path:
             raise HTTPException(410, "Result not available")
         if not os.path.exists(output_path):
@@ -305,7 +316,8 @@ def create_jobs_router(*, jobs, sanitize_track_name, processed_dir: Optional[str
         fmt = job.get("params", {}).get("output_format", "wav")
         mt = "audio/mpeg" if fmt == "mp3" else ("audio/flac" if fmt == "flac" else "audio/wav")
         track_name = sanitize_track_name(name)
-        return FileResponse(output_path, media_type=mt, filename=f"{track_name}.{fmt}")
+        suffix = f"-alt-{variant}" if variant else ""
+        return FileResponse(output_path, media_type=mt, filename=f"{track_name}{suffix}.{fmt}")
 
     @router.get("/report/{job_id}", tags=["Jobs"])
     def export_report(job_id: str):

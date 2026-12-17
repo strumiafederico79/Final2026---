@@ -928,6 +928,11 @@ function startReferencePolling(jobId: string): void {
         // n_fft} (spectrum_analysis_fft), no un array — tipado antes como number[].
         analysis_after?: { lufs?: number; fft_spectrum?: { frequencies_hz?: number[]; magnitudes_db?: number[]; n_fft?: number } };
         mix_advice_after?: Record<string, unknown>;
+        // Tanda B (UI del reporte): gate de calidad de la referencia, check de
+        // traducción mono y variantes tonales (premium real, backend 7a97c79).
+        reference_quality?: { clip_ratio?: number; true_peak_dbtp?: number; degraded?: boolean };
+        translation_check?: { applied?: boolean; degraded?: boolean; rho_before?: number; rho_after?: number };
+        alt_versions?: Array<{ profile?: string }>;
         error?: string;
       };
       if (data.status === 'queued') {
@@ -1014,7 +1019,12 @@ function startReferencePolling(jobId: string): void {
           window.showLoudnessMeter?.(lufs);
         }
         if (data.reference_match) {
-          renderReferenceMatch(data.reference_match, data.analysis_reference || {}, data.analysis_after || {});
+          renderReferenceMatch(data.reference_match, data.analysis_reference || {}, data.analysis_after || {}, {
+            jobId,
+            refQuality: data.reference_quality,
+            translation: data.translation_check,
+            altVersions: data.alt_versions,
+          });
         }
         window.renderAnalysisComparison?.(data.analysis_before || {}, data.analysis_after || {});
         if (data.analysis_reference?.fft_spectrum && data.analysis_after?.fft_spectrum) {
@@ -1219,7 +1229,17 @@ function renderReferenceAnalysisPanel(refAnalysis: Record<string, unknown> | und
   </details>`;
 }
 
-function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<string, unknown>, ownAnalysis: Record<string, unknown>): void {
+function renderReferenceMatch(
+  rm: Record<string, unknown>,
+  refAnalysis: Record<string, unknown>,
+  ownAnalysis: Record<string, unknown>,
+  extras?: {
+    jobId?: string | undefined;
+    refQuality?: { clip_ratio?: number; true_peak_dbtp?: number; degraded?: boolean } | undefined;
+    translation?: { applied?: boolean; degraded?: boolean; rho_before?: number; rho_after?: number } | undefined;
+    altVersions?: Array<{ profile?: string }> | undefined;
+  },
+): void {
   const panel = document.createElement('div');
   panel.className = 'ref-match-panel';
   const after = rm.after as { match_percent?: number } | undefined;
@@ -1295,9 +1315,33 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
   const tipsHtml = (report.tips || []).map((t) => `<li>${esc(t)}</li>`).join('');
   const issuesHtml = (report.issues || []).map((t) => `<li class="lgjs-s-6898f371">${esc(t)}</li>`).join('');
 
+  // ── Tanda B (UI del reporte): precisión medible, gate de referencia, ──────
+  // ── traducción mono y variantes tonales — antes solo existían en el JSON ──
+  const fe = rm.form_error_db as { mean?: number; max?: number } | undefined;
+  const fmtFe = (v: unknown): string =>
+    typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) : '--';
+  const precisionHtml = fe
+    ? `<div class="ref-match-step">Precisión de forma: <b>±${fmtFe(fe.mean)} dB</b> de error medio por banda (máx ${fmtFe(fe.max)} dB)</div>${rm.flat_gap ? '<div class="ref-match-step">Diferencia plana: se aplicó solo ganancia de loudness, sin EQ.</div>' : ''}`
+    : '';
+  const rq = extras?.refQuality;
+  const refQualityHtml = rq?.degraded
+    ? `<div class="ref-quality-warn" role="alert">⚠ <b>La referencia está degradada</b> (true peak ${esc(rq.true_peak_dbtp ?? '--')} dBTP · ${((rq.clip_ratio ?? 0) * 100).toFixed(3)}% de samples cortados): sus armónicos pueden haber inflado el matching de agudos y su dinámica aplastada empuja tu master al limitador. Para un match limpio, elegí una referencia sin clipping.</div>`
+    : '';
+  const tr = extras?.translation;
+  const translationHtml = tr?.applied
+    ? `<div class="ref-match-step">Compatibilidad mono: rho <b>${esc(tr.rho_before ?? '--')} → ${esc(tr.rho_after ?? '--')}</b> ${tr.degraded ? '⚠ <b>degradó</b> — en mono puede colapsar (bajá "Stereo blend")' : '✓ sin degradar'}</div>`
+    : '';
+  const alts = extras?.altVersions || [];
+  const altHtml = alts.length
+    ? `<div class="ref-match-step">Versiones alternativas: ${alts
+        .map((a) => `<button type="button" class="ref-alt-link" data-variant="${esc(a.profile ?? '')}">♪ ${esc(a.profile ?? '')}</button>`)
+        .join(' · ')}</div>`
+    : '';
+
   const limCeilDb = Math.max(0.01, Number(rm.limiter_ceiling ?? 0.95));
   panel.innerHTML = `
     <h3>🎯 Match con referencia</h3>
+    ${refQualityHtml}
     <div class="ref-match-score-row">
       <div class="ref-match-score-circle"><span class="score-num">${esc(pct)}%</span><span class="score-label">MATCH TONAL</span></div>
       <div class="match-stage-cols">${stageBars}</div>
@@ -1305,6 +1349,7 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
         ${report.overall_score !== undefined ? `<div class="lgjs-s-2db3fd7b">Puntaje inteligente general: <b>${esc(report.overall_score)}/100 (${esc(report.grade ?? '')})</b></div>` : ''}
       </div>
     </div>
+    ${precisionHtml ? `<div class="ref-match-steps">${precisionHtml}</div>` : ''}
     <div class="lgjs-s-01219b21">Loudness</div>
     ${loudnessBar}
     <div class="ref-match-steps">
@@ -1317,9 +1362,26 @@ function renderReferenceMatch(rm: Record<string, unknown>, refAnalysis: Record<s
     ${dynRows}
     <div class="lgjs-s-01219b21">Ancho estéreo por banda</div>
     ${stereoRows}
+    ${translationHtml ? `<div class="ref-match-steps">${translationHtml}</div>` : ''}
+    ${altHtml ? `<div class="ref-match-steps">${altHtml}</div>` : ''}
     ${issuesHtml ? `<ul class="lgjs-s-f5b25172">${issuesHtml}</ul>` : ''}
     ${tipsHtml ? `<ul class="lgjs-s-9211073b">${tipsHtml}</ul>` : ''}
   `;
+  // Descarga de variantes tonales (Tanda B): sin handlers inline — el CSP
+  // (script-src 'self') los bloquea. Mismo camino que el botón principal
+  // (downloadAuthenticated).
+  panel.querySelectorAll<HTMLButtonElement>('.ref-alt-link').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const variant = btn.dataset.variant || '';
+      const api = lgApi();
+      const url = `${api.apiBase()}/download/${extras?.jobId ?? ''}?variant=${encodeURIComponent(variant)}`;
+      void api.downloadAuthenticated?.(url, { filename: `reference-master-alt-${variant}.wav` })
+        .catch((e: unknown) => {
+          lg().errors?.handleClientError?.(e, 'No se pudo descargar la variante.', { context: 'reference-alt-download' });
+        });
+    });
+  });
+
   const detailHtml = renderReferenceAnalysisPanel(refAnalysis, ownAnalysis, rm);
   if (detailHtml) panel.insertAdjacentHTML('beforeend', detailHtml);
 

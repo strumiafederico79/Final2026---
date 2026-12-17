@@ -140,6 +140,18 @@ def create_job_runners(
                     version_name="reference_master",
                     format=str(params.get("output_format", "wav")).lower(),
                 )
+                # Tanda B (alt versions, cierre de circuito): registrar las
+                # variantes tonales también como exports del job.
+                for alt in (result.get("alt_versions") or []):
+                    alt_path = alt.get("output_path")
+                    if alt_path and os.path.exists(alt_path):
+                        jobs.add_export(
+                            job_id,
+                            f"alt_{alt.get('profile')}",
+                            alt_path,
+                            version_name=f"alt_{alt.get('profile')}",
+                            format=str(params.get("output_format", "wav")).lower(),
+                        )
             jobs.update_job(job_id, status="done", result=result, finished_at=time.time(), progress=100, stage="Completado")
             logger.info("Job %s (reference match) done: %s", job_id, result.get("output_path"))
         except (ValueError, RuntimeError) as e:
