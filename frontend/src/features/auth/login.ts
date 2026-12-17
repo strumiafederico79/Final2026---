@@ -86,6 +86,14 @@ function initTabs(): void {
         e.preventDefault();
         tabs[i - 1].focus();
         (tabs[i - 1] as HTMLButtonElement).click();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        tabs[0].focus();
+        (tabs[0] as HTMLButtonElement).click();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        tabs[tabs.length - 1].focus();
+        (tabs[tabs.length - 1] as HTMLButtonElement).click();
       }
     });
   });

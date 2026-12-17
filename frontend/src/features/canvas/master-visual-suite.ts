@@ -469,6 +469,13 @@ interface MetricsShape {
         // A1 (a11y-accessible-name): la unidad viaja en el anuncio del SR
         // (mismo patrón que reverb.ts) — "0.5 dB", no un "0.5" suelto.
         rotorEl.setAttribute("aria-valuetext", cfg.format(clamped));
+        // BUGFIX (a11y): el ARIA estático del markup declaraba rangos que NO
+        // coinciden con el dominio real del control (p.ej. rotorInputGain
+        // ±12 vs s-ingain ±24; rotorLimiterCeil min 0.1 vs s-ceiling min 0.5)
+        // y nadie los volvía a tocar → el SR anunciaba rangos falsos para
+        // siempre. Sincronizar min/max con la config real del knob.
+        rotorEl.setAttribute("aria-valuemin", String(cfg.min));
+        rotorEl.setAttribute("aria-valuemax", String(cfg.max));
       }
 
       if (inputEl) {
@@ -1471,6 +1478,20 @@ interface MetricsShape {
         masterArmed = !masterArmed;
         leverMaster.classList.toggle("active", masterArmed);
         ledMaster?.classList.toggle("active", masterArmed);
+      }, { signal });
+    }
+
+    // BUGFIX (a11y): levers (`role="switch"` focusables) y cubre-tapas eran
+    // click-only — Enter/Espacio sobre un div no sintetiza click, así que los
+    // interruptores de seguridad eran inoperables por teclado (y sin poder
+    // abrir la cubierta, la palanca quedaba bloqueada para el teclado).
+    for (const el of [coverClipper, coverMaster, leverClipper, leverMaster]) {
+      if (!el) continue;
+      el.addEventListener("keydown", (e: KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          el.click();
+        }
       }, { signal });
     }
   }

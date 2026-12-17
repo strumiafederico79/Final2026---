@@ -515,6 +515,16 @@ function _updateABUI(): void {
   const timeEl   = document.getElementById("abTimeReadout");
   const playEl   = document.getElementById("btnABPlay");
 
+  // BUGFIX (a11y): abProgressWrap es role="slider" pero aria-valuenow quedaba
+  // en 0 para siempre (solo se movía el width del div interno) — el SR
+  // anunciaba "0" aunque la posición cambie, y sin unidad de tiempo.
+  const wrapEl = document.getElementById("abProgressWrap");
+  if (wrapEl) {
+    wrapEl.setAttribute("aria-valuenow", String(Math.round(pct)));
+    const fmtAB = (s: number): string => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
+    wrapEl.setAttribute("aria-valuetext", dur > 0 ? `${fmtAB(pos)} / ${fmtAB(dur)}` : "sin audio");
+  }
+
   if (labelEl)  labelEl.textContent = label;
   if (labelEl)  labelEl.style.color = isMaster ? "var(--ui-accent)" : "var(--ui-muted)";
   if (toggleEl) toggleEl.textContent = toggleLabel;

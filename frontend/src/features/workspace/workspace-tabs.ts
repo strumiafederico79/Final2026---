@@ -78,6 +78,12 @@ function initWorkspaceTabs(): void {
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
         e.preventDefault();
         tabs[(i - 1 + tabs.length) % tabs.length].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        tabs[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        tabs[tabs.length - 1].focus();
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         setWorkspace(ws);

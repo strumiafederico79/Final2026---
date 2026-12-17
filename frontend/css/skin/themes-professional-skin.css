@@ -982,8 +982,8 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 .aircraft-toggle-lever:focus-visible {
-  outline: 2px solid var(--ui-warm);
-  outline-offset: 2px;
+  outline: 2px solid var(--ui-warm) !important;
+  outline-offset: 2px !important;
 }
 
 /* ── Cobertura de variantes (paridad con la skin anterior) ── */
@@ -1068,8 +1068,11 @@ input[type="range"]:hover::-moz-range-thumb {
 /* Foco de widgets de hardware (paridad con la skin anterior). */
 .knurled-rotor:focus-visible,
 .marconi-pointer:focus-visible {
-  outline: 2px solid var(--ui-warm);
-  outline-offset: 2px;
+  /* BUGFIX: la base de estos widgets declara `outline: none !important` — un
+     :focus-visible sin !important perdía por cascada y el foco de teclado era
+     invisible. Igualar el peso para que el anillo de foco exista. */
+  outline: 2px solid var(--ui-warm) !important;
+  outline-offset: 2px !important;
 }
 
 .param .val {

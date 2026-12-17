@@ -522,7 +522,7 @@
 <div class="param">
 <label for="s-lowshelf-freq">Low Shelf — Frecuencia</label>
 <span class="val" id="v-lowshelf-freq">100 Hz</span>
-<input id="s-lowshelf-freq" max="2000" min="20" step="10" type="range" value="100"/>
+<input id="s-lowshelf-freq" max="250" min="30" step="10" type="range" value="100"/>
 </div>
 <select aria-label="Modo de ecualización" class="select-full" id="s-eq-mode">
 <option selected="" value="iir">IIR — Zero Phase (por defecto)</option>
@@ -1523,7 +1523,7 @@
 </div>
 <div class="aircraft-switch-container">
   <div class="aircraft-switch-wrap" id="safetyClipperWrap">
-    <div class="safety-guard-cover" id="safetyCoverClipper" title="Cubierta de seguridad: Clic para abrir/cerrar">
+    <div class="safety-guard-cover" id="safetyCoverClipper" tabindex="0" role="button" aria-label="Cubierta de seguridad del clipper (Enter para abrir/cerrar)" title="Cubierta de seguridad: Clic para abrir/cerrar">
       <div class="safety-cover-stripe"></div>
       <span class="safety-cover-text">ARMED</span>
     </div>
@@ -2054,7 +2054,7 @@
 <button aria-label="A/B Original" class="lg-transport-btn" id="consoleABOriginal" type="button">ORIG</button>
 <button aria-label="Mostrar cadena" class="lg-transport-btn" id="consoleShowChain" type="button">CHAIN</button>
 <div class="aircraft-switch-wrap" id="safetyMasterWrap" title="Interruptor de Seguridad Hard Limiting">
-  <div class="safety-guard-cover" id="safetyCoverMaster" title="Cubierta de seguridad: Clic para abrir/cerrar">
+  <div class="safety-guard-cover" id="safetyCoverMaster" tabindex="0" role="button" aria-label="Cubierta de seguridad del limitador (Enter para abrir/cerrar)" title="Cubierta de seguridad: Clic para abrir/cerrar">
     <div class="safety-cover-stripe"></div>
     <span class="safety-cover-text">ARMED</span>
   </div>
@@ -2085,9 +2085,9 @@
 <span id="consoleLimiterReadout" class="sr-only">CEILING —</span>
 <span id="consoleCompGr" class="sr-only">GR — dB</span>
 <div class="lg-transport-status"><span class="lg-status-dot"></span><span id="consoleStatus" role="status">Listo para recibir audio</span></div>
-<div aria-live="polite" class="preview-audio" id="previewAudioWrap"></div>
-<div class="lg-transport-status"><span id="previewPanelStatus" role="status">Listo para procesar</span></div>
-<div class="lg-transport-status"><span id="previewStatus" role="status"></span><span id="previewActionStatus" role="status">Esperando archivo</span></div>
+<div class="preview-audio" id="previewAudioWrap"></div>
+<div class="lg-transport-status"><span id="previewPanelStatus">Listo para procesar</span></div>
+<div class="lg-transport-status"><span id="previewStatus"></span><span id="previewActionStatus">Esperando archivo</span></div>
 <div class="lg-transport-hint">SPACE · Play/Pause   ·   Ctrl+Shift+M · Master</div>
 </div>
 </section>

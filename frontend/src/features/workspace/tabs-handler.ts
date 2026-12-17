@@ -169,6 +169,18 @@ function initTabs(): void {
         if (!prev) return;
         prev.focus();
         if (prev.dataset.pane) selectTab(prev.dataset.pane);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        const first = tabs[0];
+        if (!first) return;
+        first.focus();
+        if (first.dataset.pane) selectTab(first.dataset.pane);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        const last = tabs[tabs.length - 1];
+        if (!last) return;
+        last.focus();
+        if (last.dataset.pane) selectTab(last.dataset.pane);
       }
     }, { signal });
   });

@@ -9,17 +9,23 @@ export interface Preset {
   params: Record<string, number | boolean | string>;
 }
 
-// Minimal slider-ID → param-key map (the full map lives in 03-presets.js).
-// We keep it small here; missing sliders are simply skipped at save time.
+// Slider-ID → param-key map (la fuente canónica de la UI es
+// lg().sliderIdToParam / PARAM_TO_ELEMENT; este mapa es el del persistidor).
+// BUGFIX: apuntaba a ids inexistentes (s-attack/s-release/s-make — los reales
+// son s-cattack/s-crelease/s-cmakeup) → esos 3 parámetros NUNCA se guardaban
+// (collectParams los salteaba en silencio). Y 's-ceiling' guarda un valor
+// LINEAL (0.5..1.0) bajo una clave *_db → al recargar el preset
+// applyPresetToUI lo interpretaba como dB (10^(0.99/20)=1.12 → clamped).
+// Ahora: clave 'limiter_ceiling' (lineal) + faltaban las bandas eq2/4/5.
 const SLIDER_ID_TO_PARAM: Record<string, string> = {
   's-ingain': 'input_gain_db',
   's-thresh': 'comp_threshold_db',
   's-ratio': 'comp_ratio',
-  's-attack': 'comp_attack_ms',
-  's-release': 'comp_release_ms',
-  's-make': 'comp_makeup_db',
+  's-cattack': 'comp_attack_ms',
+  's-crelease': 'comp_release_ms',
+  's-cmakeup': 'comp_makeup_db',
   's-width': 'stereo_width',
-  's-ceiling': 'limiter_ceiling_db',
+  's-ceiling': 'limiter_ceiling',
   's-satdrive': 'saturation_drive',
   's-clip-drive': 'clip_drive',
   's-hp': 'hp_freq',
@@ -28,9 +34,18 @@ const SLIDER_ID_TO_PARAM: Record<string, string> = {
   's-eq1gain': 'eq1_gain_db',
   's-eq1freq': 'eq1_freq',
   's-eq1q': 'eq1_q',
+  's-eq2gain': 'eq2_gain_db',
+  's-eq2freq': 'eq2_freq',
+  's-eq2q': 'eq2_q',
   's-eq3gain': 'eq3_gain_db',
   's-eq3freq': 'eq3_freq',
   's-eq3q': 'eq3_q',
+  's-eq4gain': 'eq4_gain_db',
+  's-eq4freq': 'eq4_freq',
+  's-eq4q': 'eq4_q',
+  's-eq5gain': 'eq5_gain_db',
+  's-eq5freq': 'eq5_freq',
+  's-eq5q': 'eq5_q',
   's-eq6gain': 'eq6_gain_db',
   's-eq6freq': 'eq6_freq',
   's-eq6q': 'eq6_q',
