@@ -10,14 +10,17 @@ Lets the caller describe a chain like::
     ]
 
 and get the cumulative result back as a single ``np.ndarray``. Implemented
-features (Sprint 4):
+features:
 
 - ``spectral_tilt`` — local first-order linear-tilt EQ.
-- ``phase_rotation`` — delegated to ``mastering.phase_rotation`` (TODO if absent).
+- ``phase_rotation`` — delegated to ``mastering.phase_rotation`` (implemented:
+  mastering.py ``phase_rotation``; the NotImplementedError guard below is only
+  a defensive fallback for builds where that function is absent).
 - ``saturation`` — delegated to ``mastering.harmonic_saturation``.
 
-Other features are intentionally TODOs and raise ``NotImplementedError``
-with a descriptive message so the chain caller can react gracefully.
+Other features are intentionally not implemented and raise
+``NotImplementedError`` with a descriptive message so the chain caller can
+react gracefully.
 """
 
 from __future__ import annotations
@@ -95,9 +98,13 @@ def _apply_phase_rotation(audio: np.ndarray, sr: int,
     import mastering  # local import keeps this module light on cold start
     fn = getattr(mastering, "phase_rotation", None)
     if fn is None:
+        # Guarda defensiva: `mastering.phase_rotation` SÍ está implementado en
+        # este branch (mastering.py) y este mensaje nunca se dispara acá. Antes
+        # decía "not implemented yet" (falso — era un TODO vencido). Sólo sería
+        # alcanzable en un build sin esa función.
         raise NotImplementedError(
-            "phase_rotation is a TODO in apply_feature_chain: "
-            "mastering.phase_rotation is not implemented yet"
+            "phase_rotation no está disponible en este build: "
+            "mastering.phase_rotation no existe (se esperaba en mastering.py)"
         )
     return fn(audio, sr, freq_hz=freq_hz, angle_deg=angle_deg, q=q)
 
@@ -148,8 +155,8 @@ def apply_feature_chain(audio: np.ndarray, sr: int,
         params = step.get("params", {}) or {}
         if feature not in _DISPATCH:
             raise NotImplementedError(
-                f"chain[{idx}] feature {feature!r} is a TODO in apply_feature_chain; "
-                f"supported features: {SUPPORTED_FEATURES}"
+                f"chain[{idx}] feature {feature!r} no está implementado en "
+                f"apply_feature_chain; features soportadas: {SUPPORTED_FEATURES}"
             )
         fn = _DISPATCH[feature]
         try:

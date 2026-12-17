@@ -80,6 +80,23 @@ Instala todas las dependencias indicadas por el proyecto:
 python -m pip install -r requirements.txt
 ```
 
+Para desarrollo (tests y checks de calidad) instala también las dependencias de
+`requirements-dev`:
+
+```bash
+python -m pip install -r requirements-dev.txt
+```
+
+Verifica que todo esté sano antes de seguir (mismos checks que corre el CI en
+cada push):
+
+```bash
+./lint.sh          # ruff (estilo) + mypy (tipos) + pytest
+# o por separado:
+python -m ruff check .
+python -m pytest tests/ -q
+```
+
 Crea un archivo `.env` con secretos nuevos y la dirección que usará el navegador. El comando pide el correo y la contraseña de administrador sin mostrar la contraseña mientras la escribes:
 
 ```bash
