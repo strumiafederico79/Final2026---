@@ -42,42 +42,47 @@
    ════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  --ui-bg: #070812;
-  --ui-surface: #0d1220;
-  --ui-surface-2: #12182a;
-  --ui-surface-3: #1a2340;
-  --ui-panel: rgba(255,255,255,.038);
-  --ui-panel-strong: rgba(255,255,255,.06);
-  --ui-border: rgba(155,92,255,.18);
-  --ui-border-2: rgba(255,255,255,.05);
-  --ui-border-strong: rgba(35,231,255,.32);
-  --ui-text: #f4f7ff;
-  --ui-text-soft: #c4ccda;
-  --ui-muted: #8995b0;
-  --ui-faint: #9aa4ba;
-  --ui-accent: #23e7ff;
-  --ui-accent-2: #9b5cff;
+  /* ── "Consola grabada" — chasis grafito + panel anodizado + latón héroe ──
+     Materiales de front-panel de gear de mastering: chasis grafito (#0c0e13),
+     placas anodizadas, hairlines de ensamble y latón grabado (--ui-warm*:
+     lettering, VU, marca). --ui-accent es SEÑAL DE MEDICIÓN (curvas, espectros,
+     foco de análisis), no chrome: el chrome se articula con latón. */
+  --ui-bg: #0c0e13;
+  --ui-surface: #151922;
+  --ui-surface-2: #1b202b;
+  --ui-surface-3: #232a38;
+  --ui-panel: rgba(255,255,255,.03);
+  --ui-panel-strong: rgba(255,255,255,.05);
+  --ui-border: rgba(255,255,255,.07);
+  --ui-border-2: rgba(255,255,255,.045);
+  --ui-border-strong: rgba(232,160,32,.30);
+  --ui-text: #edeff3;
+  --ui-text-soft: #c2c8d4;
+  --ui-muted: #8b93a3;
+  --ui-faint: #767e8f;
+  --ui-accent: #2fd0e2;
+  --ui-accent-2: #9b7ce8;
   --ui-good: #45f6b2;
   --ui-warn: #ffbd4a;
   --ui-warn-2: #d97706;
-  --ui-warn-glow: rgba(251, 191, 36, 0.15);
+  --ui-warn-glow: rgba(251, 191, 36, 0.12);
   --ui-danger: #ff4264;
 
-  /* ── Brand warm amber (studio brand identity, consistent across themes) ── */
+  /* ── Brand warm amber (latón de consola grabada — el material héroe) ── */
   --ui-warm:        #e8a020;
   --ui-warm-soft:   #e7b15a;
   --ui-warm-bright: #f0b840;
 
-  --ui-accent-ghost: rgba(35,231,255,.08);
-  --ui-accent2-ghost: rgba(155,92,255,.08);
-  --ui-surface-ghost: rgba(128,128,128,.06);
-  --ui-shadow: 0 16px 40px rgba(0,0,0,.34);
+  --ui-accent-ghost: rgba(47,208,226,.07);
+  --ui-accent2-ghost: rgba(155,124,232,.07);
+  --ui-surface-ghost: rgba(128,128,128,.05);
+  --ui-shadow: 0 16px 40px rgba(0,0,0,.4);
   --ui-font-display: 'Archivo', system-ui, sans-serif;
   --ui-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --ui-font-label: 'Archivo Narrow', 'Archivo', system-ui, sans-serif;
   --ui-heading-warm: #d4c18d;
   --ui-text-warm: #fff9e6;
-  --ui-text-on-accent: #071018;
+  --ui-text-on-accent: #1a1206;
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -184,70 +189,73 @@
 
 /* Legacy utility themes remain usable, but inherit the new semantic system. */
 :root[data-theme="dark"] {
-  --ui-bg: #0d1117;
-  --ui-surface: #131922;
-  --ui-surface-2: #1b2531;
-  --ui-surface-3: #243140;
-  --ui-panel: rgba(255,255,255,.035);
-  --ui-panel-strong: rgba(255,255,255,.06);
-  --ui-border: rgba(145,169,197,.14);
-  --ui-border-2: rgba(145,169,197,.24);
-  --ui-border-strong: rgba(77,196,255,.34);
-  --ui-text: #eff5fb;
-  --ui-text-soft: #cad5df;
-  --ui-muted: #8e9baa;
-  --ui-faint: #9aa4ae;
-  --ui-accent: #4ddcff;
-  --ui-accent-2: #9a7cff;
-  --ui-good: #50e09d;
-  --ui-warn: #ffc45c;
+  /* Dark = la "Consola grabada" canónica (mismos materiales que :root). */
+  --ui-bg: #0c0e13;
+  --ui-surface: #151922;
+  --ui-surface-2: #1b202b;
+  --ui-surface-3: #232a38;
+  --ui-panel: rgba(255,255,255,.03);
+  --ui-panel-strong: rgba(255,255,255,.05);
+  --ui-border: rgba(255,255,255,.07);
+  --ui-border-2: rgba(255,255,255,.045);
+  --ui-border-strong: rgba(232,160,32,.30);
+  --ui-text: #edeff3;
+  --ui-text-soft: #c2c8d4;
+  --ui-muted: #8b93a3;
+  --ui-faint: #767e8f;
+  --ui-accent: #2fd0e2;
+  --ui-accent-2: #9b7ce8;
+  --ui-good: #45f6b2;
+  --ui-warn: #ffbd4a;
   --ui-warn-2: #d97706;
-  --ui-warn-glow: rgba(255, 196, 92, 0.15);
-  --ui-danger: #ff6072;
-  --ui-accent-ghost: rgba(77,220,255,.08);
-  --ui-accent2-ghost: rgba(154,124,255,.08);
-  --ui-surface-ghost: rgba(128,128,128,.06);
+  --ui-warn-glow: rgba(251, 191, 36, 0.12);
+  --ui-danger: #ff4264;
+  --ui-accent-ghost: rgba(47,208,226,.07);
+  --ui-accent2-ghost: rgba(155,124,232,.07);
+  --ui-surface-ghost: rgba(128,128,128,.05);
   --ui-shadow: 0 16px 40px rgba(0,0,0,.4);
   --ui-heading-warm: #d4c18d;
   --ui-text-warm: #fff9e6;
-  --ui-text-on-accent: #071018;
+  --ui-text-on-accent: #1a1206;
 }
 :root[data-theme="light"] {
-  --ui-bg: #f3f5f7;
-  --ui-surface: #ffffff;
-  --ui-surface-2: #e9eef2;
-  --ui-surface-3: #dce4ea;
-  --ui-panel: rgba(0,0,0,.035);
-  --ui-panel-strong: rgba(0,0,0,.065);
-  --ui-border: rgba(18,32,44,.12);
-  --ui-border-2: rgba(18,32,44,.18);
-  --ui-border-strong: rgba(6,126,168,.30);
-  --ui-text: #16212b;
-  --ui-text-soft: #42515d;
+  /* Light = "taller de día": aluminio claro cepillado (cálido) + latón.
+     Nada de blanco puro: el chasis es metal claro de front-panel. */
+  --ui-bg: #e7e4dd;
+  --ui-surface: #f2efe9;
+  --ui-surface-2: #fbfaf7;
+  --ui-surface-3: #dcd8cf;
+  --ui-panel: rgba(0,0,0,.03);
+  --ui-panel-strong: rgba(0,0,0,.05);
+  --ui-border: rgba(28,25,18,.14);
+  --ui-border-2: rgba(28,25,18,.20);
+  --ui-border-strong: rgba(150,100,10,.40);
+  --ui-text: #211f1a;
+  --ui-text-soft: #4a463c;
   /* FIX revisión: --ui-muted subido de #677784 (4.6:1 con texto chico) a #55666f (~5.8:1 AA). */
-  --ui-muted: #55666f;
-  --ui-faint: #43535f;
-  --ui-accent: #087ca7;
-  --ui-accent-2: #5558bb;
-  --ui-good: #18885e;
-  --ui-warn: #b56b00;
-  --ui-warn-2: #8a5100;
-  --ui-warn-glow: rgba(181, 107, 0, 0.15);
-  --ui-danger: #c83d4b;
-  --ui-accent-ghost: rgba(8,124,167,.09);
-  --ui-accent2-ghost: rgba(85,88,187,.09);
-  --ui-surface-ghost: rgba(0,0,0,.04);
-  --ui-shadow: 0 14px 32px rgba(18,32,44,.10);
+  --ui-muted: #5d584c;
+  --ui-faint: #665f4e;
+  --ui-accent: #0b6f80;
+  --ui-accent-2: #5a55aa;
+  --ui-good: #16794f;
+  --ui-warn: #9a6400;
+  --ui-warn-2: #7a4e00;
+  --ui-warn-glow: rgba(154, 100, 0, 0.15);
+  --ui-danger: #b53340;
+  --ui-accent-ghost: rgba(11,111,128,.08);
+  --ui-accent2-ghost: rgba(90,85,170,.08);
+  --ui-surface-ghost: rgba(0,0,0,.035);
+  --ui-shadow: 0 14px 32px rgba(60,50,25,.14);
   /* FIX revisión M9 (agente 3): --shadow-* no se redeclaraban en light y el
      tema claro heredaba las sombras dark (rgba(0,0,0,.4-.5)) — demasiado
      duras sobre fondo claro. Mismas estructuras, alfa suave. */
-  --shadow-sm:    0 1px 3px rgba(18,32,44,.10);
-  --shadow:       0 4px 16px rgba(18,32,44,.10);
-  --shadow-elev:  0 8px 24px rgba(18,32,44,.12);
-  --shadow-modal: 0 16px 40px rgba(18,32,44,.15);
-  --ui-heading-warm: #7a6a42;
+  --shadow-sm:    0 1px 3px rgba(60,50,25,.10);
+  --shadow:       0 4px 16px rgba(60,50,25,.10);
+  --shadow-elev:  0 8px 24px rgba(60,50,25,.12);
+  --shadow-modal: 0 16px 40px rgba(60,50,25,.15);
+  --ui-heading-warm: #7a6020;
   --ui-text-warm: #3a2f1a;
-  --ui-text-on-accent: #ffffff;
+  --ui-text-on-accent: #1a1206;
 }
 
 /* Los overrides globales (html, body, body::before) viven en
