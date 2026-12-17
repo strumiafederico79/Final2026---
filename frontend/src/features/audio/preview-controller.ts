@@ -617,6 +617,11 @@ function onParameterEvent(event: Event): void {
 }
 
 function bindWorkspace(): void {
+  // BUGFIX (LOW: flag HMR muerto): 'previewControllerBound' se escribía como
+  // "HMR idempotency" pero NUNCA se leía → el guard era cosmético. Ahora
+  // protege de verdad el re-bind bajo HMR.
+  if ((lg() as Record<string, unknown>).previewControllerBound) return;
+  (lg() as Record<string, unknown>).previewControllerBound = true;
   if (wired) return;
   wired = true;
   const toggle = checkbox();
@@ -661,8 +666,6 @@ const wLGMDM = lg();
 wLGMDM.previewController = { ...((wLGMDM.previewController as Record<string, unknown>) || {}), ...previewControllerApi };
 (wLGMDM as Record<string, unknown>).previewWorkspace = { startPreview: start, stopPreview: stop };
 
-// HMR idempotency
-(wLGMDM as Record<string, unknown>).previewControllerBound = true;
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => { bindWorkspace(); }, { once: true, signal });

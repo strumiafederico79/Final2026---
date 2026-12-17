@@ -6,6 +6,7 @@ import { lgmdm } from '../../core/lgmdm';
 //
 
 import { SLIDERS_META, type SliderMetaEntry } from '../../data/sliders-meta';
+import { showToast } from '../../core/ui';
 import {
   EQ_FREQ_IDX_MAX,
   eqFreqPct,
@@ -23,6 +24,9 @@ export type Fmt = (v: unknown) => string;
 const F: Record<string, Fmt> = {
   signedDb: (v) => (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(1) + ' dB',
   signedDb2: (v) => (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(2) + ' dB',
+  // Adimensional con signo (amounts −1..+1: transient attack/sustain…) —
+  // bugfix LOW: iban con signedDb2 (les inventaba la unidad " dB").
+  signed2: (v) => (Number(v) >= 0 ? '+' : '') + Number(v).toFixed(2),
   db: (v) => {
     const n = Number(v);
     if (!Number.isFinite(n)) return '—';
@@ -244,7 +248,12 @@ sliderMenu.addEventListener('click', (e) => {
     }
   } else if (act === 'copy') {
     const text = actions.fmt(parseFloat(s.value));
-    try { void navigator.clipboard?.writeText(text); } catch (_) { /* portapapeles no disponible */ }
+    // BUGFIX (LOW: fallo en silencio): si el portapapeles no está disponible
+    // (contexto inseguro/permiso denegado) el menú se cerraba y punto — el
+    // usuario creía que había copiado. Feedback honesto.
+    void navigator.clipboard?.writeText(text)
+      .then(() => showToast('Valor copiado: ' + text, 'success', 1800))
+      .catch(() => showToast('No se pudo copiar (portapapeles no disponible).', 'warning', 2500));
     closeMenu();
     s.focus();
   } else if (act === 'paste') {
@@ -253,7 +262,10 @@ sliderMenu.addEventListener('click', (e) => {
         const text = await navigator.clipboard?.readText();
         const v = text ? parseTypedValue(text) : NaN;
         if (Number.isFinite(v)) actions.applyVal(v);
-      } catch (_) { /* permiso denegado */ }
+        else showToast('El texto del portapapeles no es un valor válido.', 'warning', 2500);
+      } catch (_) {
+        showToast('No se pudo leer el portapapeles (permiso denegado).', 'warning', 2500);
+      }
       closeMenu();
       s.focus();
     })();

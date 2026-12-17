@@ -1,4 +1,5 @@
 import type { JobId } from '../../core/state';
+import { formatParamValue } from '../ai/param-format';
 import { audioEngine } from '../../core/audio-engine';
 import { escapeHtml as escapeHtmlCore } from '../../core/ui';
 import { genUUID } from '../../core/utils';
@@ -96,23 +97,6 @@ function referenceState(): ReferenceStateObj {
 // no debe publicar estado ni re-agendarse).
 let referencePollSeq = 0;
 
-function formatParamValue(value: unknown, key: string): string {
-  if (typeof value !== 'number') return String(value);
-  // Unidades por SUFIJO/semántica del parámetro. BUGFIX: antes adivinaba por
-  // substring — `air`/`ceiling` los etiquetaba "Hz" (son dB), `width` "dB"
-  // (es multiplicador ×), `mb_sat_*_drive` "dB" (son fracciones 0..1 → %) y
-  // los *_db (gentle_ceiling_db, dynamics_margin_db…) quedaban sin unidad.
-  if (key.endsWith('_lufs') || key.includes('lufs')) return `${value.toFixed(1)} LUFS`;
-  if (key.includes('ratio')) return `${value.toFixed(1)}:1`;
-  if (key.includes('drive')) return `${(value * 100).toFixed(0)} %`;        // fracción 0..1
-  if (key === 'width' || key.includes('width')) return `${value.toFixed(2)} ×`;
-  if (key.includes('freq') || key.endsWith('_hz') || key === 'hp') return `${value} Hz`;
-  if (key.endsWith('_ms') || key === 'lrelease' || key.includes('attack') || key.includes('release')) {
-    return `${value} ms`;
-  }
-  if (key.endsWith('_db') || key === 'ceiling' || key === 'air') return `${value.toFixed(1)} dB`;
-  return String(value);   // adimensional (blend, cantidades sueltas…)
-}
 
 const REF_PARAM_LABELS: Record<string, string> = {
   eq_max_boost_db: 'EQ Boost máx',

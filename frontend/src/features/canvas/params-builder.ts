@@ -1,6 +1,7 @@
 // params-builder.ts — mastering params assembler
 
 import { byId, requireById } from '../../core/dom';
+import { formatParamEntry } from '../ai/param-format';
 import { lgmdm } from '../../core/lgmdm';
 import { escapeHtml } from '../../core/ui';
 // Sin ciclo: undo-redo no importa params-builder (usa window.applyPresetToUI).
@@ -739,30 +740,7 @@ import type { MasteringState } from '../editor/undo-redo';
         mb_stereo_high_crossover: "Cruce high (Hz)",
       };
       const DITHER_MODE_LABELS: Record<string, string> = { tpdf: "TPDF plano", high_shelf: "High-shelf", f_weighted: "F-weighted" };
-      function formatParamValue(v: unknown, key: string): string {
-        if (key === "dither_mode") {
-          return typeof v === 'string' ? (DITHER_MODE_LABELS[v] || v) : String(v);
-        }
-        if (Array.isArray(v)) {
-          if (key === "band_gains_array") {
-            const activas = v.filter((b) => b && b.gain_db && Math.abs(b.gain_db) > 0).length;
-            return `${v.length} bandas (${activas} con ganancia)`;
-          }
-          return `${v.length} elementos`;
-        }
-        const n = parseFloat(String(v));
-        if (key && key.includes("ratio") && !Number.isNaN(n)) return `Ratio ${n.toFixed(1)}:1`;
-        if (key && key.includes("threshold_db") && !Number.isNaN(n)) return `Threshold ${lgmdm().formatters?.formatDbValue(n) ?? n.toFixed(1) + ' dB'}`;
-        if (key && key.includes("attack_ms") && !Number.isNaN(n)) return `Attack ${n.toFixed(1)} ms`;
-        if (key && key.includes("release_ms") && !Number.isNaN(n)) return `Release ${Math.round(n)} ms`;
-        if (key && key.includes("makeup_db") && !Number.isNaN(n))
-          return `Makeup ${n >= 0 ? "+" : ""}${n.toFixed(1)} dB`;
-        if (v === true) return "Sí";
-        if (v === false) return "No";
-        if (v === "" || v == null) return "—";
-        return String(v);
-      }
-
+      
       function renderParamsPreview(
         paramsObj: Record<string, string | boolean | number>,
         {
@@ -791,7 +769,7 @@ import type { MasteringState } from '../editor/undo-redo';
           if (!items.length) return;
           html += `<div class="pp-group"><div class="pp-group-title">${escapeHtml(group.title)}</div><div class="pp-grid">`;
           items.forEach((k) => {
-            html += `<div class="pp-item"><span>${escapeHtml((PARAM_LABELS as Record<string, string>)[k] || k)}</span><span>${escapeHtml(formatParamValue(paramsObj[k], k))}</span></div>`;
+            html += `<div class="pp-item"><span>${escapeHtml((PARAM_LABELS as Record<string, string>)[k] || k)}</span><span>${escapeHtml(formatParamEntry(paramsObj[k], k))}</span></div>`;
           });
           html += `</div></div>`;
         });

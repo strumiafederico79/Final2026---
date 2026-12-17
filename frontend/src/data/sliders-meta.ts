@@ -57,8 +57,8 @@ export const SLIDERS_META = Object.freeze([
   { id: "s-mb-sw-low", vid: "v-mb-sw-low", fmt: "multi" },
   { id: "s-mb-sw-mid", vid: "v-mb-sw-mid", fmt: "multi" },
   { id: "s-mb-sw-high", vid: "v-mb-sw-high", fmt: "multi" },
-  { id: "s-tatt", vid: "v-tatt", fmt: "signedDb2" },
-  { id: "s-tsus", vid: "v-tsus", fmt: "signedDb2" },
+  { id: "s-tatt", vid: "v-tatt", fmt: "signed2" },   // amount −1..+1 (no dB)
+  { id: "s-tsus", vid: "v-tsus", fmt: "signed2" },   // amount −1..+1 (no dB)
   { id: "s-satdrive", vid: "v-satdrive", fmt: "pct" },
   { id: "s-satmix", vid: "v-satmix", fmt: "pct" },
   { id: "s-mgain", vid: "v-mgain", fmt: "signedDb" },

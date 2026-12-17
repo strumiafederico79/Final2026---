@@ -756,6 +756,12 @@ function wireTitlebarDrag(shell: HTMLElement): void {
 }
 
 function resetAll(root: HTMLElement): void {
+  // BUGFIX (A1-M3: resets destructivos sin confirmación ni undo): "Reset all"
+  // reactivaba TODAS las cards del rack de golpe, sin vuelta atrás. Gated con
+  // confirmación honesta (mismo criterio que los borrados destructivos).
+  // TODO(design): snapshot del estado del rack para undo real (el undo actual
+  // es de parámetros de la cadena, no de los estados de insert del rack).
+  if (!confirm('¿Reactivar todas las etapas del rack? (se pierde el estado actual de bypass)')) return;
   root.querySelectorAll<HTMLElement>('.pir-card').forEach((c) => {
     c.dataset.state = 'active';
     const bp = c.querySelector<HTMLElement>('[data-role="bypass"]');

@@ -481,7 +481,8 @@
 .ms-control-label--compact { font-size: var(--text-md); }
 .ms-control-label--grid { display: grid; gap: 2px; }
 .ms-control-label--makeup { color: var(--ui-accent); }
-.ms-control-label--preview { color: var(--ui-muted); font-style: italic; }
+/* bugfix LOW: italic sintético (Archivo no se self-hostea en italic) → lettering. */
+.ms-control-label--preview { color: var(--ui-muted); letter-spacing: .08em; }
 .ms-control-label--spaced { letter-spacing: 0.12em; }
 
 /* ── margin utility extras ── */

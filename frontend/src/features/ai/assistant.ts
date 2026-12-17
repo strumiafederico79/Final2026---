@@ -1,4 +1,6 @@
 import { lg } from '../../core/lgmdm';
+import { formatParamValue } from './param-format';
+export { formatParamValue };
 // features/ai/assistant.ts — Asistente de IA (estilo LANDR AI).
 //
 // FIX vs aporte: `/analysis/analyze` corregido a `/analysis` (matchea backend).
@@ -104,27 +106,6 @@ function aiCurrentPlatform(): string | null {
   return sel && sel.value ? sel.value : null;
 }
 
-function formatParamValue(value: unknown, key: string): string {
-  if (typeof value !== 'number') return String(value);
-  // BUGFIX (ai-schema-from-instance + R7-A2): unidades por sufijo/semántica —
-  // antes: ceiling → " Hz" (es techo de limitador, dB), saturation_drive →
-  // " dB" (es fracción 0..1 → %, igual que su widget), target_peak /
-  // limiter_ceiling / eq*_q → SIN unidad. Los adimensionales van con número
-  // sin unidad inventada.
-  if (key.includes('lufs') || key.includes('loudness_target')) return `${value.toFixed(1)} LUFS`;
-  if (key.endsWith('_q')) return `Q ${value.toFixed(2)}`;                 // unidad protegida
-  if (key.includes('drive')) return `${Math.round(value * 100)} %`;        // fracción 0..1
-  if (key.includes('ratio')) return `${value.toFixed(1)}:1`;
-  if (key.includes('width')) return `${value.toFixed(2)} ×`;
-  if (key.endsWith('_ms')) return `${value} ms`;
-  if (key.includes('freq') || key.endsWith('_hz') || key === 'hp' || key === 'hp_cutoff') {
-    return `${value} Hz`;
-  }
-  if (key.endsWith('_db') || key === 'air' || key === 'ceiling' || key === 'target_peak') {
-    return `${value.toFixed(1)} dB`;
-  }
-  return String(value);   // adimensional (thresholds 0..1, blend…)
-}
 
 function paramLabel(key: string): string {
   return PARAM_LABELS[key] ?? key.replace(/_/g, ' ');
