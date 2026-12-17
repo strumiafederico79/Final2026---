@@ -5571,7 +5571,8 @@ def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires
                                     smoothness_weight: float = 0.15,
                                     l2_weight: float = 0.02,
                                     iters: int = 300, lr: float = 0.08,
-                                    smooth_window: int = 3) -> list:  # FIX B1
+                                    smooth_window: int = 3,          # FIX B1
+                                    blend: float = 1.0) -> list:
     """Alternativa DDSP a compute_reference_eq_curve(): en vez de estimar la
     curva de ganancias con una fórmula cerrada (resta + suavizado gaussiano +
     soft-clip, todo en un solo paso), la resuelve por DESCENSO DE GRADIENTE
@@ -5607,7 +5608,7 @@ def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires
             src_bands_multires.get(4096, next(iter(src_bands_multires.values()))),
             ref_bands_multires.get(4096, next(iter(ref_bands_multires.values()))),
             freqs_hz, max_boost_db=max_boost_db, max_cut_db=max_cut_db,
-            smooth_window=smooth_window)
+            blend=blend, smooth_window=smooth_window)
 
     # FIX B1: en la rama torch la suavidad vive en la pérdida; se escala el
     # peso linealmente con la ventana pedida (3 = default histórico).
@@ -5666,8 +5667,22 @@ def compute_reference_eq_curve_ddsp(src_bands_multires: dict, ref_bands_multires
 
     with torch.no_grad():
         final_gain = (center + torch.tanh(raw_gain) * half_range)
-        final_gain = final_gain - final_gain.mean()
+        # BUGFIX (el EQ de matching invertía la corrección): había una línea
+        # `final_gain = final_gain - final_gain.mean()` que BORRABA el offset
+        # global de la curva — si la mezcla le falta un +3 dB planos respecto de
+        # la referencia (gap espectro-plano, lo normal entre mezcla sin master y
+        # master comercial), la curva óptima es +3 plana y esta línea la anulaba
+        # a cero, dejando solo el "tilt" diferencial. Medido sobre un render
+        # real: gap de -3 dB planos → salida con +5 dB en bajos y -2 dB en
+        # agudos (solo la forma, sin el offset) = sonido "con los bajos inflados
+        # y sin aire". El offset DC de la curva ES parte de la corrección.
         final_gain = torch.clamp(final_gain, max_cut_db, max_boost_db)
+        # eq_match_blend (antes ignorado por completo en ddsp): la curva óptima
+        # se aplica solo en su fracción `blend` (mismo contrato que heuristic),
+        # dejando carácter del propio track.
+        if blend != 1.0:
+            final_gain = final_gain * float(np.clip(blend, 0.0, 1.0))
+            final_gain = torch.clamp(final_gain, max_cut_db, max_boost_db)
 
     gains = final_gain.cpu().numpy().tolist()
     return [(float(f), float(g)) for f, g in zip(freqs_hz, gains)]
@@ -5771,12 +5786,13 @@ def compute_ms_eq_curves(audio: np.ndarray, sr: int,
         ref_mid_mr  = spectral_energy_at_bands_multires(_to2d(ref_mid),  sr, band_edges)
         src_side_mr = spectral_energy_at_bands_multires(_to2d(src_side), sr, band_edges)
         ref_side_mr = spectral_energy_at_bands_multires(_to2d(ref_side), sr, band_edges)
+        # blend ahora sí viaja a ddsp (antes se ignoraba en este branch).
         curve_mid  = compute_reference_eq_curve_ddsp(src_mid_mr,  ref_mid_mr,  centers,
                                                       max_boost_db=max_boost_db, max_cut_db=max_cut_db,
-                                                      smooth_window=smooth_window)
+                                                      smooth_window=smooth_window, blend=blend)
         curve_side = compute_reference_eq_curve_ddsp(src_side_mr, ref_side_mr, centers,
                                                       max_boost_db=max_boost_db, max_cut_db=max_cut_db,
-                                                      smooth_window=smooth_window)
+                                                      smooth_window=smooth_window, blend=blend)
     else:
         src_mid_b  = spectral_energy_at_bands(_to2d(src_mid),  sr, band_edges)
         ref_mid_b  = spectral_energy_at_bands(_to2d(ref_mid),  sr, band_edges)
@@ -5856,10 +5872,13 @@ def iterative_eq_matching(audio: np.ndarray, sr: int,
         if str(eq_fit_method).lower() == "ddsp":
             src_mr = spectral_energy_at_bands_multires(result, sr, band_edges)
             ref_mr = spectral_energy_at_bands_multires(ref_audio, ref_sr, band_edges)
+            # blend de la schedule viaja también a ddsp (antes se ignoraba y cada
+            # pasada aplicaba la curva completa).
             curve = compute_reference_eq_curve_ddsp(src_mr, ref_mr, centers,
                                                      max_boost_db=max_boost_db,
                                                      max_cut_db=max_cut_db,
-                                                     smooth_window=smooth_window)
+                                                     smooth_window=smooth_window,
+                                                     blend=blend)
         else:
             curve = compute_reference_eq_curve(src_bands, ref_bands, centers,
                                                max_boost_db=max_boost_db,
@@ -7075,7 +7094,8 @@ def process_audio_with_reference(
         curve = compute_reference_eq_curve_ddsp(src_bands_multires, ref_bands_multires, centers,
                                                  max_boost_db=eq_max_boost_db,
                                                  max_cut_db=eq_max_cut_db,
-                                                 smooth_window=eq_smooth_window)
+                                                 smooth_window=eq_smooth_window,
+                                                 blend=eq_match_blend)
     else:
         curve = compute_reference_eq_curve(src_bands_db, ref_bands_db, centers,
                                            max_boost_db=eq_max_boost_db,
@@ -7252,13 +7272,27 @@ def process_audio_with_reference(
     # ── 5. Punch / transientes: matching por densidad de onsets y crest ───
     # ── Usa transient_shaper calibrado contra la referencia. Solo actúa   ──
     # ── si hay brecha significativa en densidad o crest factor global.    ──
-    transient_meta = {"applied": False}
+    # BUGFIX (doble corrección + KeyError): (a) las métricas propias se medían
+    # sobre analysis_before (audio CRUDO) pero la etapa corre sobre el audio YA
+    # corregido por el EQ — corregía dos veces lo mismo. Medición residual.
+    # (b) con match_transient=False el reporte leía transient_meta["own_density"]
+    # → KeyError → pre-popular el meta SIEMPRE (fix de crash latente).
+    _mono_now = audio.mean(axis=0) if audio.ndim == 2 else audio
+    own_density = transient_density(_mono_now, sr)
+    ref_density = analysis_reference.get("transient_density", 0.0)
+    _rms_now = float(np.sqrt(np.mean(_mono_now ** 2)))
+    _peak_now = float(np.max(np.abs(_mono_now)))
+    own_crest_db = float(20.0 * np.log10(_peak_now + 1e-9) - 20.0 * np.log10(_rms_now + 1e-9))
+    ref_crest_db = analysis_reference.get("crest_factor_db", 0.0)
+    transient_meta = {
+        "applied": False,
+        "own_density": round(own_density, 3),
+        "ref_density": round(ref_density, 3),
+        "own_crest_db": round(own_crest_db, 2),
+        "ref_crest_db": round(ref_crest_db, 2),
+    }
     _report(progress_cb, 63, "Igualando punch/transientes contra la referencia")
     if match_transient:
-        own_density = analysis_before.get("transient_density", 0.0)
-        ref_density = analysis_reference.get("transient_density", 0.0)
-        own_crest_db = analysis_before.get("crest_factor_db", 0.0)
-        ref_crest_db = analysis_reference.get("crest_factor_db", 0.0)
         audio, transient_meta = match_transient_punch(
             audio, sr,
             own_density=own_density, ref_density=ref_density,
@@ -7272,12 +7306,19 @@ def process_audio_with_reference(
     sub_meta = {"applied": False}
     _report(progress_cb, 68, "Ajustando perfil de sub-graves contra la referencia")
     if match_sub_bass:
-        own_spectrum  = analysis_before.get("spectrum", {})
-        ref_spectrum  = analysis_reference.get("spectrum", {})
-        own_sub_db  = own_spectrum.get("sub_bass", -60.0)
-        ref_sub_db  = ref_spectrum.get("sub_bass", -60.0)
-        own_bass_db = own_spectrum.get("bass", -60.0)
-        ref_bass_db = ref_spectrum.get("bass", -60.0)
+        # BUGFIX (doble corrección): las brechas se medían sobre analysis_before
+        # (audio CRUDO) pero la etapa corre tras el EQ de matching, que ya
+        # corrigió parte de ese desbalance → se corregía dos veces. Medición
+        # residual sobre el audio actual, con el MISMO método para ambos lados
+        # (las unidades absolutas difieren de analyze_audio; solo importa el
+        # GAP y este es consistente).
+        _sub_edges = [(20.0, 80.0), (80.0, 250.0)]
+        _own_2b = spectral_energy_at_bands(audio, sr, _sub_edges)
+        _ref_2b = spectral_energy_at_bands(ref_audio, ref_sr, _sub_edges)
+        own_sub_db  = _own_2b[0]
+        own_bass_db = _own_2b[1]
+        ref_sub_db  = _ref_2b[0]
+        ref_bass_db = _ref_2b[1]
         audio, sub_meta = match_sub_bass_profile(
             audio, sr,
             own_sub_db=own_sub_db, ref_sub_db=ref_sub_db,
@@ -7291,7 +7332,12 @@ def process_audio_with_reference(
     desser_meta = {"applied": False}
     _report(progress_cb, 72, "Calibrando de-esser contra referencia")
     if match_desser:
-        src_sibilance = analysis_before.get("sibilance", {})
+        # BUGFIX (doble corrección): la sibilancia propia se medía sobre
+        # analysis_before (audio crudo) pero el de-esser corre tras el EQ, que
+        # ya puede haber corregido esa región → doble corrección. Medición
+        # residual sobre el audio actual (mismo método que la ref: la función
+        # detect_sibilance que usa analyze_audio).
+        src_sibilance = detect_sibilance(audio, sr)
         ref_sibilance = analysis_reference.get("sibilance", {})
         audio, desser_meta = match_desser_calibrated(
             audio, sr,
@@ -7346,7 +7392,13 @@ def process_audio_with_reference(
     # -12, el resultado se frena en -12, no en -6.
     loudness_gain_db = 0.0
     loudness_match_meta = {"mode": "standard_lufs", "adaptive": False}
-    if match_loudness:
+    # BUGFIX (target LUFS ignorado): el bloque entero estaba tras
+    # `if match_loudness:` — con "Match loudness" desactivado pero "Target LUFS"
+    # fijo elegido (el caso real: match_loudness=false + loudness_target_lufs=-14
+    # → el render salió a -12.8 LUFS libre, sin respetar ni el target ni el
+    # techo max_target_lufs). Un target fijo ORDENA el loudness aunque no se
+    # quiera igualar el de la referencia.
+    if match_loudness or loudness_target_lufs is not None:
         if loudness_target_lufs is not None:
             # Modo fijo: ignora el loudness de la referencia por completo.
             # Igual respeta max_target_lufs como techo de seguridad.
