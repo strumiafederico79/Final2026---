@@ -1522,10 +1522,13 @@ input[type="range"]:hover::-moz-range-thumb {
   width: 100% !important;
   height: auto !important;
 }
+/* BUGFIX (esquina: el "-24 dB" pisaba al "20kHz" de la escala de
+   frecuencias): el eje dB terminaba a la altura de la última fila de labels.
+   El eje sube por encima de la línea de frecuencias completa. */
 .eq-chain-grid {
   position: absolute;
   top: 6px;
-  bottom: 1.5em;
+  bottom: 2em;
   right: 8px;
   display: flex;
   /* column-reverse: -24 dB abajo → +24 arriba, igual que yOf() del draw */

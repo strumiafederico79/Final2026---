@@ -63,7 +63,7 @@
 <p>
  Arrastrá tu audio aquí
  <br/>
-<small>WAV · MP3 · FLAC · OGG · AIFF — máx <span data-lgmdm-max-file-mb=""></span> MB</small>
+<small>WAV · MP3 · FLAC · OGG · AIFF · máx <span data-lgmdm-max-file-mb=""></span> MB</small>
 </p>
 <!-- FIX revisión: div #uppyPicker eliminado (Uppy nunca cargado; quedaba un hueco vacío). -->
 <div class="file-name" id="fileName"></div>
@@ -142,7 +142,7 @@
 <label for="s-platform">Objetivo de loudness (plataforma)</label>
 </div>
 <select aria-label="Plataforma o destino de loudness" class="select-full" id="s-platform">
-<option value="">— Manual —</option>
+<option value="">Manual</option>
 <option value="spotify">Spotify (−14 LUFS)</option>
 <option value="youtube">YouTube (−14 LUFS)</option>
 <option value="apple_music">Apple Music (−16 LUFS)</option>
@@ -446,7 +446,7 @@
 <!-- Preview en tiempo real con referencia -->
 <div class="hidden-panel mt-lg" id="refPreviewPanel">
 <div class="section-title-row section-title-row--compact">
-<span class="note-mini">Preview en tiempo real — seg. 40–50</span>
+<span class="note-mini">Preview en tiempo real · seg. 40–50</span>
 <button class="btn btn-tertiary" id="btnRefPreviewStop" type="button">Stop</button>
 </div>
 <!-- Métricas en tiempo real -->
@@ -516,18 +516,18 @@
 <div data-chain-family="eq" class="control-card">
 <h3 class="section-label space-top-sm">Modo EQ</h3>
 <div class="param">
-<label for="s-lowshelf">Calidez / Cuerpo — Low Shelf Gain</label>
+<label for="s-lowshelf">Calidez / Cuerpo · Low Shelf Gain</label>
 <span class="val" id="v-lowshelf">0 dB</span>
 <input id="s-lowshelf" max="12" min="-12" step="0.5" type="range" value="0"/>
 </div>
 <div class="param">
-<label for="s-lowshelf-freq">Low Shelf — Frecuencia</label>
+<label for="s-lowshelf-freq">Low Shelf · Frecuencia</label>
 <span class="val" id="v-lowshelf-freq">100 Hz</span>
 <input id="s-lowshelf-freq" max="250" min="30" step="10" type="range" value="100"/>
 </div>
 <select aria-label="Modo de ecualización" class="select-full" id="s-eq-mode">
-<option selected="" value="iir">IIR — Zero Phase (por defecto)</option>
-<option value="linear_phase">FIR — Fase Lineal</option>
+<option selected="" value="iir">IIR · Zero Phase (por defecto)</option>
+<option value="linear_phase">FIR · Fase Lineal</option>
 </select>
 <div class="param">
 <label for="s-lp-taps">FIR Taps (fase lineal)</label>
@@ -1024,12 +1024,12 @@
 </div>
 <div class="eq-curve-wrap"><canvas id="eqCurveCanvas" aria-label="Curva de ecualización" width="800" height="200"></canvas></div>
 <div class="param">
-<label for="s-air">Air / Brillo — High Shelf Gain</label>
+<label for="s-air">Air / Brillo · High Shelf Gain</label>
 <span class="val" id="v-air">+2 dB</span>
 <input id="s-air" max="12" min="-12" step="0.5" type="range" value="2"/>
 </div>
 <div class="param">
-<label for="s-shelf-freq">High Shelf — Frecuencia</label>
+<label for="s-shelf-freq">High Shelf · Frecuencia</label>
 <span class="val" id="v-shelf-freq">8.0 kHz</span>
 <input id="s-shelf-freq" max="20000" min="1000" step="100" type="range" value="8000"/>
 </div>
@@ -1333,7 +1333,7 @@
 <input id="s-bassmono" max="300" min="40" step="5" type="range" value="120"/>
 </div>
 <div class="param">
-<label for="s-rsize">Reverb — Room Size</label>
+<label for="s-rsize">Reverb · Room Size</label>
 <span class="val" id="v-rsize">0.30</span>
 <input id="s-rsize" max="2.0" min="0.05" step="0.05" type="range" value="0.3"/>
 </div>
@@ -1582,12 +1582,12 @@
 <input id="s-uselufs-sensitivity" max="100" min="0" step="5" type="range" value="65"/>
 </div>
 <div class="param">
-<label for="s-ceiling">Limiter — techo (lineal 0.5–1.0)</label>
+<label for="s-ceiling">Limiter · techo (lineal 0.5–1.0)</label>
 <span class="val" id="v-ceiling">-0.1 dBTP</span>
 <input id="s-ceiling" max="1.0" min="0.5" step="0.01" type="range" value="0.99"/>
 </div>
 <div class="param">
-<label for="s-lrelease">Limiter — release</label>
+<label for="s-lrelease">Limiter · release</label>
 <span class="val" id="v-lrelease">50 ms</span>
 <input id="s-lrelease" max="500" min="1" step="1" type="range" value="50"/>
 </div>
@@ -1646,8 +1646,8 @@
  </button>
 <button class="btn btn-secondary" disabled="" id="btnStems" type="button" aria-label="Separar stems">Separar Stems</button>
 <select class="select-full" id="s-stems-mode" aria-label="Modo de separación de stems">
-<option selected="" value="demucs_4stem">Demucs v4 — 4 stems (Voz/Batería/Bajo/Otros)</option>
-<option value="vocals_hq">BS-Roformer — Vocal/Instrumental (HQ)</option>
+<option selected="" value="demucs_4stem">Demucs v4 · 4 stems (Voz/Batería/Bajo/Otros)</option>
+<option value="vocals_hq">BS-Roformer · Vocal/Instrumental (HQ)</option>
 </select>
 </div>
 <!-- Decidir (asistencia) -->
@@ -1764,9 +1764,9 @@
       <div class="vfd-grid-mesh"></div>
       <div class="vfd-content">
         <span class="vfd-pill vfd-pulse">DSP ACTIVE</span>
-        <span class="vfd-item"><span class="vfd-lbl">ENG</span><strong class="vfd-val" id="vfdEngine">64-BIT FP</strong></span>
+        <span class="vfd-item"><span class="vfd-lbl">ENG</span><strong class="vfd-val" id="vfdEngine">64-bit FP</strong></span>
         <span class="vfd-item"><span class="vfd-lbl">SR</span><strong class="vfd-val" id="vfdSampleRate">48.0 kHz</strong></span>
-        <span class="vfd-item"><span class="vfd-lbl">CHAIN</span><strong class="vfd-val" id="vfdStages">16 STAGES</strong></span>
+        <span class="vfd-item"><span class="vfd-lbl">CHAIN</span><strong class="vfd-val" id="vfdStages">16 stages</strong></span>
         <span class="vfd-item"><span class="vfd-lbl">DYN</span><strong class="vfd-val" id="vfdDynRange">14.2 LU</strong></span>
         <span class="vfd-item"><span class="vfd-lbl">TP-HEADROOM</span><strong class="vfd-val" id="vfdHeadroom">+1.4 dB</strong></span>
         <span class="vfd-item"><span class="vfd-lbl">LATENCY</span><strong class="vfd-val" id="vfdLatency">0.8 ms</strong></span>
