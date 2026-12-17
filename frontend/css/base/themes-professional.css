@@ -251,7 +251,9 @@
      fallback). Apuntan a los semánticos reales. */
   --ui-warn-good: var(--ui-good);
   --ui-warn-warn: var(--ui-warn);
-  --ui-warn-bad: var(--ui-bad);
+  /* BUGFIX: --ui-bad NO EXISTÍA (el token real de rojo semántico es
+     --ui-danger) — este alias resolvía a indefinido. */
+  --ui-warn-bad: var(--ui-danger);
 
   /* Etiquetas de laboratorio MIX-LAB (bugfix A2-M2): los widgets las
      consumían sin definición previa en ningún tema. Son "pegatinas de mezcla"
