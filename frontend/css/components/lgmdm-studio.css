@@ -472,3 +472,111 @@
   padding: 4px;
   font-family: var(--label);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Mixer de stems — estilos que faltaban para el markup generado por
+   mixer-ui.ts (BUGFIX: .mxr-fader-* se generaba SIN ninguna regla CSS y el
+   único bloque estilado, .mxr-fader-placeholder, se destruye con outerHTML al
+   insertar el fader → los faders master y por stem no tenían cuerpo visible ni
+   hit-area, pese a ser role="slider". Estas reglas consumen las custom props
+   que faderHTML ya setea: --knob-top, --fill-h, --zero-top (en % del travel).
+   ═══════════════════════════════════════════════════════════════════════════ */
+.mxr-fader-css {
+  position: relative;
+  width: 36px;
+  height: 200px;
+  touch-action: none;
+}
+.mxr-fader-track {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-surface-3);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
+}
+.mxr-fader-zero {
+  position: absolute;
+  top: var(--zero-top, 23%);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--ui-border);
+}
+.mxr-fader-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--fill-h, 0%);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--ui-warm-bright), var(--ui-warm));
+}
+.mxr-fader-knob {
+  position: absolute;
+  top: var(--knob-top, 50%);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 30px;
+  height: 14px;
+  border-radius: var(--radius-xs);
+  background: var(--brass-plate);
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black);
+  box-shadow: var(--brass-bevel), 0 1px 4px rgba(0, 0, 0, .45);
+}
+.mxr-fader-css:focus-visible {
+  outline: 2px solid var(--ui-warm);
+  outline-offset: 2px;
+}
+
+/* Layout mínimo del markup generado por mixer-ui (antes: sin estilo). */
+.mxr-toolbar, .mxr-transport {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.mxr-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+}
+.mxr-channels {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+}
+.mxr-empty-state, .mxr-empty-library {
+  color: var(--ui-muted);
+  text-align: center;
+  padding: var(--space-4);
+}
+.mxr-seek { width: 100%; }
+.mxr-time {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-soft);
+}
+.mxr-title-tag {
+  font-family: var(--label);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ui-muted);
+}
+.mxr-clear-btn {
+  min-height: 24px;
+  min-width: 24px;
+  padding: 2px var(--space-1);
+}
+.mxr-ch--muted { opacity: .55; }
+.mxr-ch--solo { border-color: var(--ui-border-strong) !important; }
+.mxr-master-ch { border-color: var(--ui-border-strong); }
+.mxr-side-info {
+  color: var(--ui-muted);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}

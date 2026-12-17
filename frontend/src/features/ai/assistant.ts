@@ -32,25 +32,41 @@ function lgApi(): LgApiRequired {
   return a as LgApiRequired;
 }
 
+// Labels por clave REAL del backend (PARAM_RANGES / process_audio). Antes este
+// mapa era un esquema paralelo con claves legacy (thresh/ceiling/hp/air/width/
+// glue_*) que el backend ya no enviaba, y el formateo adivinaba unidades por
+// substring (ceiling → " Hz" cuando es techo de limitador). El fallback
+// humaniza la clave si llega una desconocida.
 const PARAM_LABELS: Record<string, string> = {
-  ingain: 'Input gain',
-  thresh: 'Threshold',
-  ratio: 'Ratio',
-  cattack: 'Attack',
-  crelease: 'Release',
-  cmakeup: 'Makeup',
-  glue_thresh: 'Glue threshold',
-  glue_ratio: 'Glue ratio',
-  glue_attack: 'Glue attack',
-  glue_release: 'Glue release',
-  glue_makeup: 'Glue makeup',
-  hp: 'High-pass',
-  air: 'Air shelf',
-  ceiling: 'Ceiling',
-  lrelease: 'Limiter release',
+  input_gain_db: 'Input gain',
+  target_peak: 'Target peak',
   target_lufs: 'Target LUFS',
+  loudness_target: 'Target LUFS',
+  comp_threshold: 'Comp threshold',
+  comp_threshold_db: 'Comp threshold',
+  comp_ratio: 'Comp ratio',
+  comp_attack_ms: 'Comp attack',
+  comp_release_ms: 'Comp release',
+  comp_makeup_db: 'Comp makeup',
+  glue_threshold_db: 'Glue threshold',
+  glue_ratio: 'Glue ratio',
+  glue_attack_ms: 'Glue attack',
+  glue_release_ms: 'Glue release',
+  glue_makeup_db: 'Glue makeup',
+  hp_cutoff: 'High-pass',
+  hp_cutoff_hz: 'High-pass',
+  air: 'Air shelf',
+  air_gain_db: 'Air shelf',
+  limiter_ceiling: 'Ceiling',
+  limiter_ceiling_db: 'Ceiling',
+  limiter_release_ms: 'Limiter release',
   saturation_drive: 'Saturation drive',
-  width: 'Stereo width',
+  stereo_width_amount: 'Stereo width',
+  mb_low_threshold: 'MB low threshold',
+  mb_mid_threshold: 'MB mid threshold',
+  mb_high_threshold: 'MB high threshold',
+  eq1_q: 'EQ1 Q', eq2_q: 'EQ2 Q', eq3_q: 'EQ3 Q',
+  eq4_q: 'EQ4 Q', eq5_q: 'EQ5 Q', eq6_q: 'EQ6 Q',
 };
 
 let aiAvailable: boolean | null = null;
@@ -89,15 +105,29 @@ function aiCurrentPlatform(): string | null {
 }
 
 function formatParamValue(value: unknown, key: string): string {
-  if (typeof value === 'number') {
-    if (key.includes('lufs')) return `${value} LUFS`;
-    if (key.includes('freq') || key === 'hp' || key === 'air' || key === 'ceiling') return `${value} Hz`;
-    if (key.includes('thresh') || key.includes('makeup') || key.includes('gain') || key.includes('drive') || key === 'width') return `${value} dB`;
-    if (key.includes('attack') || key.includes('release') || key === 'lrelease') return `${value} ms`;
-    if (key.includes('ratio')) return `${value}:1`;
-    return String(value);
+  if (typeof value !== 'number') return String(value);
+  // BUGFIX (ai-schema-from-instance + R7-A2): unidades por sufijo/semántica —
+  // antes: ceiling → " Hz" (es techo de limitador, dB), saturation_drive →
+  // " dB" (es fracción 0..1 → %, igual que su widget), target_peak /
+  // limiter_ceiling / eq*_q → SIN unidad. Los adimensionales van con número
+  // sin unidad inventada.
+  if (key.includes('lufs') || key.includes('loudness_target')) return `${value.toFixed(1)} LUFS`;
+  if (key.endsWith('_q')) return `Q ${value.toFixed(2)}`;                 // unidad protegida
+  if (key.includes('drive')) return `${Math.round(value * 100)} %`;        // fracción 0..1
+  if (key.includes('ratio')) return `${value.toFixed(1)}:1`;
+  if (key.includes('width')) return `${value.toFixed(2)} ×`;
+  if (key.endsWith('_ms')) return `${value} ms`;
+  if (key.includes('freq') || key.endsWith('_hz') || key === 'hp' || key === 'hp_cutoff') {
+    return `${value} Hz`;
   }
-  return String(value);
+  if (key.endsWith('_db') || key === 'air' || key === 'ceiling' || key === 'target_peak') {
+    return `${value.toFixed(1)} dB`;
+  }
+  return String(value);   // adimensional (thresholds 0..1, blend…)
+}
+
+function paramLabel(key: string): string {
+  return PARAM_LABELS[key] ?? key.replace(/_/g, ' ');
 }
 
 function aiAppendMessage(role: 'user' | 'assistant', content: string): HTMLElement {

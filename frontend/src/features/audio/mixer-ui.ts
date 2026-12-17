@@ -141,6 +141,23 @@ function dbToPct(db: number): number {
   return Math.max(0, Math.min(1, (db - FADER_MIN) / (FADER_MAX - FADER_MIN)));
 }
 
+/** Valor formateado con unidad real para el readout `.val` de cada parámetro.
+ *  (Unidades reales: Hz, ms, dB, :1, ×, %. Los adimensionales — thresholds
+ *  0..1 y transient −1..1 — van con número, sin unidad inventada.) */
+function fmtMixerVal(param: string, value: number | boolean | string): string {
+  if (typeof value === 'boolean') return value ? 'ON' : 'OFF';
+  if (typeof value === 'string') return value;
+  if (param.includes('ratio')) return `${value.toFixed(1)}:1`;
+  if (param.endsWith('_db')) return `${value >= 0 ? '+' : ''}${value.toFixed(1)} dB`;
+  if (param.includes('freq') || param.includes('cutoff')) {
+    return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : `${Math.round(value)} Hz`;
+  }
+  if (param.endsWith('_ms')) return `${value < 10 ? value.toFixed(1) : Math.round(value)} ms`;
+  if (param === 'reverb_wet_amount') return `${Math.round(value * 100)}%`;
+  if (param === 'stereo_width_amount' || param === 'reverb_room_size') return `${value.toFixed(2)} ×`;
+  return value.toFixed(2);   // adimensional (thresholds, transient…)
+}
+
 function faderKnobStyle(db: number): { topPct: string; fillPct: string } {
   const pct = dbToPct(db);
   return {
@@ -276,7 +293,15 @@ function initFaderDrags(container: HTMLElement): void {
       document.addEventListener('touchend', onUp);
     }
 
+    // BUGFIX (C4.1 hard: reset dual obligatorio + discoverable): además del
+    // doble-clic, Cmd/Ctrl+clic restablece a 0 dB, y el title lo documenta
+    // (sin overload silencioso de modificadores).
     faderEl.addEventListener('dblclick', () => { applyDb(0); });
+    faderEl.addEventListener('click', (e) => {
+      const me = e as MouseEvent;
+      if (me.metaKey || me.ctrlKey) { e.preventDefault(); applyDb(0); }
+    });
+    faderEl.title = 'Arrastra: nivel · Doble clic o ⌘/Ctrl+clic: 0 dB';
 
     faderEl.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 1 : 0.5;
@@ -709,6 +734,24 @@ function addChannelToDOM(name: string): void {
       if (lpVal) { lpVal.id = 'ch-lp-val-' + name; lpVal.textContent = p.lp_cutoff_hz >= 20000 ? '20k' : p.lp_cutoff_hz + ' Hz'; }
     }
 
+    // BUGFIX (wiring de controles + readouts): comp/transient/sidechain/reverb/
+    // glide venían con data-param pero NUNCA recibían dataset.stem (el handler
+    // delegado hace `if (!stem) return`) → ~20 sliders inoperables, y sus
+    // `.val` nunca se escribían. Post-pass genérico: asegura dataset.stem en
+    // todo [data-param] del canal y puebla el readout con unidad real.
+    // (HP/LP/EQ escriben sus readouts después con el mismo formato.)
+    details.querySelectorAll<HTMLInputElement>('input[data-param]').forEach((inp) => {
+      const prm = inp.dataset.param || '';
+      if (!prm) return;
+      inp.dataset.stem = name;
+      const v = inp.type === 'checkbox' ? inp.checked : parseFloat(inp.value);
+      const valEl = inp.parentElement?.querySelector<HTMLElement>('.val');
+      if (valEl) {
+        if (!valEl.id) valEl.id = `ch-${prm}-val-${name}`;
+        valEl.textContent = fmtMixerVal(prm, v as number);
+      }
+    });
+
     // EQ bands
     const eqContainer = details.querySelector<HTMLElement>('.eq-bands-container');
     if (eqContainer) {
@@ -837,6 +880,11 @@ function bindMixerEvents(): void {
       if (!p) return;
       const value = target.type === 'checkbox' ? target.checked : parseFloat(target.value);
       p[param] = value;
+      // BUGFIX (golfo de evaluación): actualizar el readout del control —
+      // antes solo se escribía el modelo y el `.val` quedaba con el valor
+      // inicial (o vacío) durante y después del drag.
+      const valEl = target.parentElement?.querySelector<HTMLElement>('.val');
+      if (valEl && param) valEl.textContent = fmtMixerVal(param, value);
       if (typeof r.applyStemParamsToChain === 'function') r.applyStemParamsToChain(stem);
       if (typeof r.scheduleServerPreview === 'function') r.scheduleServerPreview();
     });

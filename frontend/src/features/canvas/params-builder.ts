@@ -394,7 +394,25 @@ import type { MasteringState } from '../editor/undo-redo';
             if (!Array.from(el.options).some((o) => o.value === v)) { skipped.push(key); continue; }
             el.value = v;
           } else {
-            (el as HTMLInputElement).value = String(value);
+            // BUGFIX (ai-pure-reducers): el valor del modelo se re-clampea al
+            // dominio real del control antes de escribirlo (min/max del input),
+            // en vez de confiar en que el DOM acote al vuelo: así el valor que
+            // viaja en los eventos y queda en el estado es EXACTAMENTE el que
+            // se ve en pantalla, y los text/select fuera de dominio se
+            // descartan declaradamente (skipped) — nunca "a lo usuario".
+            let out: string;
+            const num = typeof value === 'number' ? value : Number(value);
+            if (Number.isFinite(num)) {
+              const mn = Number((el as HTMLInputElement).min);
+              const mx = Number((el as HTMLInputElement).max);
+              const clamped = Number.isFinite(mn) && num < mn ? mn
+                : Number.isFinite(mx) && num > mx ? mx
+                : num;
+              out = String(clamped);
+            } else {
+              out = String(value);
+            }
+            (el as HTMLInputElement).value = out;
           }
           // Disparar eventos para que displays/EQ/canvas se enteren al instante.
           el.dispatchEvent(new Event("input", { bubbles: true }));

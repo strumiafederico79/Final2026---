@@ -1878,8 +1878,8 @@ input[type="range"]:hover::-moz-range-thumb {
   left: -20% !important;
   width: 25% !important;
   height: 100% !important;
-  background: linear-gradient(90deg, transparent 0%, #00f0ff 50%, #ffffff 75%, transparent 100%) !important;
-  box-shadow: 0 0 8px #00f0ff !important;
+  background: linear-gradient(90deg, transparent 0%, var(--ui-accent) 50%, var(--ui-text) 75%, transparent 100%) !important;
+  box-shadow: none !important;
   animation: dspPulseRun 2.4s linear infinite !important;
 }
 
@@ -1917,7 +1917,7 @@ input[type="range"]:hover::-moz-range-thumb {
 .dsp-node:hover {
   background: #172030 !important;
   border-color: #00f0ff !important;
-  color: #ffffff !important;
+  color: var(--ui-text) !important;
   box-shadow: 0 0 10px rgba(0, 240, 255, 0.3) !important;
   transform: translateY(-1px) !important;
 }
@@ -2168,22 +2168,23 @@ input[type="range"]:hover::-moz-range-thumb {
 }
 
 .meter-view-btn {
-  background: transparent !important;
-  border: none !important;
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-xs)!important;
   font-family: var(--mono) !important;
   font-size: var(--text-2xs) !important;
   font-weight: 800 !important;
-  color: #64748b !important;
+  color: var(--ui-text-soft) !important;
   padding: 2px var(--space-1) !important;
   cursor: pointer !important;
+  box-shadow: var(--mat-raise) !important;
   transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .meter-view-btn.active {
-  background: #1e293b !important;
-  color: #00f0ff !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
+  box-shadow: var(--brass-bevel) !important;
 }
 
 /* ── 12.6 Knurled Aluminum Rotary Knobs & LED Ring Arcs ─────────────────── */
@@ -2692,22 +2693,23 @@ input[type="range"]:hover::-moz-range-thumb {
   display: inline-flex !important;
   align-items: center !important;
   gap: 5px !important;
-  background: #0f1420 !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-xs)!important;
   padding: 4px 8px !important;
   font-family: var(--mono) !important;
   font-size: var(--text-2xs) !important;
   font-weight: 800 !important;
-  color: #64748b !important;
+  color: var(--ui-text-soft) !important;
   cursor: pointer !important;
+  box-shadow: var(--mat-raise) !important;
   transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .lg-crt-btn.active {
-  color: #00f0ff !important;
-  border-color: rgba(0, 240, 255, 0.4) !important;
-  background: #141c2c !important;
+  color: var(--ui-heading-warm) !important;
+  border-color: var(--ui-border-strong) !important;
+  background: color-mix(in srgb, var(--ui-warm) 14%, var(--ui-surface-2)) !important;
 }
 
 .crt-led-dot {
@@ -2753,22 +2755,23 @@ input[type="range"]:hover::-moz-range-thumb {
 }
 
 .chassis-btn {
-  background: transparent !important;
-  border: none !important;
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-xs)!important;
   font-family: var(--mono) !important;
   font-size: var(--text-xs) !important;
   font-weight: 800 !important;
-  color: #94a3b8 !important;
+  color: var(--ui-text-soft) !important;
   padding: 5px 8px !important;
   min-height: 24px !important;
   cursor: pointer !important;
+  box-shadow: var(--mat-raise) !important;
   transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .chassis-btn.active {
-  background: #1e293b !important;
-  color: #ffffff !important;
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
 }
 
 /* ── Theme 1: SLATE (Stealth Graphite / Neon Cyan) ── */
@@ -2793,7 +2796,7 @@ input[type="range"]:hover::-moz-range-thumb {
 }
 [data-chassis-theme="neve"] .chassis-btn[data-chassis="neve"] {
   background: #a82020 !important;
-  color: #ffffff !important;
+  color: var(--ui-text) !important;
   font-weight: 900 !important;
 }
 [data-chassis-theme="neve"] .rotor-notch {
@@ -2819,7 +2822,7 @@ input[type="range"]:hover::-moz-range-thumb {
 }
 [data-chassis-theme="ssl"] .chassis-btn[data-chassis="ssl"] {
   background: #3b82f6 !important;
-  color: #ffffff !important;
+  color: var(--ui-text) !important;
   font-weight: 900 !important;
 }
 [data-chassis-theme="ssl"] #rotorInputGain .rotor-notch { background: #ef4444 !important; box-shadow: 0 0 6px #ef4444 !important; }
@@ -3072,22 +3075,23 @@ input[type="range"]:hover::-moz-range-thumb {
 }
 
 .spec-view-btn {
-  background: transparent !important;
-  border: none !important;
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
   border-radius: var(--radius-xs)!important;
   font-family: var(--mono) !important;
   font-size: var(--text-2xs) !important;
   font-weight: 800 !important;
-  color: #64748b !important;
+  color: var(--ui-text-soft) !important;
   padding: 2px var(--space-1) !important;
   cursor: pointer !important;
+  box-shadow: var(--mat-raise) !important;
   transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
 .spec-view-btn.active {
-  background: #1e293b !important;
-  color: #00f0ff !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
+  box-shadow: var(--brass-bevel) !important;
 }
 
 #lgmdmWaterfallCanvas {
@@ -3392,7 +3396,7 @@ input[type="range"]:hover::-moz-range-thumb {
   font-family: var(--mono) !important;
   font-size: var(--text-2xs) !important;
   font-weight: 900 !important;
-  color: #ffffff !important;
+  color: var(--ui-text) !important;
   background: #000000 !important;
   padding: 1px 3px !important;
   border-radius: var(--radius-xs)!important;
