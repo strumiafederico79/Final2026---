@@ -2716,46 +2716,21 @@ def stereo_correlation(audio: np.ndarray) -> float:
 
 def short_term_loudness_and_lra(audio: np.ndarray, sr: int,
                                 block_s: float = 3.0, hop_s: float = 1.0) -> tuple:
-    """Combina `short_term_loudness_stats` + `measure_lra` en un único pase
-    (perf): ambas calculan el MISMO sliding-window de RMS-en-dB (mismo
-    block_s/hop_s, mismo gate de -70dB) por separado cuando se usan juntas
-    (como en `analyze_audio`, siempre con los valores por defecto). Devuelve
-    (loudness_short_term_dict, lra_float), bit-idéntico a llamar ambas
-    funciones por separado con los mismos block_s/hop_s.
+    """Combina `short_term_loudness_stats` + `measure_lra` en un único pase.
+
+    Devuelve (loudness_short_term_dict, lra_float). Es EXACTAMENTE llamar ambas
+    funciones por separado con los mismos block_s/hop_s: delega en las dos
+    canónicas para que no puedan divergir. El loudness de corto plazo es
+    K-weighted BS.1770 (filter_k_weighting + suma de potencias por canal) y el
+    LRA es el de EBU Tech 3342 vía pyloudnorm (`measure_lra`).
+
+    BUGFIX: antes calculaba TODO inline como RMS del mono (sin K-weighting,
+    `audio.mean(axis=0)` — que cancela material en antifase) y armaba el LRA
+    con un gate de media-en-dB. No era LUFS real y su LRA no coincidía con
+    `measure_lra` (el docstring afirmaba "bit-idéntico a llamar ambas funciones
+    por separado": falso). Se unifica con las implementaciones canónicas.
     """
-    mono = audio.mean(axis=0) if audio.ndim == 2 else audio
-    block = max(1, int(sr * block_s))
-    hop = max(1, int(sr * hop_s))
-    if len(mono) < block:
-        rms = float(np.sqrt(np.mean(mono ** 2)) + 1e-9)
-        db = round(float(20.0 * np.log10(rms)), 2)
-        return {"max": db, "min": db, "p95": db}, 0.0
-
-    levels = []
-    for start in range(0, len(mono) - block, hop):
-        seg = mono[start:start + block]
-        rms = float(np.sqrt(np.mean(seg ** 2))) + 1e-9
-        db = 20.0 * np.log10(rms)
-        if db > -70.0:
-            levels.append(db)
-
-    if not levels:
-        return {"max": -70.0, "min": -70.0, "p95": -70.0}, 0.0
-
-    arr = np.array(levels)
-    st_loudness = {
-        "max": round(float(np.max(arr)), 2),
-        "min": round(float(np.min(arr)), 2),
-        "p95": round(float(np.percentile(arr, 95)), 2),
-    }
-    if len(arr) < 2:
-        return st_loudness, 0.0
-    rel_gate = np.mean(arr) - 20.0
-    gated = arr[arr > rel_gate]
-    if len(gated) < 2:
-        gated = arr
-    lra = round(float(np.percentile(gated, 95) - np.percentile(gated, 10)), 2)
-    return st_loudness, lra
+    return short_term_loudness_stats(audio, sr, block_s, hop_s), measure_lra(audio, sr)
 
 
 def measure_lra(audio: np.ndarray, sr: int, block_s: float = 3.0, hop_s: float = 1.0) -> float:
@@ -2931,30 +2906,31 @@ def silence_ratio(audio: np.ndarray, sr: int, threshold_db: float = -60.0, block
 
 
 def short_term_loudness_stats(audio: np.ndarray, sr: int, block_s: float = 3.0, hop_s: float = 1.0) -> dict:
-    """Estadísticas de loudness de corto plazo (ventanas de 3s, estilo momentary/
-    short-term de EBU R128): máx, mín y p95. El LUFS integrado promedia todo el
-    track y puede esconder picos de loudness momentáneo que sí se escuchan."""
-    mono = audio.mean(axis=0) if audio.ndim == 2 else audio
+    """Estadísticas de loudness de corto plazo (ventanas de `block_s`, estilo
+    short-term de EBU R128): máx, mín y p95 en LUFS.
+
+    K-weighted BS.1770 real (mismo pipeline que `measure_short_term_lufs`:
+    filter_k_weighting + suma de potencias por canal). El LUFS integrado promedia
+    todo el track y puede esconder picos de loudness momentáneo que sí se
+    escuchan.
+
+    BUGFIX: antes medía RMS del MONO (`audio.mean(axis=0)`) en dB, sin
+    K-weighting → no era LUFS (el oído no pesa plano) y el mono-sum CANCELABA
+    material en antifase (L=-R daba silencio). Ahora usa la potencia ponderada
+    por canal (BS.1770), que no cancela y sí aplica K-weighting.
+    """
+    filtered = filter_k_weighting(audio, sr)
+    power = _k_weighted_power(filtered)
     block = max(1, int(sr * block_s))
     hop = max(1, int(sr * hop_s))
-    if len(mono) < block:
-        rms = float(np.sqrt(np.mean(mono ** 2)) + 1e-9)
-        db = round(float(20.0 * np.log10(rms)), 2)
-        return {"max": db, "min": db, "p95": db}
-    levels = []
-    for start in range(0, len(mono) - block, hop):
-        seg = mono[start:start + block]
-        rms = float(np.sqrt(np.mean(seg ** 2))) + 1e-9
-        db = 20.0 * np.log10(rms)
-        if db > -70.0:
-            levels.append(db)
-    if not levels:
+    series = _sliding_window_loudness(power, block, hop)
+    series = series[np.isfinite(series) & (series > -70.0)]  # gate absoluto BS.1770
+    if series.size == 0:
         return {"max": -70.0, "min": -70.0, "p95": -70.0}
-    arr = np.array(levels)
     return {
-        "max": round(float(np.max(arr)), 2),
-        "min": round(float(np.min(arr)), 2),
-        "p95": round(float(np.percentile(arr, 95)), 2),
+        "max": round(float(np.max(series)), 2),
+        "min": round(float(np.min(series)), 2),
+        "p95": round(float(np.percentile(series, 95)), 2),
     }
 
 

@@ -38,12 +38,14 @@ def _analyze_file(path: str) -> Optional[dict]:
         audio = audio.T
         peak_db = float(20 * np.log10(np.max(np.abs(audio)) + 1e-9))
         try:
-            import pyloudnorm as pyln
-            meter = pyln.Meter(sr)
-            mono = audio.mean(axis=0) if audio.shape[0] > 1 else audio[0]
-            lufs = float(meter.integrated_loudness(mono))
-            if not np.isfinite(lufs):
-                lufs = float(20 * np.log10(np.sqrt(np.mean(mono**2)) + 1e-9)) - 0.691
+            # BUGFIX: antes medía `integrated_loudness(mono)` sobre el MONO-SUM
+            # (audio.mean(axis=0)) con fallback `rms−0.691` sin K-weighting. El
+            # mono-sum descarta la suma de potencias por canal del estéreo
+            # (BS.1770: Σ G_i·z_i) y el fallback no era LUFS real. Se usa la
+            # medición canónica K-weighted sobre TODOS los canales (import
+            # local para evitar un import circular a nivel de módulo).
+            from mastering import measure_lufs_integrated
+            lufs = float(measure_lufs_integrated(audio, sr))
         except Exception:
             mono = audio.mean(axis=0) if audio.shape[0] > 1 else audio[0]
             lufs = float(20 * np.log10(np.sqrt(np.mean(mono**2)) + 1e-9)) - 0.691
