@@ -227,3 +227,7 @@ node_modules/
 
 # DB local de usuarios (contiene password_hash; no versionar)
 backend/users_db.json
+
+# Artefactos de audio de runtime (uploads de entrada y renders procesados)
+backend/uploads/
+backend/processed/

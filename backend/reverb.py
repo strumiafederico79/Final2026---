@@ -98,29 +98,32 @@ def _synthesize_ir(sr: int, decay_time: float, size: float = 1.0) -> np.ndarray:
 
     ir = np.zeros(ir_samples)
 
-    # Feedback amounts
-    feedbacks = np.array([0.5, 0.6, 0.55, 0.65])
-
     # Generar decaimiento exponencial con múltiples delays
     decay_rate = np.log(0.001) / decay_time  # -60dB en decay_time
 
-    for i, (delay, fb) in enumerate(zip(delays, feedbacks)):
-        if delay < ir_samples:
-            decay = np.exp(decay_rate * np.arange(ir_samples) / sr)
-            impulse = np.zeros(ir_samples)
-            impulse[delay] = 1.0
-
-            # Reverse decay para efecto más natural
-            # BUGFIX: broadcasting crash. `fb ** np.arange(ir_samples / delay + 1)`
-            # producía un array de length ~ir_samples/delay (mucho más corto que
-            # `impulse` de length ir_samples) → ValueError al multiplicar. El slice
-            # `[:ir_samples]` era no-op (el array ya era más corto). Reemplazado por
-            # `fb ** (np.arange(ir_samples) / delay)` que produce un array de length
-            # ir_samples (factor fb^(n/delay) por muestra n). Sin este fix,
-            # `_synthesize_ir` crashea y `mixer.py:218-235` lo catchea silenciosamente
-            # → reverb MUERTO en producción (audio dry sin reverb).
-            decayed = impulse * decay * (fb ** (np.arange(ir_samples) / delay))
-            ir += decayed / len(delays)
+    # BUGFIX: antes cada comb hacía `impulse[delay] = 1.0` (UNA sola muestra) y
+    # lo multiplicaba por `fb ** (np.arange(ir_samples) / delay)`, factor que solo
+    # se evalúa distinto de cero en n == delay. La IR resultante tenía exactamente
+    # 4 taps no nulos: sin ecos repetidos y sin cola de decaimiento → 4 flutter
+    # echoes en vez de una habitación, y `decay_time` apenas hacía nada. El
+    # comentario anterior decía "Reemplazado por … sin este fix el reverb está
+    # muerto": dejó de crashear, pero el reverb seguía muerto.
+    #
+    # Un comb de Schroeder real repite el impulso cada `delay` muestras con
+    # ganancia g^k, y la ganancia se deriva de RT60 en vez de ser una constante:
+    #   g = exp(decay_rate · delay / sr) = 10^(-3·delay / (sr·RT60))
+    # → en t = k·delay la amplitud es g^k = 10^(-3·t/RT60), es decir exactamente
+    # -60 dB cuando t = RT60. `size` ya escala los delays, así que un espacio
+    # grande alarga la cola de forma coherente.
+    # (La densidad sigue siendo baja —4 combs sin matriz de difusión— porque así
+    # lo documenta el docstring: no es un FDN verdadero.)
+    for delay in delays:
+        if delay >= ir_samples:
+            continue
+        g = float(np.exp(decay_rate * delay / sr))
+        k_max = max(0, (ir_samples - 1) // delay)
+        ks = np.arange(1, k_max + 1)
+        ir[ks * delay] += (g ** ks) / len(delays)
 
     # Normalizar
     ir = ir / (np.max(np.abs(ir)) + 1e-8)

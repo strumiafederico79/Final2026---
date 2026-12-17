@@ -42,12 +42,20 @@ def shutdown_chain_pool() -> None:
 
 
 CHUNK_SECONDS_DEFAULT = 4.0        # era 2.0 — mitad de chunks = mitad de DSP calls
-# Overlap-Add (OLA): el overlap da contexto a los filtros IIR pero en vez de
-# descartar esas muestras se hace crossfade (OLA) entre la cola procesada del
-# chunk anterior y la cabeza del chunk actual. Así no se pierde audio real —
-# crítico para acapellas y voz continua donde el overlap previo cortaba el sonido.
+# Overlap de contexto: cada chunk se procesa concatenando los últimos
+# DEFAULT_OVERLAP_SECONDS del chunk anterior, y sólo se emite la parte que
+# corresponde a los samples propios del chunk (`out_block` arranca en
+# `overlap_samples`). Así los filtros IIR arrancan con estado caliente y NO se
+# pierde ni se repite ni una muestra: los chunks son contiguos en el tiempo.
+#
+# BUGFIX: antes había además un crossfade coseno de 50ms entre "la cola del
+# chunk anterior" y "la cabeza del actual". Esos dos operandos cubrían intervalos
+# de entrada DISTINTOS ([end-50ms, end), ya emitido, contra [end, end+50ms)), así
+# que en j=0 salía la muestra de hace 50 ms a nivel completo: el audio saltaba
+# hacia atrás y el inicio de cada chunk entraba atenuado. Un glitch cada
+# CHUNK_SECONDS_DEFAULT. Un crossfade sólo tiene sentido si ambos operandos
+# cubren el MISMO intervalo, y acá no lo hacen — se elimina.
 DEFAULT_OVERLAP_SECONDS = 0.05     # 50ms — suficiente para preview (era 100ms)
-OLA_CROSSFADE_SECONDS   = 0.05     # crossfade 50ms (era 100ms)
 DYNAMIC_EQ_DETECT_SECONDS_DEFAULT = 8.0  # era 6.0
 _LUFS_EVERY_N_CHUNKS = 4           # LUFS integrado cada 4 chunks
 _HEAVY_METRICS_EVERY_N = 8         # true_peak y mono_compat cada 8 chunks
@@ -88,17 +96,10 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
     overlap_samples = min(overlap_samples, max(1, chunk_samples // 2))
     n_chunks = int(np.ceil(total_samples / chunk_samples))
 
-    # OLA: buffer con la cola procesada del chunk anterior para el crossfade
-    ola_tail = None   # np.ndarray (channels, ola_samples) o None en el primer chunk
-    ola_samples = max(0, int(OLA_CROSSFADE_SECONDS * sr))
-    ola_samples = min(ola_samples, chunk_samples // 2)
-
-    # Ventana de crossfade coseno (igual potencia — suma al cuadrado = 1.0)
-    # Evita el dip de amplitud en el centro que da la rampa lineal.
-    if ola_samples > 0:
-        t = np.linspace(0.0, np.pi / 2.0, ola_samples, dtype=np.float32)
-        ola_fade_out = np.cos(t)      # 1 → 0  (cola del chunk anterior)
-        ola_fade_in  = np.sin(t)      # 0 → 1  (cabeza del chunk actual)
+    # El contexto de overlap se alimenta al final de cada chunk con las últimas
+    # muestras de ENTRADA del bloque (ver el `context = ...` al final del loop).
+    # Es lo que necesitan los filtros IIR para arrancar el siguiente chunk con
+    # estado caliente, coherente con lo que ya entró/emitió (comentario módulo).
 
     context = np.zeros((audio_2d.shape[0], overlap_samples), dtype=np.float32)
 
@@ -143,23 +144,17 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
             pad = np.zeros((out_block.shape[0], block.shape[-1] - out_block.shape[-1]), dtype=np.float32)
             out_block = np.concatenate([out_block, pad], axis=1)
 
-        # ── Overlap-Add (OLA) en el borde entre chunks ───────────────────────
-        # En vez de descartar el overlap o hacer un fade a cero (que cortaba
-        # la voz), mezclamos la COLA del chunk anterior con la CABEZA del actual
-        # usando una ventana coseno de igual potencia. No se pierde ninguna
-        # muestra — el crossfade solo suaviza la transición entre los dos
-        # resultados procesados independientemente.
-        if ola_samples > 0 and ola_tail is not None and out_block.shape[-1] >= ola_samples:
-            cf = min(ola_samples, ola_tail.shape[-1])
-            # Mezclar: tail_anterior * fade_out + head_actual * fade_in
-            out_block[:, :cf] = (ola_tail[:, -cf:] * ola_fade_out[-cf:][np.newaxis, :]
-                                 + out_block[:, :cf] * ola_fade_in[-cf:][np.newaxis, :])
+        # ── Sin crossfade entre chunks ──────────────────────────────────────
+        # `out_block` arranca en `overlap_samples`, o sea que ya es sample-
+        # alineado con el audio de entrada: el chunk i termina exactamente
+        # donde empieza el i+1. Mezclar acá la "cola" del chunk anterior
+        # (que cubría [end-50ms, end), ya emitido) con la cabeza del actual
+        # habría reemitido 50 ms viejos a nivel completo — un glitch cada
+        # CHUNK_SECONDS. Ver comentario de módulo.
 
-        # Guardar la cola de este chunk para el próximo OLA
-        if ola_samples > 0 and out_block.shape[-1] >= ola_samples:
-            ola_tail = out_block[:, -ola_samples:].copy()
-        else:
-            ola_tail = None
+        # (El contexto para el siguiente chunk se actualiza al final del loop,
+        # con las últimas muestras de ENTRADA — es lo que necesitan los filtros
+        # IIR para arrancar con estado caliente.)
 
         if input_is_mono:
             out_block = out_block[0]

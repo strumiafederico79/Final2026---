@@ -4574,7 +4574,6 @@ def run_lufs_safety_check(audio_base: np.ndarray, sr: int, chain_kwargs: dict,
 
     notes = []
     current_input_gain = float(chain_kwargs.get("input_gain_db", 0.0))
-    original_input_gain = current_input_gain
     audio, chain_meters = initial_audio, initial_chain_meters
     for i in range(max_iters):
         if adaptive_loudness_weighting:
@@ -4603,7 +4602,15 @@ def run_lufs_safety_check(audio_base: np.ndarray, sr: int, chain_kwargs: dict,
                 f"{target_lufs:.2f} LUFS (dentro de tolerancia, sin corrección adicional)."
             )
             break
-        new_input_gain = float(np.clip(current_input_gain + delta, max(-24.0, original_input_gain), 24.0))
+        # BUGFIX: el piso del clip era `max(-24.0, original_input_gain)`, anclado
+        # al gain de partida del usuario. Con el default input_gain_db=0.0 el piso
+        # resultaba 0.0 → el safety check SOLO PODÍA SUBIR la ganancia: si el render
+        # salía más fuerte que el target (caso normal: mix a -8 LUFS contra target
+        # -14) el delta negativo se recortaba al piso, `abs(new - current) < 0.05`
+        # disparaba el bail-out a la primera iteración y devolvía el audio intacto.
+        # El rango de input_gain_db es absoluto (routers/mastering.py: ge=-24, le=24),
+        # así que el piso del safety check también debe serlo.
+        new_input_gain = float(np.clip(current_input_gain + delta, -24.0, 24.0))
         if abs(new_input_gain - current_input_gain) < 0.05:
             notes.append(
                 f"LUFS safety check: no se pudo alcanzar {target_lufs:.2f} LUFS sin exceder "

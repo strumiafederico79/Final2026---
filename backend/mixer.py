@@ -420,7 +420,13 @@ def mix_and_master(
         p = stem_params.get(name, StemParams(name=name))
         # Si hay solo activo, mutear todos los que no tienen solo
         if solo_active and not p.solo:
-            processed[name] = np.zeros_like(audio)
+            # BUGFIX: el silenciado guardaba el shape CRUDO del stem (un archivo
+            # mono llega como (1, N) — ver routers/streaming.py), mientras que
+            # la rama audible pasa por _ensure_stereo() y produce (2, N).
+            # _match_length() solo rellena shape[-1], así que np.sum() después
+            # recibía [(1, N), (2, N)] → ValueError: inhomogeneous shape y la
+            # mezcla entera abortaba con cualquier stem mono + un solo activo.
+            processed[name] = np.zeros_like(_ensure_stereo(audio))
             stem_meters[name] = {"muted": True, "soloed_out": True}
             continue
         audio_2d = _ensure_stereo(audio)
