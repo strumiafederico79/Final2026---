@@ -87,15 +87,20 @@
       .sidebar-tab {
         flex: 1;
         min-width: 0;
-        padding: var(--space-1) var(--space-2);
-        font-size: var(--text-sm);
+        /* Pendiente de la crítica visual (jerarquía de navegación): los tabs
+           salían truncados ("Ma… / Cad… / Sali…") — los nombres son la
+           señalización de navegación y deben leerse enteros. Tipografía
+           compacta de tab + paddings ceñidos: el ellipsis pasa a último
+           recurso, no al estado normal. */
+        padding: var(--space-1);
+        font-size: var(--text-xs);
         font-family: var(--label);
         background: transparent;
         cursor: pointer;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        letter-spacing: 0.02em;
+        letter-spacing: 0;
       }
 
       .sidebar-pane-archivo,

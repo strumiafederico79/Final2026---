@@ -1121,7 +1121,8 @@ input[type="range"]:hover::-moz-range-thumb {
 .sidebar-tab-svg {
   display: inline-block !important;
   vertical-align: middle !important;
-  margin-right: var(--space-1) !important;
+  /* Cede espacio al nombre del tab (pendiente: tabs truncados) */
+  margin-right: 2px !important;
 }
 .process-card {
   position: relative !important;
@@ -1537,14 +1538,18 @@ input[type="range"]:hover::-moz-range-thumb {
   font-size: var(--text-2xs);
   color: var(--ui-faint);
 }
+/* Pendiente de la crítica visual: "20Hz"/"20kHz" se cortaban por ABAJO
+   (height 1.4em para una línea de ~1.5em + overflow hidden del stage).
+   Altura holgada + line-height cerrado en los spans: la línea entera cabe. */
 .eq-chain-freq-scale {
   position: relative;
   flex: 0 0 auto;
-  height: 1.4em;
+  height: 1.8em;
   pointer-events: none;
 }
 .eq-chain-freq-scale span {
   position: absolute;
+  line-height: 1.5;
   transform: translateX(-50%);
   font-family: var(--ui-font-mono);
   font-size: var(--text-2xs);
