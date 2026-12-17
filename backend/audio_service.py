@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 
 import librosa
 import numpy as np
@@ -19,7 +19,17 @@ logger = logging.getLogger(__name__)
 class AudioService:
     """Servicio de lectura y análisis server-side de audio."""
 
-    def __init__(self, upload_dir: str = "uploads"):
+    def __init__(self, upload_dir: Optional[str] = None):
+        # BUGFIX: el default era la ruta relativa "uploads", que ignoraba
+        # config.UPLOAD_DIR (única fuente de verdad, con env override). Con
+        # None se resuelve desde config; los callers que inyectan la ruta
+        # (app.py) siguen funcionando igual.
+        if upload_dir is None:
+            try:
+                from .config import UPLOAD_DIR as _CONFIG_UPLOAD_DIR
+            except ImportError:
+                from config import UPLOAD_DIR as _CONFIG_UPLOAD_DIR
+            upload_dir = _CONFIG_UPLOAD_DIR
         if not isinstance(upload_dir, (str, os.PathLike)) or upload_dir is None:
             raise ValueError(f"upload_dir must be str or Path, got {type(upload_dir)}")
         self.upload_dir = upload_dir

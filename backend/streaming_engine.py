@@ -17,6 +17,7 @@ try:
     from .mastering import (
         apply_mastering_chain,
         measure_lufs_integrated,
+        measure_lufs_power_fallback,
         mono_compatibility_db,
         recommend_dynamic_eq,
         stereo_correlation,
@@ -26,6 +27,7 @@ except ImportError:  # pragma: no cover - fallback for direct script execution
     from mastering import (
         apply_mastering_chain,
         measure_lufs_integrated,
+        measure_lufs_power_fallback,
         mono_compatibility_db,
         recommend_dynamic_eq,
         stereo_correlation,
@@ -159,20 +161,26 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
         if input_is_mono:
             out_block = out_block[0]
 
-        mono = out_block.mean(axis=0) if out_block.ndim == 2 else out_block
-        mono = np.asarray(mono, dtype=np.float32)
-        peak = float(np.max(np.abs(mono))) if mono.size else 0.0
-        rms = float(np.sqrt(np.mean(mono.astype(np.float64) ** 2))) if mono.size else 0.0
+        # BUGFIX (mono-sum en medidores): peak/rms se medían sobre el mono
+        # (`out_block.mean(axis=0)`), que CANCELA material en antifase. Peak =
+        # máximo entre canales (defínición estándar) y rms = potencia total
+        # (todos los canales) — igual que el VU pre/post-limiter de la cadena.
+        x_all = np.asarray(out_block, dtype=np.float64)
+        peak = float(np.max(np.abs(x_all))) if x_all.size else 0.0
+        rms = float(np.sqrt(np.mean(x_all ** 2))) if x_all.size else 0.0
         peak_db = float(20.0 * np.log10(peak + 1e-9))
         rms_db  = float(20.0 * np.log10(rms  + 1e-9))
 
         # LUFS — costoso, solo cada N chunks
         if i % _LUFS_EVERY_N_CHUNKS == 0:
+            # BUGFIX: el fallback era `rms_db - 0.691` (mono, sin K-weighting)
+            # mostrado al frontend como "LUFS". Ahora usa el fallback canónico
+            # de potencia por canal (measure_lufs_power_fallback).
             try:
                 v = measure_lufs_integrated(out_block, sr)
-                _last_lufs = v if np.isfinite(v) else rms_db - 0.691
+                _last_lufs = v if np.isfinite(v) else measure_lufs_power_fallback(out_block, sr)
             except Exception:
-                _last_lufs = rms_db - 0.691
+                _last_lufs = measure_lufs_power_fallback(out_block, sr)
         lufs_chunk = _last_lufs
 
         # Correlación estéreo — liviana, cada chunk
@@ -326,6 +334,15 @@ def master_stream_to_pcm(audio: np.ndarray, sr: int,
     # jitter del consumidor sin introducir otro scheduler de DSP.
     try:
         from collections import deque
+
+        # BUGFIX: con prefetch <= 0 el llenado inicial ponía 0 items y el
+        # `while queue` nunca iteraba → el stream emitía CERO chunks (nadie lo
+        # notaba porque el default es 3 y ref-stream usa el generador serial).
+        # prefetch<=0 significa "sin cola": serial directo.
+        if prefetch <= 0:
+            yield from _serial_gen()
+            return
+
         queue = deque()
         gen = _serial_gen()
 

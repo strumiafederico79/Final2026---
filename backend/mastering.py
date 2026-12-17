@@ -41,6 +41,15 @@ try:
 except ImportError:
     from presets_generator import MASTERING_PRESETS_FULL
 
+# BUGFIX: las salidas iban a "processed/" RELATIVO al cwd (hardcodeado en 3
+# puntos de este módulo), ignorando config.PROCESSED_DIR — los tests ensuciaban
+# el árbol del repo y en prod los archivos caían donde estuviera el cwd del
+# proceso (podría no ser el árbol de la app). Única fuente de verdad: config.
+try:
+    from .config import PROCESSED_DIR
+except ImportError:
+    from config import PROCESSED_DIR
+
 try:
     from .advanced_dsp import (
         dynamic_resonance_suppressor,
@@ -1175,15 +1184,29 @@ def measure_lufs_integrated(audio: np.ndarray, sr: int) -> float:
         pass
 
     # BUGFIX (último fallback — sólo se llega acá si fallan pyloudnorm Y el
-    # K-weighting): la potencia se medía sobre el mono-sum, que cancela material
-    # en antifase. Aproximación sin K-weighting pero con potencia por canal
-    # (convención BS.1770: suma de potencias, no suma de amplitudes).
-    rms = float(np.sqrt(np.mean(np.asarray(audio, np.float64) ** 2))) + 1e-9
-    # Fix #8 (re-pass): -70 LUFS floor para consistencia con el path corto
-    # (línea 1157) y el path largo (pyloudnorm). Sin esto, silencio absoluto
-    # retorna -inf en vez de -70.
-    _lufs_fallback = float(20.0 * np.log10(rms) - 0.691)
-    return max(_lufs_fallback, -70.0)
+    # K-weighting): se usa la aproximación de potencia por canal (ver
+    # measure_lufs_power_fallback), no el mono-sum (que cancela antifase).
+    return measure_lufs_power_fallback(audio, sr)
+
+
+def measure_lufs_power_fallback(audio: np.ndarray, sr: Optional[int] = None) -> float:
+    """Aproximación de loudness SIN K-weighting ni gating: potencia total por
+    canal (convención BS.1770: suma de potencias, no suma de amplitudes) con
+    piso -70.
+
+    Única fuente de fallback de loudness del backend (antes era un
+    `20*log10(rms del mono) - 0.691` copiado en varios archivos y mostrado al
+    usuario como "LUFS"). NO es LUFS real — el oído no pesa plano — pero al
+    menos no cancela material en antifase como hacía el mono-sum. `sr` no se
+    usa: se acepta para poder pasarlo como callback de medición.
+    """
+    x = np.asarray(audio, dtype=np.float64)
+    if x.size == 0:
+        return -70.0
+    mean_p = float(np.mean(x ** 2))
+    if mean_p <= 1e-12:
+        return -70.0
+    return max(float(-0.691 + 10.0 * np.log10(mean_p)), -70.0)
 
 
 integrated_lufs = measure_lufs_integrated
@@ -5003,7 +5026,7 @@ def process_audio(
 
     base = os.path.splitext(os.path.basename(input_path))[0]
     suffix = "_preview" if preview_seconds else "_mastered"
-    output_dir = "processed"
+    output_dir = PROCESSED_DIR
     # El motor puede utilizarse fuera de FastAPI (CLI, tests, worker dedicado).
     # No debe depender de que app.py haya creado previamente el directorio.
     os.makedirs(output_dir, exist_ok=True)
@@ -6842,7 +6865,10 @@ def normalize_by_lufs(input_path: str,
     output_tp_db = true_peak_dbfs(audio_out_arr, sr)
 
     base = os.path.splitext(os.path.basename(input_path))[0]
-    output_path = f"processed/{base}_{uuid.uuid4().hex[:8]}_lufsnorm.{output_format}"
+    os.makedirs(PROCESSED_DIR, exist_ok=True)  # el motor puede correr fuera de FastAPI
+    output_path = os.path.join(
+        PROCESSED_DIR, f"{base}_{uuid.uuid4().hex[:8]}_lufsnorm.{output_format}"
+    )
 
     audio_out = audio_out_arr[0] if audio_out_arr.shape[0] == 1 else audio_out_arr.T
 
@@ -7456,7 +7482,7 @@ def process_audio_with_reference(
 
     base = os.path.splitext(os.path.basename(input_path))[0]
     suffix = "_preview_refmatch" if preview_seconds else "_refmatch"
-    output_dir = "processed"
+    output_dir = PROCESSED_DIR
     # El motor puede utilizarse fuera de FastAPI (CLI, tests, worker dedicado).
     # No debe depender de que app.py haya creado previamente el directorio.
     os.makedirs(output_dir, exist_ok=True)
