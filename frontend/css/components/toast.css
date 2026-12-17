@@ -5,7 +5,8 @@
 
 .toast-container {
   position: fixed;
-  top: var(--space-4);
+  /* Abajo-derecha: antes iban arriba y tapaban el user bar/logout del header. */
+  bottom: var(--space-4);
   right: var(--space-4);
   z-index: var(--z-toast, 1100);
   display: flex;
@@ -22,9 +23,9 @@
   font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.35;
-  color: #f1f5f9;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(125, 232, 255, 0.22);
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--ui-surface) 92%, transparent);
+  border: 1px solid var(--ui-border-strong);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);

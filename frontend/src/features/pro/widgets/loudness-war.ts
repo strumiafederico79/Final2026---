@@ -310,7 +310,7 @@ export class LoudnessWarWidget {
     const avg = this._avgDr();
     const avgEl = this.cardEl.querySelector('#lwAvg');
     if (avgEl)
-      avgEl.textContent = `Avg DR: ${Number.isFinite(avg) ? avg.toFixed(1) : '—'}`;
+      avgEl.textContent = `Avg DR: ${Number.isFinite(avg) ? `${avg.toFixed(1)} dB` : '—'}`;
 
     const explain = this.cardEl.querySelector('#lwExplain');
     if (explain) {
@@ -366,10 +366,10 @@ export class LoudnessWarWidget {
       return `${m}:${String(s).padStart(2, '0')}`;
     };
     const peakLine = Number.isFinite(peak)
-      ? `Pico DR ${peak.toFixed(1)} @ ${fmtT(peakAt)}. `
+      ? `Pico DR ${peak.toFixed(1)} dB @ ${fmtT(peakAt)}. `
       : '';
     const valleyLine = Number.isFinite(valley)
-      ? `Valle DR ${valley.toFixed(1)} @ ${fmtT(valleyAt)}.`
+      ? `Valle DR ${valley.toFixed(1)} dB @ ${fmtT(valleyAt)}.`
       : '';
     const verdictPhrases: Record<Verdict, string> = {
       'Dynamic Friendly': 'Master con headroom generoso. Mantiene la dinámica musical original sin écrasement.',

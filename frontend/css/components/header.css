@@ -175,7 +175,7 @@
 .auth-user-name {
   font-size: var(--text-sm) !important;
   font-weight: 700 !important;
-  color: var(--ui-accent) !important;
+  color: var(--ui-heading-warm) !important;
   white-space: nowrap !important;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -316,11 +316,6 @@
     padding: 4px 0;
   }
 
-  /* FOCUS para touch */
-  *:focus-visible {
-    outline: 2px solid var(--ui-accent);
-    outline-offset: 1px;
-  }
 
   /* FOOTER */
   .app-footer {

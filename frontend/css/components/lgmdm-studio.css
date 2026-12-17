@@ -342,12 +342,37 @@
   background: linear-gradient(180deg, var(--ui-good), var(--ui-warn), var(--ui-danger));
 }
 .mxr-db-scale {
+  /* Escala dB posicionada con el MISMO travel lineal del fader
+     (−60..+12 dB): antes los ticks se repartían con space-between (posición
+     uniforme) sobre un travel lineal — "+12 +6 0 -6 -12 -∞" no correspondía
+     a las posiciones reales del recorrido. pct = (FADER_MAX − db) / 72. */
+  position: relative;
+  height: 200px;
+  min-width: 30px;
   font-family: var(--ui-font-mono, monospace); font-weight: 500; font-size: var(--text-2xs); line-height: normal;
   color: var(--ui-muted);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
 }
+.mxr-db-scale::before {
+  /* Titular de la columna de escala (valores con unidad). */
+  content: 'dB';
+  position: absolute;
+  top: -1.35em;
+  right: 0;
+  font-family: var(--label);
+  letter-spacing: .12em;
+  color: var(--ui-faint);
+}
+.mxr-db-scale span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+.mxr-db-scale span:nth-child(1) { top: 0%; }       /* +12 */
+.mxr-db-scale span:nth-child(2) { top: 8.33%; }   /* +6 */
+.mxr-db-scale span:nth-child(3) { top: 16.67%; }  /* 0 */
+.mxr-db-scale span:nth-child(4) { top: 25%; }     /* -6 */
+.mxr-db-scale span:nth-child(5) { top: 33.33%; }  /* -12 */
+.mxr-db-scale span:nth-child(6) { top: 100%; }    /* -∞ */
 
 .mxr-adv-section {
   display: flex;
@@ -390,7 +415,6 @@
   flex: 1;
   padding: 4px; line-height: normal;
 }
-.mxr-btn-ms.active { background: var(--ui-warn); color: #000; border-color: var(--ui-warn); }
 .mxr-reset-btn {
   padding: 4px var(--space-2);
   background: transparent;

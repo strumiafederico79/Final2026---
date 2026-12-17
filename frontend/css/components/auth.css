@@ -73,12 +73,15 @@
   display: block;
   margin-top: 0.35rem;
   font-family: var(--label);
-  font-size: var(--text-sm);
+  /* Marca coherente con la consola: mismo tamaño/tracking que .brand-subtitle
+     de header.css (antes text-sm vs text-2xs: el subtítulo se renderizaba
+     distinto en login y en la app). */
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--ui-muted);
-  text-shadow: 0 1px 0 rgba(0, 0, 0, .55);
+  text-shadow: var(--engrave);
 }
 
 /* Tabs = teclas mecanizadas; activa = latón. */
@@ -103,7 +106,7 @@
   font-weight: 600;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: color, background, border-color .18s ease;
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease;
   text-align: center;
 }
 

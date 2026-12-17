@@ -23,7 +23,7 @@ function apply(width: number): number | null {
     layoutRoot.dataset.prevGridColumns = layoutRoot.style.gridTemplateColumns;
   }
   document.documentElement.style.setProperty('--lg-sidebar-w', `${px}px`);
-  layoutRoot.style.setProperty('grid-template-columns', `${px}px 8px minmax(0,1fr)`, 'important');
+  layoutRoot.style.setProperty('grid-template-columns', `${px}px var(--lg-handle-w, 12px) minmax(0,1fr)`, 'important');
   return px;
 }
 

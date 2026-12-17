@@ -94,7 +94,7 @@
         font-weight: 700;
       }
       .metric-value.good {
-        color: var(--ui-warn);
+        color: var(--ui-good);
       }
       .metric-value.warn {
         color: var(--ui-warn);

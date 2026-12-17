@@ -263,6 +263,11 @@ function aiRenderSuggestions(): void {
           aiAppendNote('Primero subí un archivo de audio para poder masterizarlo.');
           return;
         }
+        // ai-tools-edit-state: preferir una ACCIÓN sobre un click sintético.
+        // Hoy no existe API de acción para auto-master (el único entry point
+        // es el botón); su handler real sí pasa por applyPresetToUI (con undo
+        // registrado). TODO(design): extraer autoMaster() del módulo de
+        // mastering para que el modelo no toque el DOM.
         document.getElementById('btnAutoMaster')?.click();
         return;
       }

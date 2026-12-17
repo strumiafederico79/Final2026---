@@ -83,6 +83,28 @@
   --ui-heading-warm: #d4c18d;
   --ui-text-warm: #fff9e6;
   --ui-text-on-accent: #1a1206;
+
+  /* ── Materiales "Consola grabada" (recetas de superficie) ──
+     Viven ACÁ y no en la skin porque el login (auth.css) los usa y no carga
+     la skin: con las defs scoped al skin, esas reglas recibían vars
+     indefinidas (fondos de latón invisibles). Se derivan de los tokens --ui-*
+     de cada tema vía color-mix → se adaptan a los 5 temas. */
+  --mat-plate: linear-gradient(180deg,
+      var(--ui-surface-2) 0%,
+      color-mix(in srgb, var(--ui-surface) 82%, var(--ui-surface-3)) 100%);
+  --mat-chassis: linear-gradient(180deg,
+      color-mix(in srgb, var(--ui-surface-2) 55%, var(--ui-surface)) 0%,
+      var(--ui-surface) 100%);
+  --mat-raise: inset 0 1px 0 color-mix(in srgb, var(--ui-text) 7%, transparent),
+               inset 0 -1px 0 rgba(0, 0, 0, .35);
+  --mat-groove: inset 0 1px 2px rgba(0, 0, 0, .35),
+                inset 0 -1px 0 color-mix(in srgb, var(--ui-text) 6%, transparent);
+  --brass-plate: linear-gradient(180deg,
+      var(--ui-warm-bright) 0%, var(--ui-warm) 55%,
+      color-mix(in srgb, var(--ui-warm) 62%, black) 100%);
+  --brass-bevel: inset 0 1px 0 rgba(255, 246, 220, .5),
+                 inset 0 -1px 0 rgba(0, 0, 0, .4);
+  --engrave: 0 1px 0 rgba(0, 0, 0, .55);
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -256,6 +278,9 @@
   --ui-heading-warm: #7a6020;
   --ui-text-warm: #3a2f1a;
   --ui-text-on-accent: #1a1206;
+  /* Letterpress invertido: sobre aluminio claro el grabado es una sombra
+     clara (el oscuro no se lee). */
+  --engrave: 0 1px 0 rgba(255, 255, 255, .6);
 }
 
 /* Los overrides globales (html, body, body::before) viven en

@@ -21,34 +21,11 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ─────────────────────────────────────────────────────────────
-   0. MATERIALES (skin-scoped)
+   0. MATERIALES
+   (tokens movidos a themes-professional.css: los necesita TAMBIÉN el login,
+   que no carga esta skin — con las defs acá, auth.css recibía vars
+   indefinidas y los fondos de latón salían invisibles.)
    ───────────────────────────────────────────────────────────── */
-:root {
-  /* Placa anodizada: panel/card estándar (UNA receta para todos). */
-  --mat-plate: linear-gradient(180deg,
-      var(--ui-surface-2) 0%,
-      color-mix(in srgb, var(--ui-surface) 82%, var(--ui-surface-3)) 100%);
-  /* Chasis: strips superiores (header) y grandes superficies. */
-  --mat-chassis: linear-gradient(180deg,
-      color-mix(in srgb, var(--ui-surface-2) 55%, var(--ui-surface)) 0%,
-      var(--ui-surface) 100%);
-  /* Biseles: raise (placa saliente) y groove (ranura hundida). */
-  --mat-raise: inset 0 1px 0 color-mix(in srgb, var(--ui-text) 7%, transparent),
-               inset 0 -1px 0 rgba(0, 0, 0, .35);
-  --mat-groove: inset 0 1px 2px rgba(0, 0, 0, .35),
-                inset 0 -1px 0 color-mix(in srgb, var(--ui-text) 6%, transparent);
-  /* Latón grabado: la placa héroe (marca, acción primaria, activos). */
-  --brass-plate: linear-gradient(180deg,
-      var(--ui-warm-bright) 0%, var(--ui-warm) 55%,
-      color-mix(in srgb, var(--ui-warm) 62%, black) 100%);
-  --brass-bevel: inset 0 1px 0 rgba(255, 246, 220, .5),
-                 inset 0 -1px 0 rgba(0, 0, 0, .4);
-  /* Letterpress: letras grabadas en metal oscuro (invertido en light). */
-  --engrave: 0 1px 0 rgba(0, 0, 0, .55);
-}
-:root[data-theme="light"] {
-  --engrave: 0 1px 0 rgba(255, 255, 255, .6);
-}
 
 /* ─────────────────────────────────────────────────────────────
    1. CHASIS GLOBAL
@@ -373,7 +350,6 @@ input[type="range"]:active::-moz-range-thumb {
 /* Acción primaria = PLACA DE LATÓN (el botón héroe de la consola). */
 .btn-primary,
 #btnMaster,
-#btnStartMastering,
 #btnDownload,
 .lg-console-actions .lg-primary-btn {
   background: var(--brass-plate) !important;
@@ -384,7 +360,6 @@ input[type="range"]:active::-moz-range-thumb {
 }
 .btn-primary:not(:disabled):hover,
 #btnMaster:not(:disabled):hover,
-#btnStartMastering:not(:disabled):hover,
 #btnDownload:not(:disabled):hover,
 .lg-console-actions .lg-primary-btn:hover {
   background: var(--brass-plate) !important;
@@ -1200,10 +1175,6 @@ input[type="range"]:hover::-moz-range-thumb {
   position: relative;
   overflow: hidden;
 }
-#btnStartMastering {
-  position: relative;
-  overflow: hidden;
-}
 .lg-transport-btn {
   height: 38px !important;
   min-width: 44px !important;
@@ -1910,7 +1881,7 @@ input[type="range"]:hover::-moz-range-thumb {
   font-weight: 700 !important;
   color: #94a3b8 !important;
   cursor: pointer !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease !important;
   white-space: nowrap !important;
 }
 
@@ -2178,7 +2149,7 @@ input[type="range"]:hover::-moz-range-thumb {
   padding: 2px var(--space-1) !important;
   cursor: pointer !important;
   box-shadow: var(--mat-raise) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease !important;
 }
 
 .meter-view-btn.active {
@@ -2703,7 +2674,7 @@ input[type="range"]:hover::-moz-range-thumb {
   color: var(--ui-text-soft) !important;
   cursor: pointer !important;
   box-shadow: var(--mat-raise) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease !important;
 }
 
 .lg-crt-btn.active {
@@ -2766,7 +2737,7 @@ input[type="range"]:hover::-moz-range-thumb {
   min-height: 24px !important;
   cursor: pointer !important;
   box-shadow: var(--mat-raise) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease !important;
 }
 
 .chassis-btn.active {
@@ -3085,7 +3056,7 @@ input[type="range"]:hover::-moz-range-thumb {
   padding: 2px var(--space-1) !important;
   cursor: pointer !important;
   box-shadow: var(--mat-raise) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease !important;
 }
 
 .spec-view-btn.active {

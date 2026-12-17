@@ -321,8 +321,8 @@ export class LoudnessPenaltyWidget {
 
       ctx.fillStyle = COLOR_TEXT;
       ctx.font = '10px system-ui, -apple-system, sans-serif';
-      ctx.fillText(`orig ${p.orig_lufs.toFixed(1)}`, cx0 + origW + 6, compareY + 10);
-      ctx.fillText(`post ${p.post_lufs.toFixed(1)}`, cx0 + postW + 6, compareY + 26);
+      ctx.fillText(`orig ${p.orig_lufs.toFixed(1)} LUFS`, cx0 + origW + 6, compareY + 10);
+      ctx.fillText(`post ${p.post_lufs.toFixed(1)} LUFS`, cx0 + postW + 6, compareY + 26);
 
       const legendX = cx0 + cw - 90;
       ctx.fillStyle = COLOR_ORIG;

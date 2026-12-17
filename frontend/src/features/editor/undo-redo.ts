@@ -81,12 +81,15 @@ export class UndoRedoManager {
    *  to undo (or if there is no current state to push onto redo). */
   undo(): HistoryEntry | null {
     if (this.undoStack.length === 0 || this.currentState === null) return null;
+    const previousState = this.undoStack.pop() ?? null;
+    // BUGFIX (etiquetas cruzadas): el entry de redo debe portar la etiqueta
+    // del cambio que se deshace ("Rehacer: X" promete rehacer X), no la
+    // literal 'Redo' que anotaban antes.
     this.redoStack.push({
       state: cloneState(this.currentState),
-      label: 'Redo',
+      label: previousState?.label ?? 'Cambio',
       timestamp: Date.now(),
     });
-    const previousState = this.undoStack.pop() ?? null;
     if (previousState) {
       this.currentState = cloneState(previousState.state);
     }
@@ -99,12 +102,15 @@ export class UndoRedoManager {
    *  redo. */
   redo(): HistoryEntry | null {
     if (this.redoStack.length === 0 || this.currentState === null) return null;
+    const nextState = this.redoStack.pop() ?? null;
+    // BUGFIX (etiquetas cruzadas): la etiqueta del movimiento en la pila de
+    // undo es la del cambio que se rehace, no la literal 'Undo' que anotaban
+    // antes (y se registraba ANTES del pop, sin acceso a esa etiqueta).
     this.undoStack.push({
       state: cloneState(this.currentState),
-      label: 'Undo',
+      label: nextState?.label ?? 'Cambio',
       timestamp: Date.now(),
     });
-    const nextState = this.redoStack.pop() ?? null;
     if (nextState) {
       this.currentState = cloneState(nextState.state);
     }

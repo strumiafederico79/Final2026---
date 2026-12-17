@@ -303,11 +303,21 @@ function initFaderDrags(container: HTMLElement): void {
     });
     faderEl.title = 'Arrastra: nivel · Doble clic o ⌘/Ctrl+clic: 0 dB';
 
+    // BUGFIX (C4.1: Shift = fino): el step con Shift era MÁS grueso (1 dB)
+    // que sin él (0.5 dB), contramano de la convención (y del tooltip).
     faderEl.addEventListener('keydown', (e) => {
-      const step = e.shiftKey ? 1 : 0.5;
+      const step = e.shiftKey ? 0.1 : 0.5;
       if (e.key === 'ArrowUp') { applyDb(getDb() + step); e.preventDefault(); }
       if (e.key === 'ArrowDown') { applyDb(getDb() - step); e.preventDefault(); }
     });
+
+    // C4.1: rueda = ±paso; Shift+rueda = fino (antes no había rueda).
+    faderEl.addEventListener('wheel', (e) => {
+      const we = e as WheelEvent;
+      we.preventDefault();
+      const step = we.shiftKey ? 0.1 : 0.5;
+      applyDb(getDb() + (we.deltaY < 0 ? step : -step));
+    }, { passive: false });
   });
 }
 
