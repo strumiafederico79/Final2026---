@@ -231,3 +231,14 @@ backend/users_db.json
 # Artefactos de audio de runtime (uploads de entrada y renders procesados)
 backend/uploads/
 backend/processed/
+
+# ── Datos de runtime del servidor (jamás al repo) ───────────────────────────
+# Reglas de push del proyecto: uploads/librerías de usuarios y la DB de
+# cuentas viven en el servidor, no en git. Las rutas del backend son
+# relativas al CWD: cubren raíz y backend/ para los dos modos de arranque.
+users_db.json
+library/
+preview/
+data/
+stem_library/
+reference_library/
