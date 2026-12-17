@@ -211,7 +211,7 @@ export class ResonanceTamerWidget {
           ctx.font = '11px ui-monospace, monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('Esperando señal…', w / 2, h / 2);
+          ctx.fillText('Sin señal — cargá un track', w / 2, h / 2);
           return;
         }
         const bands = this._spectrumBands || [];

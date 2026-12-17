@@ -40,7 +40,7 @@
 <!-- SIDEBAR ORIGINAL LGMDM: Archivo / Cadena / Salida / Proyectos -->
 <aside class="sidebar lg-sidebar" id="sidebar" aria-label="Panel de control lateral">
 <div aria-label="Flujo de trabajo" class="sidebar-tabs" id="sidebarTabs" role="tablist">
-<button class="sidebar-tab active" data-pane="pane-mastering-ref" id="tabMasteringRef" type="button" role="tab" aria-selected="true" aria-controls="pasoArchivo" aria-label="Mastering-Ref" tabindex="0"><svg class="sidebar-tab-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/><line x1="8" y1="1" x2="8" y2="3.5"/><line x1="8" y1="12.5" x2="8" y2="15"/><line x1="1" y1="8" x2="3.5" y2="8"/><line x1="12.5" y1="8" x2="15" y2="8"/></svg>Mastering-Ref</button>
+<button class="sidebar-tab active" data-pane="pane-mastering-ref" id="tabMasteringRef" type="button" role="tab" aria-selected="true" aria-controls="pasoArchivo" aria-label="Master (mastering por referencia)" title="Master (mastering por referencia)" tabindex="0"><svg class="sidebar-tab-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/><line x1="8" y1="1" x2="8" y2="3.5"/><line x1="8" y1="12.5" x2="8" y2="15"/><line x1="1" y1="8" x2="3.5" y2="8"/><line x1="12.5" y1="8" x2="15" y2="8"/></svg>Master</button>
 <button class="sidebar-tab" data-pane="pane-cadena" id="tabCadena" type="button" role="tab" aria-selected="false" aria-controls="pasoCadena" aria-label="Cadena" tabindex="-1"><svg class="sidebar-tab-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5a2.5 2.5 0 0 1 3.5 0l1.5 1.5a2.5 2.5 0 0 1 0 3.5l-1 1a.5.5 0 0 1-.7-.7l1-1a1.5 1.5 0 0 0 0-2.1L10.3 5.2a1.5 1.5 0 0 0-2.1 0L7.1 6.3a.5.5 0 1 1-.7-.7l1.1-1.1zm-1 3.2a.5.5 0 0 1 .7.7l-1 1a1.5 1.5 0 0 0 0 2.1l1.5 1.5a1.5 1.5 0 0 0 2.1 0l1.1-1.1a.5.5 0 1 1 .7.7l-1.1 1.1a2.5 2.5 0 0 1-3.5 0l-1.5-1.5a2.5 2.5 0 0 1 0-3.5l1-1z"/></svg>Cadena</button>
 <button class="sidebar-tab" data-pane="pane-salida" id="tabSalida" type="button" role="tab" aria-selected="false" aria-controls="pasoSalida" aria-label="Salida" tabindex="-1"><svg class="sidebar-tab-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="3.5" y1="2" x2="3.5" y2="14"/><line x1="8" y1="2" x2="8" y2="14"/><line x1="12.5" y1="2" x2="12.5" y2="14"/><rect x="1.5" y="8" width="4" height="3" rx="1" fill="currentColor"/><rect x="6" y="4" width="4" height="3" rx="1" fill="currentColor"/><rect x="10.5" y="6" width="4" height="3" rx="1" fill="currentColor"/></svg>Salida</button>
 <button class="sidebar-tab" data-pane="pane-mixer" id="tabMixer" type="button" role="tab" aria-selected="false" aria-controls="pasoMixer" aria-label="Mixer" tabindex="-1"><svg class="sidebar-tab-svg" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="5" r="2.5"/><circle cx="11.5" cy="5" r="2.5"/><circle cx="4.5" cy="11.5" r="2.5"/><circle cx="11.5" cy="11.5" r="2.5"/><path d="M4.5 3.5v1.5h1.5"/><path d="M11.5 3.5v1.5h1.5"/><path d="M4.5 10v1.5h1.5"/><path d="M11.5 10v1.5h1.5"/></svg>Mixer</button>
@@ -71,11 +71,11 @@
 </div>
 <div class="button-row">
 <button class="btn btn-primary" id="btnAnalyze" type="button">Analizar</button>
-<button class="btn btn-secondary" id="btnAdvice" type="button">Recomendaciones</button>
+<button class="btn btn-secondary" id="btnAdvice" type="button">Ver recomendaciones</button>
 </div>
 <div class="button-row">
-<button class="btn btn-automaster" id="btnMasterSync" type="button">Master (sync)</button>
-<button class="btn btn-ref" id="btnMasterAsync" type="button">Master (enqueue)</button>
+<button class="btn btn-automaster" id="btnMasterSync" type="button">Masterizar ahora</button>
+<button class="btn btn-ref" id="btnMasterAsync" type="button">Masterizar en cola</button>
 </div>
 <div class="button-row">
 <button class="btn btn-secondary full-width" id="btnPitchCorrection" type="button" aria-label="Pitch Correction"><svg class="btn-inline-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="11.5" r="2.5"/><circle cx="12" cy="9.5" r="2.5"/><path d="M7.5 11.5V3.5l7-2v8"/></svg><span>Pitch Correction &amp; Tuning</span></button>
@@ -86,7 +86,8 @@
 <label for="s-normalize-lufs">LUFS objetivo</label>
 <span class="val" id="v-normalize-lufs">-14.0</span>
 <input id="s-normalize-lufs" max="-6" min="-23" step="0.5" type="range" value="-14"/>
-<p class="small-text">Solo ganancia — sin EQ, sin dinámica, sin referencia. -14 = streaming (Spotify/YouTube) · -23 = broadcast (EBU R128) · -6 = muy hot.</p>
+<p class="small-text" title="Sin EQ, sin dinámica, sin referencia: solo ganancia. 
+−14 LUFS = streaming (Spotify/YouTube) · −23 = broadcast (EBU R128) · −6 = muy hot.">Solo ganancia, sin tocar el sonido. −14 = streaming · −23 = broadcast · −6 = muy hot.</p>
 </div>
 <button class="btn btn-secondary full-width" id="btnNormalizeLufs" type="button">Normalizar</button>
 <div class="small-text space-top-sm" id="normalize-status" role="status" aria-live="polite"></div>
@@ -1670,7 +1671,7 @@
 <!-- Entregar -->
 <input aria-label="Nombre del tema para la descarga" class="hidden-panel" id="trackNameInput" maxlength="120" name="trackName" autocomplete="off" placeholder="Nombre del tema para la descarga" type="text"/>
 <div class="grid-2cols-tight">
-<button class="btn btn-download" id="btnDownload" type="button" aria-label="Descargar">Descargar Master</button>
+<button class="btn btn-download" id="btnDownload" type="button" aria-label="Descargar master">Descargar master</button>
 <button class="btn btn-report" id="btnReport" type="button" aria-label="Reporte JSON">Reporte JSON</button>
 </div>
 </div>
@@ -1704,7 +1705,7 @@
  <input checked="" id="s-livepreview" type="checkbox"/>
   Habilitar Live Preview
  </label>
- <span class="text-muted-body preview-controls-note">El servidor renderiza un Preview completo con los parámetros actuales. Solo cuando termina se habilita la reproducción.</span>
+ <span class="text-muted-body preview-controls-note">El servidor renderiza el preview con tus parámetros antes de reproducir.</span>
 </div>
 <section id="console-workspace" class="lg-workspace-workspace console-workspace active" data-workspace="console" role="tabpanel" aria-labelledby="tab-console">
 <section aria-label="LGMDM Mastering Console" class="lg-console" id="lgMasterConsole">
@@ -1730,7 +1731,7 @@
 <div class="lg-console-title">
 <span class="lg-kicker">MASTER BUS</span>
 <strong id="consoleTrackTitle">Sin archivo cargado</strong>
-<span class="lg-muted" id="consoleTrackMeta">Esperando señal</span>
+<span class="lg-muted" id="consoleTrackMeta">Cargá un track para empezar</span>
 </div>
 <div class="lg-console-toolbar">
   <div class="vintage-jewel-lamp" id="jewelLampBeacon" title="True Peak & Inter-Sample Peak (ISP) Warning Beacon">
@@ -1801,7 +1802,7 @@
 <div class="lg-wave-panel">
 <div class="lg-panel-head">
 <div>
-<span class="lg-panel-kicker">SIGNAL SCOPE</span>
+<span class="lg-panel-kicker">Signal Scope</span>
 <strong>Waveform / Dynamics</strong>
 </div>
 <div class="lg-readouts">
@@ -1926,7 +1927,7 @@
      no tenían canvas donde dibujar. Agregado con la misma estructura que prod. -->
 <section aria-label="EQ Chain Response" class="lg-eq-chain-section" data-workspace-section="console">
 <div class="lg-panel-head compact">
-<div><span class="lg-panel-kicker">EQ CHAIN</span><strong>Respuesta combinada · 6 Peak + LS + HS + HP + LP</strong></div>
+<div><span class="lg-panel-kicker">EQ Chain</span><strong>Respuesta combinada · 6 Peak + LS + HS + HP + LP</strong></div>
 <span class="lg-live"><i></i>LIVE</span>
 </div>
 <div class="lg-eq-chain-stage" id="eqChainStage">
@@ -1942,7 +1943,7 @@
 <div class="lg-spectrum-row">
 <div class="lg-spectrum-panel" id="consoleSpectrumPanel">
 <div class="lg-panel-head compact">
-  <div><span class="lg-panel-kicker">ANALYZER</span><strong>Frequency Spectrum (20 Hz – 20 kHz)</strong></div>
+  <div><span class="lg-panel-kicker">Analyzer</span><strong>Frequency Spectrum (20 Hz – 20 kHz)</strong></div>
   <div class="spectrum-view-selector">
     <button type="button" class="spec-view-btn active" data-view="2d" id="btnSpec2d">2D FFT</button>
     <button type="button" class="spec-view-btn" data-view="3d" id="btnSpec3d">3D WATERFALL</button>
@@ -2290,7 +2291,7 @@
 <div class="lg-workspace-presets-grid" id="workspacePresetGrid">
 <div class="empty-state" role="status">
 <div class="empty-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.75;"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="8" x2="7" y2="16"/><circle cx="7" cy="11" r="2" fill="currentColor"/><line x1="12" y1="8" x2="12" y2="16"/><circle cx="12" cy="14" r="2" fill="currentColor"/><line x1="17" y1="8" x2="17" y2="16"/><circle cx="17" cy="9" r="2" fill="currentColor"/></svg></div>
-<h3>Carga un preset para comenzar</h3>
+<h3>Cargá un preset para empezar</h3>
 <p>Elegí un preset del panel lateral para aplicarlo al motor.</p>
 <button class="btn btn-primary" type="button" id="gotoPresetsSidebar">Ir a Presets</button>
 </div>
@@ -2304,7 +2305,7 @@
 </main>
 </div>
 <!-- FOOTER -->
-<footer class="app-footer"><span>App By Fede Strumia</span></footer></div>
+<footer class="app-footer"><span>Una app de Fede Strumia</span></footer></div>
 <!-- AI Assistant — canonical DOM contract -->
 <button aria-label="Abrir asistente de IA" class="ai-fab" id="aiFab" type="button" aria-expanded="false" aria-controls="aiPanel" aria-haspopup="dialog"><svg class="ai-fab-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="10" r="1.5" fill="currentColor"/><circle cx="15" cy="10" r="1.5" fill="currentColor"/><path d="M9 15h6"/><line x1="12" y1="1" x2="12" y2="4"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/></svg><span aria-hidden="true" class="ai-fab-dot"></span></button>
 <section class="ai-panel" id="aiPanel" role="dialog" aria-modal="true" aria-labelledby="aiPanelTitle">

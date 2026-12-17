@@ -745,6 +745,15 @@ input[type="range"]:active::-moz-range-thumb {
 }
 
 /* Etapa de onda / espectro: pantallas hundidas (el canvas aporta la señal). */
+/* ── Titulares de panel: jerarquía kicker > título ──────────────────────────
+   BUGFIX (titulares pegados, 3 paneles): kicker y título eran inline pegados
+   ("SIGNAL SCOPEWaveform / Dynamics"). El kicker es la serigrafía de la placa,
+   el título el contenido: kicker arriba (block), título abajo. */
+.lg-panel-head > div > .lg-panel-kicker {
+  display: block;
+  margin-bottom: 3px;
+}
+
 .lg-wave-panel, .lg-spectrum-panel {
   background: var(--mat-plate) !important;
   border: 1px solid var(--ui-border) !important;
@@ -1265,6 +1274,39 @@ input[type="range"]:hover::-moz-range-thumb {
 .lg-console-actions .lg-primary-btn {
   padding: 8px 22px !important;
 }
+
+/* ── Héroe de acción: un solo MASTER, armado con archivo ────────────────────
+   Jerarquía (skill: "spend your boldness in one place"): el latón héroe
+   material son las agujas VU; el botón MASTER es el héroe de ACCIÓN y solo se
+   enciende cuando hay track cargado (la acción está disponible de verdad).
+   Sin archivo: latón mate — el botón no grita una acción imposible. La clase
+   .is-armed la pone master-console.ts al evento lgmdm:file-selected. */
+#consoleMasterBtn {
+  background: linear-gradient(180deg,
+      color-mix(in srgb, var(--ui-warm) 52%, var(--ui-surface-2)) 0%,
+      color-mix(in srgb, var(--ui-warm) 36%, var(--ui-surface)) 100%) !important;
+  box-shadow: var(--mat-raise) !important;
+  color: var(--ui-text-soft) !important;
+}
+#consoleMasterBtn.is-armed {
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
+  box-shadow: var(--brass-bevel), 0 1px 3px rgba(0, 0, 0, .45) !important;
+}
+
+/* El "Analizar" del panel lateral baja del latón: la acción primaria de la
+   consola es MASTER (bus). En latón solo al hover — accionable, sin robar
+   protagonismo al héroe. */
+#btnAnalyze {
+  background: var(--mat-plate) !important;
+  color: var(--ui-text) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+#btnAnalyze:hover {
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
+}
 .lg-wave-panel {
   padding: var(--space-3) !important;
   display: flex !important;
@@ -1272,7 +1314,12 @@ input[type="range"]:hover::-moz-range-thumb {
   gap: var(--space-2) !important;
 }
 .lg-wave-stage {
-  height: var(--canvas-xs) !important;
+  /* Jerarquía (el vacío mataba al panel): el stage estiraba con ~350px de
+     negro muerto debajo del footer — el panel quedaba como la tumba más
+     grande de la consola. El espacio ahora es SEÑAL: la onda llena el panel. */
+  flex: 1 1 auto !important;
+  min-height: var(--canvas-xs) !important;
+  height: auto !important;
   position: relative !important;
   overflow: hidden !important;
 }
@@ -1453,8 +1500,15 @@ input[type="range"]:hover::-moz-range-thumb {
   background: var(--mat-plate) !important;
   border: 1px solid var(--ui-border) !important;
 }
+/* ── EQ Chain: escalas dentro del área (nada se corta) ──────────────────────
+   BUGFIX (labels recortados: "20kHz"/"-24 dB" caían fuera del stage): la
+   escala de frecuencias era absolute al pie y colisionaba con la última
+   etiqueta dB. Stage en flujo: canvas arriba (flex) + escala abajo; el overlay
+   dB cubre exactamente el área del canvas (mismo mapeo yOf del draw). */
 .lg-eq-chain-stage {
   position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
   height: var(--canvas-md) !important;
   background: var(--ui-bg) !important;
   border: 1px solid var(--ui-border-2) !important;
@@ -1462,15 +1516,15 @@ input[type="range"]:hover::-moz-range-thumb {
   overflow: hidden !important;
 }
 .lg-eq-chain-stage canvas {
-  position: absolute;
-  inset: 0;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100% !important;
-  height: 100% !important;
+  height: auto !important;
 }
 .eq-chain-grid {
   position: absolute;
   top: 6px;
-  bottom: 18px;
+  bottom: 1.5em;
   right: 8px;
   display: flex;
   /* column-reverse: -24 dB abajo → +24 arriba, igual que yOf() del draw */
@@ -1484,11 +1538,9 @@ input[type="range"]:hover::-moz-range-thumb {
   color: var(--ui-faint);
 }
 .eq-chain-freq-scale {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 2px;
-  height: 1.2em;
+  position: relative;
+  flex: 0 0 auto;
+  height: 1.4em;
   pointer-events: none;
 }
 .eq-chain-freq-scale span {
@@ -2306,11 +2358,16 @@ input[type="range"]:hover::-moz-range-thumb {
   text-align: center !important;
 }
 
+/* ── Knob strip: rejilla simétrica (héroe secundario bien ubicado) ──────────
+   BUGFIX (la válvula "descentrada en hueco vacío"): flex space-around con
+   hijos de ancho desigual reparte centros IRREGULARES — la válvula 12AX7
+   (pieza central del strip) caía descentrada y parecía un knob faltante. Grid
+   de celdas iguales: centros equidistantes y la válvula en el centro exacto. */
 .knobs-row {
-  display: flex !important;
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
   align-items: center !important;
-  justify-content: space-around !important;
-  flex-wrap: wrap !important;
+  justify-items: center !important;
   gap: 12px !important;
 }
 
@@ -2434,8 +2491,10 @@ input[type="range"]:hover::-moz-range-thumb {
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
+  justify-content: center !important;
   gap: 2px !important;
-  margin: 0 4px !important;
+  margin: 0 !important;
+  width: 100% !important;
 }
 
 .tube-glass-dome {

@@ -111,7 +111,7 @@ async function submitMasterJob(): Promise<void> {
 document.getElementById('btnMaster')?.addEventListener('click', () => {
   const state = lg().state;
   if (!state?.selectedFile) {
-    showStatus('Selecciona un archivo primero', 'error');
+    showStatus('Elegí un archivo primero', 'error');
     return;
   }
   ui().clearResults?.();
@@ -129,7 +129,7 @@ async function submitMasterSync(): Promise<void> {
   const state = requireState();
   const api = requireApi();
   if (!state.selectedFile) {
-    showStatus('Selecciona un archivo primero', 'error');
+    showStatus('Elegí un archivo primero', 'error');
     return;
   }
   ui().clearResults?.();
@@ -169,7 +169,7 @@ async function submitMasterSync(): Promise<void> {
 document.getElementById('btnMasterSync')?.addEventListener('click', () => {
   const state = lg().state;
   if (!state?.selectedFile) {
-    showStatus('Selecciona un archivo primero', 'error');
+    showStatus('Elegí un archivo primero', 'error');
     return;
   }
   ui().clearResults?.();
@@ -182,7 +182,7 @@ document.getElementById('btnMasterSync')?.addEventListener('click', () => {
 document.getElementById('btnAutoMaster')?.addEventListener('click', async () => {
   const state = lg().state;
   if (!state?.selectedFile) {
-    showStatus('Selecciona un archivo primero', 'error');
+    showStatus('Elegí un archivo primero', 'error');
     return;
   }
   const api = requireApi();
@@ -247,7 +247,7 @@ document.getElementById('btnAutoMaster')?.addEventListener('click', async () => 
 document.getElementById('btnAiSuggest')?.addEventListener('click', async () => {
   const state = lg().state;
   if (!state?.selectedFile) {
-    showStatus('Selecciona un archivo primero', 'error');
+    showStatus('Elegí un archivo primero', 'error');
     return;
   }
   const api = requireApi();

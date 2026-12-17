@@ -1457,7 +1457,7 @@ function showABPanel(): void {
 async function captureAB(slot: 'A' | 'B'): Promise<void> {
   const st = lgState();
   if (!st.selectedFile) {
-    reqInput('abStatus', '08-reference-mastering:captureAB').textContent = 'Selecciona un archivo primero.';
+    reqInput('abStatus', '08-reference-mastering:captureAB').textContent = 'Elegí un archivo primero.';
     return;
   }
   const status = reqInput('abStatus', '08-reference-mastering:captureAB');

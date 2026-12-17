@@ -298,7 +298,7 @@ function addHelpIndicator(): void {
   const indicator = document.createElement('button');
   indicator.id = 'lgmdm-shortcut-help';
   indicator.type = 'button';
-  indicator.textContent = 'Presiona ? para ver atajos';
+  indicator.textContent = 'Presioná ? para ver atajos';
   indicator.setAttribute('aria-label', 'Mostrar atajos de teclado');
   Object.assign(indicator.style, {
     position: 'fixed', bottom: '20px', left: '20px',

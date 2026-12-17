@@ -2785,7 +2785,7 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
     container.innerHTML = _proPanelShell(
       'ms-imager',
       '📐 Imager M/S (Correlación Mid/Side)',
-      'Visualiza el ancho estéreo y la correlación M/S sobre el audio en reproducción.',
+      'Muestra el ancho estéreo y la correlación M/S del audio en reproducción.',
       ''
     );
   }

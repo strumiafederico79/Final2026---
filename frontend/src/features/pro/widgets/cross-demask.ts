@@ -143,7 +143,7 @@ export class CrossDemaskWidget {
       <div class="cd-footer">
         <button type="button" class="cd-apply" data-role="apply" disabled title="Load stems first" aria-label="Apply cross-demasking">⚡ Apply</button>
         <span data-role="stemsStatus" class="cd-stems-status" data-state="warning">Stems: not loaded</span>
-        <span data-role="status">${this._ready() ? 'Ready' : 'Selecciona target + masking'}</span>
+        <span data-role="status">${this._ready() ? 'Ready' : 'Elegí target + masking'}</span>
       </div>
     `;
     if (canvas && canvas.parentElement === this.root) {
@@ -338,7 +338,7 @@ export class CrossDemaskWidget {
     const status = this.cardEl.querySelector<HTMLElement>('[data-role="status"]');
     if (status) {
       if (!this._hasStems()) status.textContent = 'Separar stems primero';
-      else status.textContent = this._ready() ? 'Ready' : 'Selecciona target + masking';
+      else status.textContent = this._ready() ? 'Ready' : 'Elegí target + masking';
     }
   }
 }

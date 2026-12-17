@@ -606,7 +606,7 @@ interface ConsoleState {
     const file = LGMDM.state?.selectedFile ?? null;
     if(!file){
       byId('consoleTrackTitle')?.replaceChildren(document.createTextNode('Sin archivo cargado'));
-      byId('consoleTrackMeta')?.replaceChildren(document.createTextNode('Esperando señal'));
+      byId('consoleTrackMeta')?.replaceChildren(document.createTextNode('Cargá un track para empezar'));
       return;
     }
     const title=file.name.replace(/\.[^/.]+$/,'');
@@ -746,6 +746,15 @@ interface ConsoleState {
     byId('consoleShowChain')?.addEventListener('click', () => (document.querySelector('.sidebar-tab[data-pane="pane-cadena"]') as HTMLElement | null)?.click());
     byId('btnAnalyze')?.addEventListener('click',()=>setStatus('Analizando audio…',true)); byId('btnMasterAsync')?.addEventListener('click',()=>setStatus('Mastering en cola…',true)); byId('btnMasterSync')?.addEventListener('click',()=>setStatus('Mastering en proceso…',true));
     byId('fileInput')?.addEventListener('change',syncTrackInfo);
+    // Jerarquía de acción (héroe único): MASTER se "arma" cuando hay track
+    // cargado — sin archivo el botón queda en latón mate (la acción no está
+    // disponible y no debe gritar). Ver #consoleMasterBtn en la skin.
+    const armMasterBtn = () => {
+      const st = LGMDM.state as { selectedFile?: File | null; _previewLibraryId?: string | null } | undefined;
+      byId('consoleMasterBtn')?.classList.toggle('is-armed', !!(st?.selectedFile || st?._previewLibraryId));
+    };
+    window.addEventListener('lgmdm:file-selected', armMasterBtn, { signal: wl.signal });
+    armMasterBtn();
     window.addEventListener('lgmdm:preview-state', (ev: Event) => {
       const btn = byId<HTMLButtonElement>('consolePlayBtn');
       const detail = ((ev as CustomEvent).detail || {}) as { state?: string; text?: string };
