@@ -2,7 +2,7 @@
 
 import { audioEngine } from '../../core/audio-engine';
 import { lgmdm, type FftSeriesInput } from '../../core/lgmdm';
-import { escapeHtml, getContent } from '../../core/ui';
+import { escapeHtml, getActiveWorkspaceOrBody } from '../../core/ui';
 import { getPrefersReducedMotion, xFromFreq, fitCanvas } from '../../core/utils';
 import type { ThemePalette } from '../../core/state';
 
@@ -168,8 +168,27 @@ function renderFFT(series: FftSeriesInput[]): void {
     )
     .join("");
   wrap.innerHTML = `<h3>Spectrum Analyzer (FFT)</h3><canvas></canvas><div class="lgjs-s-acef0958">${legendHtml}</div>`;
-  getContent().appendChild(wrap);
+  analysisTarget().appendChild(wrap);
   drawFFTOnCanvas(wrap.querySelector("canvas") as HTMLCanvasElement, series);
+}
+
+// Contenedor de los resultados de ANÁLISIS (post-mastering, comparación
+// antes/después, metering, FFT…).
+// BUGFIX ("el análisis del post mastering con referencia sale roto"): las 5
+// inyecciones de este módulo iban a getContent() = #analysisDynamicContent —
+// el contenedor del tab Analysis, OCULTO cuando el usuario está en Console
+// (el caso del post-mastering con ref: el panel de match aparece en el
+// workspace activo y el análisis desaparecía al tab invisible — mismo linaje
+// que el panel de confirmación invisible de la tanda anterior). Receta
+// canónica: si el usuario está EN Analysis se respeta su contenedor dinámico
+// (orden interno del tab); si no, el workspace activo — los paneles nacen
+// VISIBLES.
+function analysisTarget(): HTMLElement {
+  if (document.body.dataset.workspace === 'analysis') {
+    const dyn = document.getElementById('analysisDynamicContent');
+    if (dyn) return dyn;
+  }
+  return getActiveWorkspaceOrBody();
 }
 
 function metricsHtml(a: Record<string, unknown>, b: Record<string, unknown> | null): string {
@@ -295,14 +314,14 @@ function renderPerceptualStandalone(a: Record<string, unknown>): void {
   const grid = document.createElement("div");
   grid.className = "analysis-grid";
   grid.innerHTML = perceptualPanelHtml(a);
-  getContent().appendChild(grid);
+  analysisTarget().appendChild(grid);
 }
 
 function renderAnalysisSingle(a: Record<string, unknown>): void {
   const grid = document.createElement("div");
   grid.className = "analysis-grid";
   grid.innerHTML = `<div class="analysis-panel"><h3>Métricas del audio</h3>${metricsHtml(a, null)}</div>${perceptualPanelHtml(a)}`;
-  const target = document.getElementById("analysisDynamicContent") || getContent();
+  const target = analysisTarget();
   target.appendChild(grid);
   renderProfessionalMeter(a);
 }
@@ -311,7 +330,7 @@ function renderAnalysisComparison(before: Record<string, unknown>, after: Record
   const grid = document.createElement("div");
   grid.className = "analysis-grid";
   grid.innerHTML = `<div class="analysis-panel"><h3>Antes</h3>${metricsHtml(before, null)}</div><div class="analysis-panel"><h3>Después</h3>${metricsHtml(after, before)}</div>${perceptualPanelHtml(after, "— Después")}`;
-  const target = document.getElementById("analysisDynamicContent") || getContent();
+  const target = analysisTarget();
   target.appendChild(grid);
   renderProfessionalMeter(after);
   if (before.fft_spectrum && after.fft_spectrum) {
@@ -738,7 +757,7 @@ function renderProfessionalMeter(a: Record<string, unknown>): void {
     <div class="professional-meter-grid">${cards}</div>
     ${warnings.length ? `<div class="professional-meter-warning">${warnings.map((line) => `• ${line}`).join("<br>")}</div>` : ""}
   `;
-  getContent().appendChild(wrap);
+  analysisTarget().appendChild(wrap);
 }
 
 

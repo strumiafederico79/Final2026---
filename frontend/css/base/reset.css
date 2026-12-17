@@ -125,3 +125,17 @@ body.lg-window-dim {
    Archivo var (100-900) sigue interpolando pesos REALES, sin síntesis. */
 small { font-size: var(--text-2xs); }
 * { font-synthesis: none; }
+
+/* ── Blindaje del atributo hidden (cross-navegador) ─────────────────────────
+   BUGFIX ("visibility: hidden !important … roto" al presentar el análisis
+   post-mastering con referencia): [hidden] es un atributo CUYO ESTILO LO
+   PONE EL NAVEGADOR y los navegadores discrepan (display:none vs
+   visibility:hidden !important). Con un display de autor desafiándolo
+   (p.ej. .lg-workspace-workspace { display: flex }), el navegador del usuario
+   computaba visibility:hidden !important = elemento CON LAYOUT pero INVISIBLE
+   ("roto"). Regla única y determinista: hidden = sin layout, en todos los
+   navegadores. (El código ya gestiona bien el atributo — workspace-tabs setea
+   s.hidden por workspace — pero el estado ambiguo no debe depender del UA.) */
+*[hidden] {
+  display: none !important;
+}
