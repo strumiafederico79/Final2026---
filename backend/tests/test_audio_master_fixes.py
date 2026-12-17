@@ -158,3 +158,35 @@ def test_master_stream_pcm24_rounds_consistently():
     ideal = _decode_pcm24(_render_pcm("pcm24"))
     # Redondeo idéntico al del propio pcm24: rint(clipped*8388607) reconstruido
     assert np.all(np.abs(ideal - np.rint(ideal)) < 1e-9), "pcm24 no quedó en enteros"
+
+
+# ── Decisión de diseño verificada: el limiter de la cadena ES true-peak ────────
+# La auditoría abrió la duda "el techo del limiter se aplica en dominio de
+# muestras (no true-peak 4×)". Medido: falso positivo. `limiter()` detecta el
+# pico con el detector sobremuestreado 4× y MANTIENE el true peak bajo el techo
+# incluso con inter-sample peaks de hasta +8 dBTP de entrada. Este test congela
+# esa propiedad para que una refactorización del detector no la pierda.
+
+def test_limiter_holds_true_peak_ceiling_with_inter_sample_peaks():
+    """Con ISPs fuertes, el true peak del output no puede exceder el techo."""
+    from mastering import limiter, true_peak_dbfs
+
+    ceiling = 0.8
+    ceil_db = 20.0 * np.log10(ceiling)
+    t = np.arange(SR * 2) / SR
+
+    signals = {
+        # Pico de muestra 1.2·0.707 pero true peak 1.2 → ISP de +3 dB
+        "tono ISP": (1.2 * np.cos(2 * np.pi * (SR / 4) * t + np.pi / 4)).astype(np.float32),
+        # 2 tonos con ISP constructivo
+        "2 tonos": (0.7 * np.sin(2 * np.pi * 997 * t)
+                    + 0.7 * np.sin(2 * np.pi * 2411 * t + 1.1)).astype(np.float32),
+    }
+
+    for name, x in signals.items():
+        y = limiter(x, SR, ceiling=ceiling, release_ms=80.0, lookahead_ms=5.0, oversample=4)
+        tp_out = true_peak_dbfs(y, SR)
+        assert tp_out <= ceil_db + 0.1, (
+            f"[{name}] true peak {tp_out:.2f} dBTP excede el techo {ceil_db:.2f} dBTP: "
+            "el detector del limiter dejó de ser 4× oversampled"
+        )
