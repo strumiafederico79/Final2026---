@@ -1,452 +1,1191 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   themes-professional-skin.css — FLAGSHIP PRO MASTERING CONSOLE SKIN
+   themes-professional-skin.css — "CONSOLA GRABADA" MATERIAL SKIN
    ───────────────────────────────────────────────────────────────────────────
-   Capa de alta definición visual para LGMDM Intelligent Mastering Console.
-   Cargada al final del cascade para entregar una estética de hardware analógico
-   clase A, cristal esmerilado 3D, acentos de neón electroluminiscente y
-   medidores de alta resolución estilo FabFilter Pro / iZotope Ozone 11.
+   Capa final del cascade: la MATERIA de la UI — front-panel de gear de
+   mastering. Lenguaje único para todo el chrome (secciones 1-10):
+
+     • Chasis grafito y placas anodizadas (gradientes derivados de los
+       tokens --ui-* vía color-mix: la materia se adapta a los 5 temas).
+     • LATÓN (--ui-warm*) como material héroe: placas de marca, botones
+       primarios, indicadores activos, lettering grabado.
+     • --ui-accent es señal de MEDICIÓN (curvas, canvas, LEDs), no chrome.
+     • Lettering de panel grabado (Archivo Narrow tracked + text-shadow
+       letterpress var(--engrave)).
+     • Una sola receta por rol: placa (panel/card), machined (botones),
+       ranura (tracks/grooves), latón (acción primaria/activos).
+
+   Regla de composición: la audacia está en el latón y en los widgets de
+   hardware (secciones 12+: VU de aguja, knobs moleteados, VFD…) — el resto
+   del chrome queda disciplinado y sin neón. Sin mesh gradients, sin glows
+   decorativos, sin bordes arcoíris.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ─────────────────────────────────────────────────────────────
-   1. GLOBAL ATMOSPHERE & CINEMATIC MESH BACKDROP
+   0. MATERIALES (skin-scoped)
+   ───────────────────────────────────────────────────────────── */
+:root {
+  /* Placa anodizada: panel/card estándar (UNA receta para todos). */
+  --mat-plate: linear-gradient(180deg,
+      var(--ui-surface-2) 0%,
+      color-mix(in srgb, var(--ui-surface) 82%, var(--ui-surface-3)) 100%);
+  /* Chasis: strips superiores (header) y grandes superficies. */
+  --mat-chassis: linear-gradient(180deg,
+      color-mix(in srgb, var(--ui-surface-2) 55%, var(--ui-surface)) 0%,
+      var(--ui-surface) 100%);
+  /* Biseles: raise (placa saliente) y groove (ranura hundida). */
+  --mat-raise: inset 0 1px 0 color-mix(in srgb, var(--ui-text) 7%, transparent),
+               inset 0 -1px 0 rgba(0, 0, 0, .35);
+  --mat-groove: inset 0 1px 2px rgba(0, 0, 0, .35),
+                inset 0 -1px 0 color-mix(in srgb, var(--ui-text) 6%, transparent);
+  /* Latón grabado: la placa héroe (marca, acción primaria, activos). */
+  --brass-plate: linear-gradient(180deg,
+      var(--ui-warm-bright) 0%, var(--ui-warm) 55%,
+      color-mix(in srgb, var(--ui-warm) 62%, black) 100%);
+  --brass-bevel: inset 0 1px 0 rgba(255, 246, 220, .5),
+                 inset 0 -1px 0 rgba(0, 0, 0, .4);
+  /* Letterpress: letras grabadas en metal oscuro (invertido en light). */
+  --engrave: 0 1px 0 rgba(0, 0, 0, .55);
+}
+:root[data-theme="light"] {
+  --engrave: 0 1px 0 rgba(255, 255, 255, .6);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   1. CHASIS GLOBAL
    ───────────────────────────────────────────────────────────── */
 html, body {
   background-color: var(--ui-bg);
   color: var(--ui-text);
   font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
 }
 
 body {
-  background:
-    radial-gradient(1200px 700px at 10% -5%, var(--ui-accent-ghost), transparent 60%),
-    radial-gradient(1000px 650px at 95% 5%, var(--ui-accent2-ghost), transparent 55%),
-    radial-gradient(800px 500px at 50% 105%, var(--ui-accent-ghost), transparent 60%),
-    linear-gradient(145deg, var(--ui-bg) 0%, var(--ui-surface) 100%) !important;
+  background: linear-gradient(180deg,
+      color-mix(in srgb, var(--ui-surface) 35%, var(--ui-bg)) 0%,
+      var(--ui-bg) 40%) !important;
   background-attachment: fixed !important;
 }
 
+/* Grano cepillado: líneas finas horizontales, casi subliminales.
+   (Reemplaza el mesh de 3 radiales + grid de la skin anterior: era
+   decoración de gradiente que competía con los medidores.) */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background-image: 
-    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
-  background-size: 32px 32px;
-  opacity: 0.45;
+  background-image: repeating-linear-gradient(0deg,
+      color-mix(in srgb, var(--ui-text) 1.6%, transparent) 0 1px,
+      transparent 1px 3px);
+  opacity: .5;
   z-index: 0;
 }
 
+/* Foco visible de teclado en toda la app (piso de accesibilidad). */
+:focus-visible {
+  outline: 2px solid var(--ui-warm);
+  outline-offset: 1px;
+}
+
 /* ─────────────────────────────────────────────────────────────
-   2. HEADER — CLASS-A CONSOLE CONTROL STRIP
+   2. HEADER — strip de chasis mecanizado
    ───────────────────────────────────────────────────────────── */
 .app-header, header {
-  background: linear-gradient(180deg, rgba(14, 18, 30, 0.94) 0%, rgba(8, 11, 20, 0.98) 100%) !important;
-  border-bottom: 1px solid var(--ui-border-strong) !important;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.08) inset !important;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  background: var(--mat-chassis) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .45), 0 6px 18px rgba(0, 0, 0, .25) !important;
   position: relative;
   z-index: 50;
 }
 
-.brand-lockup .logo {
-  color: #ffffff !important;
-  font-weight: 900 !important;
-  letter-spacing: -0.02em !important;
-  text-shadow: 0 0 25px var(--ui-accent), 0 0 50px var(--ui-accent-ghost) !important;
+/* Placa de marca en LATÓN grabado (el héroe del header). */
+.brand-lockup .logo-mark {
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: var(--brass-bevel), 0 2px 6px rgba(0, 0, 0, .4) !important;
+  text-shadow: none !important;
 }
 
-.brand-lockup .logo-mark {
-  background: linear-gradient(135deg, var(--ui-accent) 0%, var(--ui-accent-2) 100%) !important;
-  color: #05070e !important;
-  font-weight: 900 !important;
-  box-shadow: 0 0 20px var(--ui-accent), 0 2px 8px rgba(0, 0, 0, 0.6) !important;
-  border: 1px solid rgba(255, 255, 255, 0.4) !important;
+.brand-lockup .logo {
+  color: var(--ui-heading-warm) !important;
+  text-shadow: var(--engrave) !important;
+  letter-spacing: .06em !important;
 }
 
 .brand-subtitle {
-  color: var(--ui-accent) !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.16em !important;
-  text-shadow: 0 0 12px var(--ui-accent-ghost) !important;
+  color: var(--ui-muted) !important;
+  letter-spacing: .22em !important;
+  text-shadow: var(--engrave) !important;
+  font-weight: 600 !important;
 }
 
-/* System Engine Ready Chip */
+/* Chip de estado: ranura grabada + LED (el LED es la única señal viva). */
 .system-chip {
-  background: rgba(0, 255, 157, 0.08) !important;
-  border: 1px solid rgba(0, 255, 157, 0.4) !important;
-  border-radius: var(--radius-xl)!important;
-  padding: 4px var(--space-3) !important;
-  box-shadow: 0 0 18px rgba(0, 255, 157, 0.2), inset 0 0 10px rgba(0, 255, 157, 0.08) !important;
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: var(--radius-pill) !important;
+  box-shadow: var(--mat-groove) !important;
+  color: var(--ui-muted) !important;
 }
-
 .system-chip span:last-child {
-  color: #45f6b2 !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.14em !important;
-  font-size: var(--text-xs) !important;
+  color: var(--ui-text-soft);
 }
-
 .system-dot {
-  background: #00ff9d !important;
-  box-shadow: 0 0 10px #00ff9d, 0 0 22px #00ff9d !important;
-  animation: pulse-dot 1.8s infinite ease-in-out !important;
+  background: var(--ui-good) !important;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ui-good) 55%, transparent) !important;
 }
 
-@keyframes pulse-dot {
-  0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 10px #00ff9d, 0 0 22px #00ff9d; }
-  50% { transform: scale(0.8); opacity: 0.45; box-shadow: 0 0 4px #00ff9d; }
-}
-
-/* Header Buttons */
+/* Botones de cabecera: teclas mecanizadas. */
 .header-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--ui-text-soft) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+.header-btn:hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.header-btn:hover .header-btn-svg {
+  color: var(--ui-warm-bright);
+}
+.header-btn-svg {
+  color: inherit;
+}
+
+#auth-user-bar {
+  background: var(--ui-panel) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: var(--radius-sm) !important;
+}
+#auth-user-bar:hover .auth-user-name {
+  color: var(--ui-heading-warm);
+}
+.auth-admin-btn, .auth-logout-btn {
+  background: var(--mat-plate) !important;
   border: 1px solid var(--ui-border) !important;
   color: var(--ui-text-soft) !important;
-  border-radius: var(--radius-md)!important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  box-shadow: var(--mat-raise) !important;
 }
-
-.header-btn:hover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%) !important;
-  border-color: var(--ui-accent) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 20px var(--ui-accent-ghost), 0 4px 12px rgba(0, 0, 0, 0.5) !important;
-  transform: translateY(-1px) !important;
-}
-
-.header-btn-svg {
-  display: inline-block !important;
-  vertical-align: middle !important;
-  stroke: currentColor !important;
-  opacity: 0.9 !important;
-  flex-shrink: 0 !important;
-  transition: transform 0.2s ease, opacity 0.2s ease !important;
-}
-
-.header-btn:hover .header-btn-svg {
-  opacity: 1 !important;
-  transform: scale(1.08) !important;
-  filter: drop-shadow(0 0 6px var(--ui-accent)) !important;
-}
-
-#btnOpenPremiumSuite {
-  background: linear-gradient(135deg, rgba(35, 231, 255, 0.16), rgba(155, 92, 255, 0.22)) !important;
-  border: 1px solid var(--ui-accent) !important;
-  color: #ffffff !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
-  box-shadow: 0 0 22px var(--ui-accent-ghost), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-}
-
-#btnOpenPremiumSuite:hover {
-  box-shadow: 0 0 35px var(--ui-accent), 0 0 20px var(--ui-accent-2) !important;
-  transform: translateY(-1px) scale(1.03) !important;
-}
-
-#btnToggleInsertRack {
-  background: linear-gradient(135deg, rgba(255, 176, 79, 0.16), rgba(255, 100, 50, 0.18)) !important;
-  border: 1px solid var(--ui-warn) !important;
-  color: #ffffff !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
-  box-shadow: 0 0 20px var(--ui-warn-glow), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-}
-
-#btnToggleInsertRack:hover {
-  box-shadow: 0 0 32px var(--ui-warn) !important;
-  transform: translateY(-1px) scale(1.03) !important;
-}
-
-/* User & Session Pill in Header */
-#auth-user-bar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
-  border: 1px solid var(--ui-border) !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-md)!important;
-}
-
-#auth-user-bar:hover {
-  border-color: var(--ui-accent) !important;
-  box-shadow: 0 0 18px var(--ui-accent-ghost) !important;
-}
-
-.auth-logout-btn {
-  background: rgba(255, 42, 95, 0.12) !important;
-  border: 1px solid rgba(255, 42, 95, 0.3) !important;
-  color: #ff5e8a !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
-}
-
-.auth-logout-btn:hover {
-  background: rgba(255, 42, 95, 0.25) !important;
-  border-color: #ff2a5f !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 12px rgba(255, 42, 95, 0.4) !important;
-}
-
-.auth-admin-btn {
-  background: rgba(255, 184, 0, 0.12) !important;
-  border: 1px solid rgba(255, 184, 0, 0.3) !important;
-  color: #ffbd4a !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
-}
-
-.auth-admin-btn:hover {
-  background: rgba(255, 184, 0, 0.25) !important;
-  border-color: #ffb800 !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 12px rgba(255, 184, 0, 0.4) !important;
+.auth-admin-btn:hover, .auth-logout-btn:hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-warm-bright) !important;
 }
 
 /* ─────────────────────────────────────────────────────────────
-   3. SIDEBAR & NAVIGATION TABS
+   3. SIDEBAR & TABS
    ───────────────────────────────────────────────────────────── */
 .sidebar {
-  background: linear-gradient(180deg, rgba(11, 15, 26, 0.96) 0%, rgba(7, 9, 16, 0.98) 100%) !important;
+  background: var(--mat-chassis) !important;
   border-right: 1px solid var(--ui-border) !important;
-  box-shadow: 10px 0 35px rgba(0, 0, 0, 0.5) !important;
+  box-shadow: 1px 0 0 rgba(0, 0, 0, .3) !important;
 }
-
 .sidebar-tabs {
-  background: rgba(5, 7, 14, 0.8) !important;
+  background: var(--ui-surface) !important;
   border-bottom: 1px solid var(--ui-border) !important;
-  padding: var(--space-1) !important;
-  gap: 4px !important;
 }
-
 .sidebar-tab {
-  border-radius: var(--radius-md)!important;
-  font-weight: 600 !important;
-  color: var(--ui-muted) !important;
+  background: transparent !important;
   border: 1px solid transparent !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
+  color: var(--ui-muted) !important;
 }
-
+.sidebar-tab .sidebar-tab-svg {
+  color: var(--ui-faint);
+}
 .sidebar-tab:hover {
-  color: #ffffff !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  background: var(--ui-surface-ghost) !important;
+  color: var(--ui-text-soft) !important;
 }
-
-.sidebar-tab.active {
-  color: #ffffff !important;
-  background: linear-gradient(135deg, var(--ui-accent-ghost) 0%, rgba(255, 255, 255, 0.04) 100%) !important;
-  border: 1px solid var(--ui-accent) !important;
-  box-shadow: 0 0 20px var(--ui-accent-ghost), inset 0 0 14px var(--ui-accent-ghost) !important;
-  font-weight: 800 !important;
-  text-shadow: 0 0 10px var(--ui-accent) !important;
-}
-
-.sidebar-tab-svg {
-  display: inline-block !important;
-  vertical-align: middle !important;
-  stroke: currentColor !important;
-  opacity: 0.8 !important;
-  flex-shrink: 0 !important;
-  margin-right: var(--space-1) !important;
-  transition: transform 0.2s ease, opacity 0.2s ease !important;
-}
-
 .sidebar-tab:hover .sidebar-tab-svg {
-  opacity: 1 !important;
-  transform: scale(1.08) !important;
+  color: var(--ui-text-soft);
 }
-
+/* Tab activa: indicador LATÓN (hairline + texto heading-warm), sin glow. */
+.sidebar-tab.active {
+  background: var(--ui-panel) !important;
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
 .sidebar-tab.active .sidebar-tab-svg {
-  opacity: 1 !important;
-  stroke: var(--ui-accent) !important;
-  filter: drop-shadow(0 0 8px var(--ui-accent)) !important;
+  color: var(--ui-warm-bright);
 }
 
 /* ─────────────────────────────────────────────────────────────
-   4. RACK MODULES & PROCESS CARDS (FROSTED GLASS HARDWARE)
+   4. MÓDULOS DE RACK / CARDS — UNA receta de placa
    ───────────────────────────────────────────────────────────── */
-.process-card, .control-card, .panel-block, .panel-block-secondary, .ai-panel {
-  background: linear-gradient(175deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 35%, rgba(0, 0, 0, 0.4) 100%), var(--ui-surface) !important;
+.process-card,
+.control-card,
+.panel-block,
+.pir-card,
+.pro-dialog {
+  background: var(--mat-plate) !important;
   border: 1px solid var(--ui-border) !important;
-  border-radius: var(--radius-lg)!important;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    inset 0 0 20px rgba(0, 0, 0, 0.45),
-    0 16px 40px rgba(0, 0, 0, 0.55),
-    0 0 24px var(--ui-accent-ghost) !important;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
-  position: relative;
-  transition: border-color 0.25s ease, box-shadow 0.25s ease !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--mat-raise), 0 2px 8px rgba(0, 0, 0, .22) !important;
 }
-
-.process-card:hover, .control-card:hover {
-  border-color: var(--ui-border-strong) !important;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 20px 48px rgba(0, 0, 0, 0.65),
-    0 0 35px var(--ui-accent-ghost) !important;
+.panel-block-secondary {
+  background: var(--ui-panel) !important;
+  border-color: var(--ui-border-2) !important;
 }
-
+/* Decoración de glow del card anterior → fuera (declutter). */
 .process-card::before {
+  content: none;
+}
+.process-card:hover,
+.control-card:hover {
+  border-color: var(--ui-border-strong) !important;
+}
+.process-card:focus-within {
+  border-color: var(--ui-border-strong) !important;
+}
+.process-card-header,
+.process-card-header:hover {
+  background: transparent !important;
+}
+.process-card-copy {
+  color: var(--ui-text) !important;
+}
+/* Sello de paso: chip de latón grabado. */
+.process-card-step {
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+  border-radius: var(--radius-xs) !important;
+  box-shadow: var(--brass-bevel) !important;
+  text-shadow: none !important;
+}
+
+/* Lettering de sección: serigrafía grabada + tick de latón. */
+.section-label {
+  color: var(--ui-text-soft) !important;
+  text-shadow: var(--engrave) !important;
+}
+.section-label::before {
+  background: var(--ui-warm) !important;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .5) !important;
+}
+.stage-num {
+  color: var(--ui-heading-warm) !important;
+  background: var(--ui-panel) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   5. CONTROLES & SLIDERS — mecanizado de precisión
+   ───────────────────────────────────────────────────────────── */
+input[type="range"] {
+  background: transparent !important;
+}
+input[type="range"]::-webkit-slider-runnable-track,
+input[type="range"]::-moz-range-track {
+  background: var(--ui-surface-3) !important;
+  border: 1px solid var(--ui-border-2) !important;
+  border-radius: var(--radius-pill) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+input[type="range"]::-webkit-slider-thumb,
+input[type="range"]::-moz-range-thumb {
+  background: var(--brass-plate) !important;
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+  box-shadow: var(--brass-bevel), 0 1px 3px rgba(0, 0, 0, .45) !important;
+}
+input[type="range"]:active::-webkit-slider-thumb,
+input[type="range"]:active::-moz-range-thumb {
+  background: var(--ui-warm-bright) !important;
+}
+
+/* Switch grabado. */
+.toggle-label {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+.toggle-label .field-input {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.toggle-label .field-input::before {
+  background: var(--mat-plate) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+.toggle-label .field-input:checked {
+  background: color-mix(in srgb, var(--ui-warm) 30%, var(--ui-surface-3)) !important;
+}
+.toggle-label .field-input:checked::before {
+  background: var(--brass-plate) !important;
+}
+
+.val-badge {
+  background: var(--ui-panel-strong) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-soft) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+
+/* Filas de banda de frecuencia: ranuras de medición. */
+.freqband-track {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.freqband-fill {
+  background: linear-gradient(90deg,
+      color-mix(in srgb, var(--ui-warm) 55%, transparent),
+      var(--ui-warm)) !important;
+}
+.freqband-label {
+  color: var(--ui-muted) !important;
+}
+.freqband-val {
+  color: var(--ui-text-soft) !important;
+}
+.freqband-row:hover .freqband-label {
+  color: var(--ui-text) !important;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   6. BOTONES & ACCIONES — machined / latón
+   ───────────────────────────────────────────────────────────── */
+.btn,
+.btn-secondary,
+#secondaryBtnGrid .btn {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+.btn:hover,
+.btn-secondary:not(:disabled):hover,
+#secondaryBtnGrid .btn:not(:disabled):hover {
+  background: var(--mat-plate) !important;
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+  box-shadow: var(--mat-raise) !important;
+  transform: none !important;
+}
+.btn:active,
+.btn-secondary:active {
+  box-shadow: var(--mat-groove) !important;
+}
+
+/* Acción primaria = PLACA DE LATÓN (el botón héroe de la consola). */
+.btn-primary,
+#btnMaster,
+#btnStartMastering,
+#btnDownload,
+.lg-console-actions .lg-primary-btn {
+  background: var(--brass-plate) !important;
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+  color: var(--ui-text-on-accent) !important;
+  box-shadow: var(--brass-bevel), 0 2px 10px color-mix(in srgb, var(--ui-warm) 22%, transparent) !important;
+  text-shadow: none !important;
+}
+.btn-primary:not(:disabled):hover,
+#btnMaster:not(:disabled):hover,
+#btnStartMastering:not(:disabled):hover,
+#btnDownload:not(:disabled):hover,
+.lg-console-actions .lg-primary-btn:hover {
+  background: var(--brass-plate) !important;
+  filter: brightness(1.06);
+  box-shadow: var(--brass-bevel), 0 3px 14px color-mix(in srgb, var(--ui-warm) 30%, transparent) !important;
+}
+.btn-primary::after {
+  content: none; /* sin sweep de brillo: latón, no neón */
+}
+
+/* Acciones de motor secundarias: mecanizadas. */
+#btnAB, #btnAiSuggest, #btnAutoMaster, #btnReport,
+#btnOpenPremiumSuite, #btnToggleInsertRack,
+.lg-console-actions .lg-ghost-btn, .lg-ghost-btn {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-soft) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+#btnAB:not(:disabled):hover, #btnAiSuggest:not(:disabled):hover,
+#btnAutoMaster:not(:disabled):hover, #btnReport:not(:disabled):hover,
+#btnOpenPremiumSuite:hover, #btnToggleInsertRack:hover,
+.lg-console-actions .lg-ghost-btn:hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+
+/* ── Transporte ── */
+.lg-transport-group {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.lg-transport-btn {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-soft) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+.lg-transport-btn:hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.lg-transport-btn:active {
+  box-shadow: var(--mat-groove) !important;
+}
+.lg-transport-hint {
+  color: var(--ui-faint) !important;
+}
+.lg-transport-status {
+  color: var(--ui-muted) !important;
+  text-shadow: var(--engrave) !important;
+}
+#consolePlayBtn[aria-pressed="true"] {
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
+  border-color: color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+}
+#consoleStopBtn:hover {
+  border-color: var(--ui-danger) !important;
+  color: var(--ui-danger) !important;
+}
+#consoleABToggle {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+#consoleABToggle:hover {
+  border-color: var(--ui-border-strong) !important;
+}
+#consoleABMaster.active, #consoleABOriginal.active {
+  background: color-mix(in srgb, var(--ui-warm) 22%, var(--ui-surface-2)) !important;
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+#consoleTime, #consoleTrackTitle {
+  color: var(--ui-text) !important;
+}
+#consoleTrackMeta, #consoleStatus {
+  color: var(--ui-muted) !important;
+}
+#consoleMeterMode {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-soft) !important;
+}
+
+/* ── Presets ── */
+.preset-grid {
+  background: transparent !important;
+}
+.preset-btn {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-soft) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+.preset-btn:hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-text) !important;
+}
+.preset-btn.active {
+  background: color-mix(in srgb, var(--ui-warm) 18%, var(--ui-surface-2)) !important;
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.preset-led {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.preset-btn.active .preset-led,
+.preset-btn:hover .preset-led {
+  background: var(--ui-warm-bright) !important;
+  box-shadow: 0 0 5px color-mix(in srgb, var(--ui-warm) 55%, transparent) !important;
+}
+
+.lg-workspace-preset-card button {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-soft) !important;
+}
+.lg-workspace-preset-card button:hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+
+/* ── Dropzones: bahía hundida ── */
+.drop-zone {
+  background: var(--ui-panel) !important;
+  border: 1px dashed color-mix(in srgb, var(--ui-text) 18%, transparent) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.drop-zone::before {
+  content: none;
+}
+.drop-zone:hover {
+  border-color: var(--ui-border-strong) !important;
+}
+.drop-zone.dragover {
+  border-color: var(--ui-warm) !important;
+  background: color-mix(in srgb, var(--ui-warm) 7%, transparent) !important;
+}
+.drop-zone-icon-wrap, .drop-zone-svg {
+  color: var(--ui-faint);
+}
+.drop-zone.dragover .drop-zone-icon-wrap,
+.drop-zone.dragover .drop-zone-svg {
+  color: var(--ui-warm-bright);
+}
+
+.section-badge {
+  background: var(--ui-panel-strong) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-muted) !important;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   7. MEDIDORES — ranuras con señal semántica (aquí vive el color)
+   ───────────────────────────────────────────────────────────── */
+.meters-wrap, .meters-grid {
+  background: transparent !important;
+}
+.meters-wrap .control-card-title {
+  color: var(--ui-text) !important;
+}
+.meters-toggle {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.meters-toggle:hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.meter-col .meter-name {
+  color: var(--ui-muted) !important;
+}
+.meter-col .meter-track {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.meter-col .meter-track::before {
+  background: repeating-linear-gradient(90deg,
+      var(--ui-border-2) 0 1px, transparent 1px 8px) !important;
+}
+.meter-readout {
+  color: var(--ui-text-soft) !important;
+}
+
+/* Métrica lineal (lg-meter-*): ranura + fill semántico intacto. */
+.lg-meter-rack {
+  background: transparent !important;
+}
+.lg-meter-pair {
+  background: var(--ui-panel) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.lg-meter-head {
+  color: var(--ui-muted) !important;
+}
+.lg-meter-head span:first-child::before {
+  background: var(--ui-warm) !important;
+}
+.lg-meter-track {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.lg-meter-track::before {
+  background: repeating-linear-gradient(90deg,
+      var(--ui-border-2) 0 1px, transparent 1px 6px) !important;
+}
+.lg-meter-track::after {
+  background: linear-gradient(180deg,
+      color-mix(in srgb, var(--ui-text) 8%, transparent), transparent) !important;
+}
+.lg-meter-numbers, .lg-meter-numbers > div {
+  color: var(--ui-muted) !important;
+}
+.lg-meter-numbers strong {
+  color: var(--ui-text) !important;
+}
+.lg-meter-numbers small {
+  color: var(--ui-faint) !important;
+}
+.lg-tall-meter {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.lg-tall-meter::before {
+  background: repeating-linear-gradient(0deg,
+      var(--ui-border-2) 0 1px, transparent 1px 6px) !important;
+}
+.lg-tall-meter span {
+  box-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent) !important;
+}
+
+.stereo-meter-track {
+  background: var(--ui-surface-3) !important;
+  border: 1px solid var(--ui-border-2) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.stereo-meter-center {
+  background: var(--ui-border) !important;
+}
+.stereo-meter-fill {
+  box-shadow: 0 0 5px color-mix(in srgb, currentColor 40%, transparent) !important;
+}
+
+/* Loudness meter: bahía de medición (el color aquí es señal, no decoración). */
+.loudness-meter {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.loudness-meter h3 {
+  color: var(--ui-text-soft) !important;
+}
+.lufs-bar-track {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.lufs-bar-fill {
+  background: linear-gradient(90deg,
+      var(--ui-good) 0%, var(--ui-warn) 78%, var(--ui-danger) 100%) !important;
+}
+.lufs-zones {
+  opacity: .45;
+}
+.lufs-label {
+  color: var(--ui-muted) !important;
+}
+.lufs-number, #lufsTarget {
+  color: var(--ui-text) !important;
+}
+
+/* Multiband GR bridge. */
+.mb-gr-section {
+  background: transparent !important;
+}
+.mb-gr-title {
+  color: var(--ui-text-soft) !important;
+}
+.mb-gr-title::before {
+  background: var(--ui-warm) !important;
+}
+.mb-gr-bar-wrap {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.mb-gr-label {
+  color: var(--ui-muted) !important;
+}
+.mb-gr-readout, .mb-vu-label {
+  color: var(--ui-muted) !important;
+}
+.mb-vu-val {
+  color: var(--ui-text-soft) !important;
+}
+.mb-vu-item {
+  background: var(--ui-panel) !important;
+  border: 1px solid var(--ui-border-2) !important;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   8. CONSOLA MASTER & BRIDGE (studio-pro chrome)
+   ───────────────────────────────────────────────────────────── */
+.lg-console {
+  background: var(--mat-chassis) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--mat-raise), 0 4px 16px rgba(0, 0, 0, .3) !important;
+}
+.lg-console::before {
+  /* Bisel superior del chasis. */
   content: "";
   position: absolute;
-  inset: var(--space-3) auto var(--space-3) 0;
-  width: 3px !important;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--ui-accent), var(--ui-accent-2)) !important;
-  box-shadow: 0 0 14px var(--ui-accent) !important;
-  opacity: 0.9 !important;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+  pointer-events: none;
+}
+.lg-console::after {
+  content: none; /* sin vignette de glow */
+}
+.lg-console-topbar {
+  background: var(--ui-panel) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+}
+.lg-kicker {
+  color: var(--ui-heading-warm) !important;
+  text-shadow: var(--engrave) !important;
+}
+.lg-kicker::before {
+  background: var(--ui-warm) !important;
+}
+.lg-panel-head {
+  border-bottom: 1px solid var(--ui-border-2) !important;
+}
+.lg-readouts {
+  background: var(--ui-panel) !important;
+  border: 1px solid var(--ui-border-2) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.lg-readouts b {
+  color: var(--ui-text) !important;
+}
+.lg-readouts small, .lg-readouts span {
+  color: var(--ui-muted) !important;
+}
+.lg-status-dot {
+  background: var(--ui-good) !important;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ui-good) 55%, transparent) !important;
 }
 
-.process-card-header, .control-card-head, .lg-panel-head {
-  color: #ffffff !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em !important;
+/* Etapa de onda / espectro: pantallas hundidas (el canvas aporta la señal). */
+.lg-wave-panel, .lg-spectrum-panel {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.lg-wave-stage, .lg-spectrum-stage, .waveform-wrap, .fft-wrap {
+  background: var(--ui-bg) !important;
+  border: 1px solid var(--ui-border-2) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+.lg-wave-stage::after {
+  /* Reflejo de vidrio: una sola diagonal suave. */
+  background: linear-gradient(115deg,
+      color-mix(in srgb, var(--ui-text) 4%, transparent) 0 30%,
+      transparent 30.5%) !important;
+  opacity: .5;
+}
+.lg-wave-grid {
+  background-image: linear-gradient(var(--ui-border-2) 1px, transparent 1px),
+                    linear-gradient(90deg, var(--ui-border-2) 1px, transparent 1px) !important;
+}
+.lg-wave-playhead {
+  background: var(--ui-warm-bright) !important;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ui-warm) 55%, transparent) !important;
+}
+.lg-wave-playhead::before {
+  background: var(--ui-warm-bright) !important;
+}
+.lg-wave-footer {
+  color: var(--ui-muted) !important;
+}
+.spectrum-freq-scale, .spectrum-freq-scale span {
+  color: var(--ui-faint) !important;
 }
 
-.stage-num, .process-card-step {
-  background: linear-gradient(135deg, var(--ui-accent-ghost) 0%, rgba(255, 255, 255, 0.06) 100%) !important;
-  border: 1px solid var(--ui-accent) !important;
-  color: var(--ui-accent) !important;
-  box-shadow: 0 0 12px var(--ui-accent-ghost) !important;
-  font-weight: 800 !important;
-  border-radius: var(--radius-sm)!important;
+/* Workspace tabs. */
+.lg-workspace-workspace-tabs {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
 }
-
-.section-label {
-  color: var(--ui-accent) !important;
-  font-weight: 700 !important;
-  text-shadow: 0 0 8px var(--ui-accent-ghost) !important;
+.lg-workspace-workspace {
+  background: transparent !important;
 }
-
-.section-label::before {
-  background: var(--ui-accent) !important;
-  box-shadow: 0 0 10px var(--ui-accent) !important;
-  opacity: 1 !important;
+.lg-workspace-workspace-tab {
+  background: transparent !important;
+  color: var(--ui-muted) !important;
+}
+.lg-workspace-workspace-tab svg {
+  color: var(--ui-faint);
+}
+.lg-workspace-workspace-tab:hover {
+  background: var(--ui-surface-ghost) !important;
+  color: var(--ui-text-soft) !important;
+}
+.lg-workspace-workspace-tab.active {
+  background: color-mix(in srgb, var(--ui-warm) 14%, var(--ui-surface-2)) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.lg-workspace-workspace-tab.active svg {
+  color: var(--ui-warm-bright);
 }
 
 /* ─────────────────────────────────────────────────────────────
-   5. CONTROLS, FADERS & SLIDERS (HIGH-PRECISION HARDWARE DIALS)
+   9. TABS PRO / BADGES / EYEBROWS
    ───────────────────────────────────────────────────────────── */
+.pro-tab-header {
+  background: var(--ui-surface) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+}
+.pro-tab-btn {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--ui-muted) !important;
+}
+.pro-tab-btn .tab-num {
+  background: var(--ui-panel-strong) !important;
+  border: 1px solid var(--ui-border-2) !important;
+  color: var(--ui-faint) !important;
+}
+.pro-tab-btn:hover {
+  background: var(--ui-surface-ghost) !important;
+  color: var(--ui-text-soft) !important;
+}
+.pro-tab-btn.active {
+  background: color-mix(in srgb, var(--ui-warm) 14%, var(--ui-surface-2)) !important;
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.pro-tab-btn.active .tab-num {
+  background: var(--brass-plate) !important;
+  color: var(--ui-text-on-accent) !important;
+}
+.pro-eyebrow {
+  color: var(--ui-heading-warm) !important;
+  text-shadow: var(--engrave) !important;
+}
+.pro-headline-title {
+  color: var(--ui-text) !important;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   10. TELEMETRÍA / INSERT RACK / SUITE / MIXER
+   ───────────────────────────────────────────────────────────── */
+.pir-titlebar {
+  background: var(--mat-chassis) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+}
+.pir-title {
+  color: var(--ui-heading-warm) !important;
+  text-shadow: var(--engrave) !important;
+}
+.pir-count {
+  background: var(--ui-panel-strong) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-soft) !important;
+}
+.pir-card {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.pir-card[data-active="true"] {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.pir-card-title {
+  color: var(--ui-text) !important;
+}
+.pir-btn {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-soft) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+.pir-btn:hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.pir-btn--accent {
+  background: var(--brass-plate) !important;
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+  color: var(--ui-text-on-accent) !important;
+  box-shadow: var(--brass-bevel) !important;
+}
+
+.pro-insert-rack {
+  background: var(--mat-chassis) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: 0 -4px 18px rgba(0, 0, 0, .35) !important;
+}
+.pro-overlay {
+  background: rgba(0, 0, 0, .55) !important;
+}
+.pro-dialog {
+  background: var(--mat-plate) !important;
+}
+.pro-dialog-head {
+  background: var(--ui-panel) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+}
+.pro-close {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.pro-close:hover {
+  border-color: var(--ui-danger) !important;
+  color: var(--ui-danger) !important;
+}
+
+/* AI: FAB de latón + panel de placa. */
+.ai-fab {
+  background: var(--brass-plate) !important;
+  border: 1px solid color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+  color: var(--ui-text-on-accent) !important;
+  box-shadow: var(--brass-bevel), 0 4px 14px rgba(0, 0, 0, .35) !important;
+}
+.ai-fab:hover {
+  filter: brightness(1.06);
+}
+.ai-fab-dot {
+  background: var(--ui-good) !important;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ui-good) 55%, transparent) !important;
+}
+.ai-fab.has-context {
+  border-color: var(--ui-warm-bright) !important;
+}
+.ai-avatar {
+  background: var(--ui-panel-strong) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-heading-warm) !important;
+}
+.ai-panel {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--shadow-modal) !important;
+}
+.ai-panel-head {
+  background: var(--ui-panel) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+}
+
+/* Mixer de stems. */
+.mxr-channel {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.mxr-side-panel {
+  background: var(--mat-chassis) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.mxr-ch-header {
+  background: var(--ui-panel) !important;
+  border-bottom: 1px solid var(--ui-border-2) !important;
+}
+.mxr-ch-name {
+  color: var(--ui-text) !important;
+}
+.mxr-ch-emoji {
+  filter: saturate(.85);
+}
+.mxr-ch-close {
+  color: var(--ui-faint) !important;
+}
+.mxr-ch-close:hover {
+  color: var(--ui-danger) !important;
+}
+.mxr-btn-ms {
+  background: var(--mat-plate) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-muted) !important;
+}
+.mxr-btn-ms[data-action="mute"].active-mute {
+  background: color-mix(in srgb, var(--ui-danger) 22%, var(--ui-surface-2)) !important;
+  border-color: var(--ui-danger) !important;
+  color: var(--ui-danger) !important;
+}
+.mxr-btn-ms[data-action="solo"].active-solo {
+  background: var(--brass-plate) !important;
+  border-color: color-mix(in srgb, var(--ui-warm) 55%, black) !important;
+  color: var(--ui-text-on-accent) !important;
+}
+.mxr-fader-val {
+  color: var(--ui-heading-warm) !important;
+  text-shadow: var(--engrave) !important;
+}
+
+.aircraft-toggle-lever:focus-visible {
+  outline: 2px solid var(--ui-warm);
+  outline-offset: 2px;
+}
+
+/* ── Cobertura de variantes (paridad con la skin anterior) ── */
+
+/* Ranges en contextos: misma receta de ranura + thumb de latón. */
 .param input[type="range"],
 .rt-row input[type="range"],
 .ps-grid input[type="range"],
 .ic-grid input[type="range"],
-.cd-controls input[type="range"],
-input[type="range"] {
-  /* Hit-area 24px real; la banda visual sigue siendo 6px vía background-clip
-     (antes height:6px anulaba el hit-area de forms.css por !important). */
-  height: 24px !important;
+.cd-controls input[type="range"] {
+  background: transparent !important;
+}
+input[type="range"]:hover::-webkit-slider-thumb,
+input[type="range"]:hover::-moz-range-thumb {
+  background: var(--ui-warm-bright) !important;
+}
+
+/* Checkboxes crudos dentro de toggle-label (mismo switch grabado). */
+.toggle-label input[type="checkbox"] {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+.toggle-label input[type="checkbox"]::before {
+  background: var(--mat-plate) !important;
+  box-shadow: var(--mat-raise) !important;
+}
+.toggle-label input[type="checkbox"]:checked {
+  background: color-mix(in srgb, var(--ui-warm) 30%, var(--ui-surface-3)) !important;
+}
+.toggle-label input[type="checkbox"]:checked::before {
+  background: var(--brass-plate) !important;
+}
+.toggle-label input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--ui-warm);
+  outline-offset: 1px;
+}
+
+/* Hovers de botones en su forma :not(:disabled). */
+.lg-ghost-btn:not(:disabled):hover,
+.lg-primary-btn:not(:disabled):hover,
+.lg-transport-btn:not(:disabled):hover {
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-heading-warm) !important;
+}
+
+.control-card-head {
+  background: transparent !important;
+}
+
+.drop-zone:hover .drop-zone-icon-wrap,
+.drop-zone:hover .drop-zone-svg {
+  color: var(--ui-text-soft);
+}
+
+.lg-console-transport {
+  background: var(--ui-panel) !important;
+  border-top: 1px solid var(--ui-border) !important;
+}
+
+/* Canvas hundidos (vidrio de pantalla). */
+.lg-wave-stage canvas,
+.lg-spectrum-stage canvas {
+  display: block;
+  border-radius: var(--radius-xs);
+}
+
+/* Fills de señal: semánticos, sin glow decorativo extra. */
+.meter-fill, .lg-meter-fill, .mxr-vu-fill {
+  box-shadow: 0 0 5px color-mix(in srgb, currentColor 40%, transparent) !important;
+}
+.mxr-vu-bar {
+  background: var(--ui-surface-3) !important;
+  box-shadow: var(--mat-groove) !important;
+}
+
+/* Valores de mixer (readouts mono). */
+.mxr-pan-val, .mxr-eqband-val {
+  color: var(--ui-text-soft) !important;
+}
+
+/* Foco de widgets de hardware (paridad con la skin anterior). */
+.knurled-rotor:focus-visible,
+.marconi-pointer:focus-visible {
+  outline: 2px solid var(--ui-warm);
+  outline-offset: 2px;
+}
+
+.param .val {
+  color: var(--ui-text-soft) !important;
+}
+/* ==========================================================================
+   
+/* ─────────────────────────────────────────────────────────────
+   11. GEOMETRÍA (paridad con la skin anterior)
+   Layout que vivía SOLO en la capa skin: alturas de stages y
+   medidores, tamaños de switch/LED, paddings de teclas, marcadores.
+   Restaurado 1:1 desde la skin anterior (solo geometría — la
+   materia visual es la nueva). Generado por diferencia de
+   propiedades old vs new∪base; pseudos rediseñados excluidos.
+   ───────────────────────────────────────────────────────────── */
+
+.system-chip {
+  padding: 4px var(--space-3) !important;
+}
+.header-btn-svg {
+  display: inline-block !important;
+  vertical-align: middle !important;
+}
+.sidebar-tabs {
+  padding: var(--space-1) !important;
+  gap: 4px !important;
+}
+.sidebar-tab-svg {
+  display: inline-block !important;
+  vertical-align: middle !important;
+  margin-right: var(--space-1) !important;
+}
+.process-card {
+  position: relative !important;
+  margin-bottom: 12px !important;
+}
+.control-card {
+  position: relative;
+}
+.panel-block {
+  position: relative;
+}
+.panel-block-secondary {
+  position: relative;
+}
+.process-card-step {
+  padding: 2px 7px !important;
+}
+.rt-row input[type="range"] {
   box-sizing: border-box !important;
   padding: calc((var(--space-6) - var(--lg-range-h)) / 2) 0 !important;
-  background-clip: content-box !important;
-  border-radius: var(--radius-xs)!important;
-  background: linear-gradient(90deg, var(--ui-accent) var(--pct, 30%), rgba(255, 255, 255, 0.08) var(--pct, 30%)) !important;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 10px var(--ui-accent-ghost) !important;
-  cursor: pointer !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
-
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none !important;
-  width: 17px !important;
-  height: 17px !important;
-  border-radius: 50%!important;
-  background: radial-gradient(circle at 35% 35%, #ffffff 0%, var(--ui-surface-3) 55%, #05070c 100%) !important;
-  border: 2px solid var(--ui-accent) !important;
-  box-shadow: 0 0 12px var(--ui-accent), 0 3px 8px rgba(0, 0, 0, 0.9) !important;
-  cursor: grab !important;
-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+.ps-grid input[type="range"] {
+  box-sizing: border-box !important;
+  padding: calc((var(--space-6) - var(--lg-range-h)) / 2) 0 !important;
 }
-
-input[type="range"]:hover::-webkit-slider-thumb,
-input[type="range"]:active::-webkit-slider-thumb {
-  transform: scale(1.24) !important;
-  box-shadow: 0 0 24px var(--ui-accent), 0 0 38px var(--ui-accent-2), 0 4px 12px rgba(0, 0, 0, 0.9) !important;
+.ic-grid input[type="range"] {
+  box-sizing: border-box !important;
+  padding: calc((var(--space-6) - var(--lg-range-h)) / 2) 0 !important;
 }
-
-input[type="range"]::-moz-range-thumb {
-  width: 17px !important;
-  height: 17px !important;
-  border-radius: 50%!important;
-  background: radial-gradient(circle at 35% 35%, #ffffff 0%, var(--ui-surface-3) 55%, #05070c 100%) !important;
-  border: 2px solid var(--ui-accent) !important;
-  box-shadow: 0 0 12px var(--ui-accent), 0 3px 8px rgba(0, 0, 0, 0.9) !important;
-  cursor: grab !important;
-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+.cd-controls input[type="range"] {
+  box-sizing: border-box !important;
+  padding: calc((var(--space-6) - var(--lg-range-h)) / 2) 0 !important;
 }
-
-input[type="range"]:hover::-moz-range-thumb,
-input[type="range"]:active::-moz-range-thumb {
-  transform: scale(1.24) !important;
-  box-shadow: 0 0 24px var(--ui-accent), 0 0 38px var(--ui-accent-2), 0 4px 12px rgba(0, 0, 0, 0.9) !important;
-}
-
-/* Digital LED Beveled OLED Readouts */
-.param .val,
-.mxr-fader-val,
-.mxr-eqband-val,
-.mxr-pan-val,
-.val,
-.val-badge {
-  background: var(--ui-surface-2) !important;
-  border: 1px solid rgba(0, 229, 255, 0.35) !important;
-  border-radius: var(--radius-xs, 4px)!important;
+.param .val {
   padding: 2px 8px !important;
-  font-family: var(--mono) !important;
-  font-weight: 800 !important;
-  font-size: var(--text-sm) !important;
-  color: var(--ui-accent) !important;
-  text-shadow: 0 0 10px rgba(0, 240, 255, 0.85), 0 0 2px #00f0ff !important;
-  letter-spacing: 0.05em !important;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 240, 255, 0.15) !important;
   display: inline-block !important;
-  text-align: right !important;
+}
+.mxr-fader-val {
+  padding: 2px 8px !important;
+  display: inline-block !important;
   min-width: 44px !important;
 }
-
-/* Class-A Studio Bypass Toggle Switch with Jewel LED */
+.mxr-eqband-val {
+  padding: 2px 8px !important;
+  display: inline-block !important;
+  min-width: 44px !important;
+}
+.mxr-pan-val {
+  padding: 2px 8px !important;
+  display: inline-block !important;
+  min-width: 44px !important;
+}
+.val {
+  padding: 2px 8px !important;
+  display: inline-block !important;
+  min-width: 44px !important;
+}
+.val-badge {
+  padding: 2px 8px !important;
+}
 .toggle-label {
   display: inline-flex !important;
   align-items: center !important;
   gap: var(--space-2) !important;
-  cursor: pointer !important;
-  font-size: var(--text-base) !important;
-  font-weight: 600 !important;
-  color: var(--ui-text-soft) !important;
-  user-select: none !important;
   margin: var(--space-1) 0 !important;
   position: relative !important;
 }
-
-.toggle-label input[type="checkbox"],
-.toggle-label .field-input {
-  -webkit-appearance: none !important;
-  appearance: none !important;
+.toggle-label input[type="checkbox"] {
   width: 36px !important;
   height: 18px !important;
-  background: #04060c !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  border-radius: var(--radius-lg)!important;
   position: relative !important;
-  cursor: pointer !important;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95), 0 1px 2px rgba(255, 255, 255, 0.06) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  flex-shrink: 0 !important;
-  outline: none !important;
 }
-
-/* Foco de teclado visible (antes outline:none sin reemplazo en estos controles) */
-.toggle-label input[type="checkbox"]:focus-visible,
-.knurled-rotor:focus-visible,
-.marconi-pointer:focus-visible,
-.aircraft-toggle-lever:focus-visible {
-  outline: 2px solid var(--ui-accent) !important;
-  outline-offset: 2px !important;
+.toggle-label .field-input {
+  width: 36px !important;
+  height: 18px !important;
+  position: relative !important;
 }
-
-.toggle-label input[type="checkbox"]::before,
+.toggle-label input[type="checkbox"]::before {
+  content: "" !important;
+  position: absolute !important;
+  top: 1px !important;
+  left: 2px !important;
+  width: 14px !important;
+  height: 14px !important;
+}
 .toggle-label .field-input::before {
   content: "" !important;
   position: absolute !important;
@@ -454,380 +1193,94 @@ input[type="range"]:active::-moz-range-thumb {
   left: 2px !important;
   width: 14px !important;
   height: 14px !important;
-  border-radius: 50%!important;
-  background: radial-gradient(circle at 35% 35%, #e0fff3 0%, #00ff9d 55%, #008f53 100%) !important;
-  box-shadow: 0 0 10px #00ff9d, 0 1px 4px rgba(0, 0, 0, 0.8) !important;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background 0.25s ease, box-shadow 0.25s ease !important;
 }
-
-.toggle-label input[type="checkbox"]:checked,
-.toggle-label .field-input:checked {
-  background: #140b05 !important;
-  border-color: rgba(255, 159, 28, 0.45) !important;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95), 0 0 10px rgba(255, 159, 28, 0.25) !important;
-}
-
-.toggle-label input[type="checkbox"]:checked::before,
-.toggle-label .field-input:checked::before {
-  transform: translateX(16px) !important;
-  background: radial-gradient(circle at 35% 35%, #fff2d1 0%, #ff9f1c 55%, #b35900 100%) !important;
-  box-shadow: 0 0 10px #ff9f1c, 0 1px 4px rgba(0, 0, 0, 0.8) !important;
-}
-
-/* Smooth Fade & Slide for Process Cards and Panels */
-.process-card,
-.lg-workspace-workspace {
-  animation: panel-fade-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-
-@keyframes panel-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* ─────────────────────────────────────────────────────────────
-   6. BUTTONS & MASTER ENGINE ACTIONS
-   ───────────────────────────────────────────────────────────── */
-/* Flagship Primary Button */
-.btn-primary,
-.lg-primary-btn,
-#btnStartMastering {
-  background: linear-gradient(135deg, var(--ui-accent) 0%, var(--ui-accent-2) 100%) !important;
-  color: #04060b !important;
-  font-weight: 900 !important;
-  font-size: var(--text-md) !important;
-  letter-spacing: 0.08em !important;
-  text-transform: uppercase !important;
-  border: 1px solid rgba(255, 255, 255, 0.5) !important;
-  border-radius: var(--radius-md)!important;
-  box-shadow: 0 0 28px var(--ui-accent-ghost), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
-  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.35) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+.lg-primary-btn {
   position: relative;
   overflow: hidden;
 }
-
-.btn-primary:not(:disabled):hover,
-.lg-primary-btn:not(:disabled):hover,
-#btnStartMastering:not(:disabled):hover {
-  transform: translateY(-2px) scale(1.02) !important;
-  box-shadow: 0 0 45px var(--ui-accent), 0 10px 32px rgba(0, 0, 0, 0.7) !important;
-  filter: brightness(1.15) !important;
+#btnStartMastering {
+  position: relative;
+  overflow: hidden;
 }
-
-/* Secondary & Ghost Buttons */
-.btn, .lg-ghost-btn, .lg-transport-btn, .btn-secondary {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
-  border: 1px solid var(--ui-border) !important;
-  color: var(--ui-text-soft) !important;
-  border-radius: var(--radius-sm)!important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+.lg-transport-btn {
+  height: 38px !important;
+  min-width: 44px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: var(--space-1) !important;
 }
-
-.btn:not(:disabled):hover,
-.lg-ghost-btn:not(:disabled):hover,
-.lg-transport-btn:not(:disabled):hover,
-.btn-secondary:not(:disabled):hover {
-  border-color: var(--ui-accent) !important;
-  color: #ffffff !important;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
-  box-shadow: 0 0 18px var(--ui-accent-ghost), 0 4px 12px rgba(0, 0, 0, 0.5) !important;
-  transform: translateY(-1px) !important;
+.preset-btn {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  min-height: 38px !important;
 }
-
-/* Preset Buttons (MPC Backlit Pads) */
-.preset-btn,
-.lg-workspace-preset-card button {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.05) 0%, rgba(0, 0, 0, 0.35) 100%), var(--ui-surface-2) !important;
-  border: 1px solid var(--ui-border) !important;
-  border-radius: var(--radius-sm)!important;
-  color: var(--ui-text-soft) !important;
-  font-weight: 700 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 3px 8px rgba(0, 0, 0, 0.45) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
-}
-
-.preset-btn:hover,
-.lg-workspace-preset-card button:hover {
-  background: linear-gradient(135deg, var(--ui-accent-ghost) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
-  border-color: var(--ui-accent) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 20px var(--ui-accent-ghost), inset 0 0 14px var(--ui-accent-ghost) !important;
-  transform: translateY(-1px) !important;
-}
-
-/* Drop Zone (File Ingestion Portal) */
-/* ─────────────────────────────────────────────────────────────
-   7. METERS & VISUALIZERS (VIBRANT MULTI-STAGE PLASMA LEDS)
-   ───────────────────────────────────────────────────────────── */
-.meter-track,
-.mxr-vu-bar,
 .stereo-meter-track {
-  background: #04060b !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.95) !important;
-  border-radius: var(--radius-xs)!important;
+  height: 28px !important;
+  position: relative !important;
 }
-
-.meter-fill,
-.mxr-vu-fill,
-.stereo-meter-fill {
-  background: linear-gradient(180deg, #ff2a5f 0%, #ff9500 24%, #ffd60a 40%, #00ff9d 68%, #00f0ff 100%) !important;
-  box-shadow: 0 0 16px rgba(0, 255, 157, 0.5) !important;
-  border-radius: var(--radius-xs)!important;
-}
-
-.fft-wrap, .waveform-wrap {
-  background: #05070e !important;
-  border: 1px solid var(--ui-border) !important;
-  border-radius: var(--radius-md)!important;
-  box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.9), 0 0 20px rgba(0, 0, 0, 0.4) !important;
-}
-
-/* ─────────────────────────────────────────────────────────────
-   8. FLAGSHIP MASTER CONSOLE & METERING BRIDGE (STUDIO PRO)
-   ───────────────────────────────────────────────────────────── */
-
-/* Workspace Selector Bar */
 .lg-workspace-workspace-tabs {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.4) 100%), #080b14 !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-md)!important;
   padding: 4px !important;
   display: inline-flex !important;
   gap: 4px !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.5) !important;
 }
-
 .lg-workspace-workspace-tab {
-  padding: 7px 18px !important;
-  border-radius: var(--radius-sm)!important;
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 750 !important;
-  letter-spacing: 0.08em !important;
-  text-transform: uppercase !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 8px !important;
-  cursor: pointer !important;
-  color: var(--ui-muted) !important;
-  background: rgba(255, 255, 255, 0.02) !important;
-  border: 1px solid transparent !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
-
-.lg-workspace-workspace-tab:hover {
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.15) !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-}
-
-.lg-workspace-workspace-tab.active {
-  color: #ffffff !important;
-  background: linear-gradient(135deg, var(--ui-accent-ghost) 0%, rgba(255, 255, 255, 0.05) 100%), #0c1220 !important;
-  border-color: var(--ui-accent) !important;
-  box-shadow: 0 0 18px var(--ui-accent-ghost), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
-  text-shadow: 0 0 10px var(--ui-accent-ghost) !important;
-}
-
-.lg-workspace-workspace-tab svg {
-  opacity: 0.75 !important;
-  transition: transform 0.2s ease, opacity 0.2s ease !important;
-  flex-shrink: 0 !important;
-}
-
-.lg-workspace-workspace-tab.active svg {
-  opacity: 1 !important;
-  stroke: var(--ui-accent) !important;
-  filter: drop-shadow(0 0 6px var(--ui-accent)) !important;
-}
-
-/* ── MASTER BUS CONSOLE RACK CHASSIS ── */
 .lg-console {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(35, 231, 255, 0.04) 0%, transparent 60%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(0, 0, 0, 0.6) 100%),
-    linear-gradient(90deg, #111625 0%, #0a0e18 50%, #111625 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: var(--radius-lg, 14px)!important;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
   padding: var(--space-4) !important;
   position: relative !important;
   gap: 12px !important;
 }
-
-/* Machined rack screws on chassis corners */
-.lg-console::before,
-.lg-console::after {
-  content: "" !important;
-  position: absolute !important;
-  width: 9px !important;
-  height: 9px !important;
-  border-radius: 50%!important;
-  background: radial-gradient(circle at 35% 35%, #94a3b8 0%, #334155 55%, #0f172a 100%) !important;
-  border: 1px solid rgba(0, 0, 0, 0.85) !important;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.8) !important;
-  pointer-events: none !important;
-  z-index: 2 !important;
-}
-.lg-console::before { top: 9px !important; left: var(--space-2) !important; }
-.lg-console::after { top: 9px !important; right: var(--space-2) !important; }
-
-/* Console Topbar — Brushed Machined Header */
 .lg-console-topbar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.35) 100%), #0e121e !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-md)!important;
   padding: var(--space-2) var(--space-4) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 8px rgba(0, 0, 0, 0.6) !important;
 }
-
 .lg-kicker {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.22em !important;
-  color: var(--ui-accent) !important;
-  text-shadow: 0 0 10px var(--ui-accent-ghost) !important;
   display: flex !important;
   align-items: center !important;
   gap: var(--space-1) !important;
-  text-transform: uppercase !important;
 }
-
 .lg-kicker::before {
   content: "" !important;
   display: inline-block !important;
   width: 6px !important;
   height: 6px !important;
-  border-radius: 50%!important;
-  background: var(--ui-accent) !important;
-  box-shadow: 0 0 8px var(--ui-accent) !important;
 }
-
-#consoleTrackTitle {
-  font-family: var(--mono) !important;
-  font-size: var(--text-lg) !important;
-  font-weight: 800 !important;
-  color: #ffffff !important;
-  letter-spacing: -0.01em !important;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8) !important;
-}
-
-#consoleTrackMeta {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  color: var(--ui-muted) !important;
-  letter-spacing: 0.04em !important;
-}
-
-/* Console Actions (Analyze & Master Buttons) */
 .lg-console-actions .lg-ghost-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 100%), #141a29 !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  color: var(--ui-text-soft) !important;
-  font-family: var(--mono) !important;
-  font-weight: 750 !important;
-  font-size: var(--text-sm) !important;
-  letter-spacing: 0.12em !important;
-  border-radius: var(--radius-sm)!important;
   padding: 8px var(--space-4) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.5) !important;
-  cursor: pointer !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
-
-.lg-console-actions .lg-ghost-btn:hover {
-  border-color: var(--ui-accent) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 16px var(--ui-accent-ghost), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-  transform: translateY(-1px) !important;
-}
-
 .lg-console-actions .lg-primary-btn {
-  background: linear-gradient(135deg, #00f0ff 0%, #8b5cf6 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.6) !important;
-  color: #03060c !important;
-  font-family: var(--mono) !important;
-  font-weight: 900 !important;
-  font-size: var(--text-base) !important;
-  letter-spacing: 0.14em !important;
-  border-radius: var(--radius-sm)!important;
   padding: 8px 22px !important;
-  box-shadow: 0 0 24px var(--ui-accent-ghost), 0 4px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
-  cursor: pointer !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
-
-.lg-console-actions .lg-primary-btn:hover {
-  transform: translateY(-1px) scale(1.02) !important;
-  box-shadow: 0 0 35px var(--ui-accent), 0 6px 20px rgba(0, 0, 0, 0.7) !important;
-  filter: brightness(1.1) !important;
-}
-
-/* ── SIGNAL SCOPE (WAVEFORM & DYNAMICS DISPLAY) ── */
 .lg-wave-panel {
-  background: linear-gradient(180deg, #090c14 0%, #05070d 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-md)!important;
   padding: var(--space-3) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 20px rgba(0, 0, 0, 0.6) !important;
   display: flex !important;
   flex-direction: column !important;
   gap: var(--space-2) !important;
 }
-
 .lg-wave-stage {
-  height: var(--canvas-md) !important;
-  background: #020306 !important;
-  border: 1px solid rgba(0, 229, 255, 0.2) !important;
-  border-radius: var(--radius-sm)!important;
+  height: var(--canvas-xs) !important;
   position: relative !important;
   overflow: hidden !important;
-  box-shadow:
-    inset 0 3px 14px rgba(0, 0, 0, 0.95),
-    inset 0 0 40px rgba(0, 0, 0, 0.85),
-    0 0 16px rgba(0, 229, 255, 0.06) !important;
 }
-
-/* Phosphor Cathode / Smoked Glass Reflection */
 .lg-wave-stage::after {
   content: "" !important;
   position: absolute !important;
   inset: 0 !important;
-  background: linear-gradient(175deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 35%, transparent 60%) !important;
-  pointer-events: none !important;
 }
-
 .lg-wave-stage canvas {
   width: 100% !important;
   height: 100% !important;
-  display: block !important;
 }
-
-.lg-wave-grid {
-  opacity: 0.65 !important;
-  background-image:
-    linear-gradient(rgba(0, 229, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 229, 255, 0.06) 1px, transparent 1px) !important;
-  background-size: 28px 28px !important;
-}
-
 .lg-wave-playhead {
   width: 2px !important;
-  background: #ffffff !important;
-  box-shadow: 0 0 10px #00f0ff, 0 0 20px #00f0ff !important;
   z-index: 5 !important;
 }
-
 .lg-wave-playhead::before {
   content: "" !important;
   position: absolute !important;
@@ -835,114 +1288,49 @@ input[type="range"]:active::-moz-range-thumb {
   left: -4px !important;
   width: 10px !important;
   height: 8px !important;
-  background: #00f0ff !important;
-  clip-path: polygon(0% 0%, 100% 0%, 50% 100%) !important;
-  box-shadow: 0 0 8px #00f0ff !important;
 }
-
-/* Digital OLED Readouts in Signal Scope */
 .lg-readouts {
   display: flex !important;
   gap: 8px !important;
   align-items: center !important;
 }
-
 .lg-readouts span {
   display: inline-flex !important;
   align-items: center !important;
   gap: var(--space-1) !important;
-  background: #020408 !important;
-  border: 1px solid rgba(0, 229, 255, 0.25) !important;
-  border-radius: var(--radius-xs)!important;
   padding: 3px 8px !important;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 229, 255, 0.1) !important;
 }
-
-.lg-readouts b {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  color: #00f0ff !important;
-  text-shadow: 0 0 8px rgba(0, 240, 255, 0.8) !important;
-  letter-spacing: 0.03em !important;
-}
-
-.lg-readouts small {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 700 !important;
-  color: var(--ui-muted) !important;
-  letter-spacing: 0.1em !important;
-}
-
 .lg-wave-footer {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  color: var(--ui-muted) !important;
   display: flex !important;
   justify-content: space-between !important;
-  background: rgba(0, 0, 0, 0.35) !important;
   padding: 5px 12px !important;
-  border-radius: var(--radius-xs)!important;
-  border: 1px solid rgba(255, 255, 255, 0.04) !important;
 }
-
-#consoleTime {
-  color: #00f0ff !important;
-  font-weight: 800 !important;
-  text-shadow: 0 0 6px rgba(0, 240, 255, 0.6) !important;
-}
-
-/* ── METER BRIDGE (DUAL CHANNEL STEREO VU) ── */
 .lg-meter-rack {
-  background: linear-gradient(180deg, #090c14 0%, #05070d 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-md)!important;
   padding: var(--space-3) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 20px rgba(0, 0, 0, 0.6) !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
   min-height: 230px !important;
 }
-
 .lg-meter-head {
   display: flex !important;
   justify-content: space-between !important;
   align-items: center !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
   padding-bottom: var(--space-1) !important;
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.14em !important;
 }
-
 .lg-meter-head span:first-child {
-  color: var(--ui-accent) !important;
   display: flex !important;
   align-items: center !important;
   gap: var(--space-1) !important;
 }
-
 .lg-meter-head span:first-child::before {
   content: "" !important;
   width: 6px !important;
   height: 6px !important;
-  border-radius: 50%!important;
-  background: #00ff9d !important;
-  box-shadow: 0 0 8px #00ff9d !important;
 }
-
 #consoleMeterMode {
-  background: rgba(255, 189, 74, 0.12) !important;
-  border: 1px solid rgba(255, 189, 74, 0.35) !important;
-  color: #ffbd4a !important;
   padding: 2px 7px !important;
-  border-radius: var(--radius-xs)!important;
-  font-size: var(--text-2xs) !important;
 }
-
 .lg-meter-pair {
   display: flex !important;
   justify-content: center !important;
@@ -951,7 +1339,6 @@ input[type="range"]:active::-moz-range-thumb {
   flex: 1 !important;
   align-items: stretch !important;
 }
-
 .lg-tall-meter {
   display: flex !important;
   flex-direction: column !important;
@@ -960,1343 +1347,319 @@ input[type="range"]:active::-moz-range-thumb {
   flex: 1 !important;
   position: relative !important;
 }
-
-/* True Peak Clip LED at Top */
 .lg-tall-meter::before {
   content: "CLIP" !important;
   display: block !important;
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.1em !important;
-  color: rgba(255, 66, 100, 0.6) !important;
-  background: rgba(255, 42, 95, 0.08) !important;
-  border: 1px solid rgba(255, 42, 95, 0.25) !important;
-  border-radius: var(--radius-xs)!important;
   padding: 1px 4px !important;
-  text-align: center !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s ease !important;
 }
-
 .lg-meter-track {
   width: 24px !important;
   height: 125px !important;
-  background: #020408 !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: var(--radius-xs)!important;
   position: relative !important;
   overflow: hidden !important;
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.95), 0 1px 3px rgba(0, 0, 0, 0.5) !important;
 }
-
-/* Calibrated hardware LED scale ticks along the track */
 .lg-meter-track::before {
   content: "" !important;
   position: absolute !important;
   inset: 0 !important;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.18) 0px,
-    rgba(255, 255, 255, 0.18) 1px,
-    transparent 1px,
-    transparent 4px
-  ) !important;
-  pointer-events: none !important;
   z-index: 3 !important;
-  opacity: 0.5 !important;
 }
-
 .lg-meter-track::after {
   content: "" !important;
   position: absolute !important;
   inset: 0 !important;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.35) 0px,
-    rgba(255, 255, 255, 0.35) 1px,
-    transparent 1px,
-    transparent 16px
-  ) !important;
-  pointer-events: none !important;
   z-index: 4 !important;
 }
-
 .lg-meter-fill {
   width: 100% !important;
-  background: linear-gradient(to top, #00f0ff 0%, #00ff9d 55%, #ffd60a 78%, #ff9500 90%, #ff2a5f 100%) !important;
-  box-shadow: 0 0 14px rgba(0, 255, 157, 0.5) !important;
-  transition: height 0.04s cubic-bezier(0, 0, 0.2, 1) !important;
 }
-
 .lg-tall-meter span {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  color: var(--ui-text-soft) !important;
-  background: rgba(255, 255, 255, 0.04) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-xs)!important;
   padding: 1px var(--space-1) !important;
 }
-
 .lg-meter-numbers {
   display: grid !important;
   grid-template-columns: 1fr 1fr !important;
   gap: 8px !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
   padding-top: 8px !important;
 }
-
 .lg-meter-numbers > div {
-  background: #020408 !important;
-  border: 1px solid rgba(0, 229, 255, 0.22) !important;
-  border-radius: var(--radius-xs)!important;
   padding: 4px var(--space-1) !important;
-  text-align: center !important;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95) !important;
 }
-
 .lg-meter-numbers small {
   display: block !important;
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 700 !important;
-  color: var(--ui-muted) !important;
-  letter-spacing: 0.1em !important;
 }
-
 .lg-meter-numbers strong {
   display: block !important;
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  color: #00f0ff !important;
-  text-shadow: 0 0 8px rgba(0, 240, 255, 0.7) !important;
 }
-
-/* ── SPECTRUM ANALYZER (FFT 20 Hz – 20 kHz) ── */
 .lg-spectrum-panel {
-  background: linear-gradient(180deg, #090c14 0%, #05070d 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-md)!important;
   padding: var(--space-3) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 20px rgba(0, 0, 0, 0.6) !important;
   margin-top: var(--space-2) !important;
 }
-
 .lg-spectrum-stage {
-  height: var(--canvas-lg) !important;
-  background: #020306 !important;
-  border: 1px solid rgba(0, 229, 255, 0.18) !important;
-  border-radius: var(--radius-sm)!important;
+  height: var(--canvas-sm) !important;
   position: relative !important;
   overflow: hidden !important;
-  box-shadow:
-    inset 0 3px 14px rgba(0, 0, 0, 0.95),
-    inset 0 0 40px rgba(0, 0, 0, 0.8),
-    0 0 16px rgba(0, 229, 255, 0.06) !important;
 }
-
 .lg-spectrum-stage canvas {
   width: 100% !important;
   height: 100% !important;
-  display: block !important;
 }
-
-/* Shrink responsive de stages: sin esto, los !important de arriba fijan
-   160/200px en todos los anchos y derrotan responsive.css. */
-@media (max-width: 959px) {
-  .lg-wave-stage { height: var(--canvas-sm) !important; }
-  .lg-spectrum-stage { height: var(--canvas-md) !important; }
-}
-
-@media (max-width: 599px) {
-  .lg-wave-stage { height: var(--canvas-xs) !important; }
-  .lg-spectrum-stage { height: var(--canvas-sm) !important; }
-}
-
 .spectrum-freq-scale {
   display: flex !important;
   justify-content: space-between !important;
   margin-top: var(--space-1) !important;
   padding: 4px var(--space-1) !important;
-  background: rgba(0, 0, 0, 0.35) !important;
-  border-radius: var(--radius-xs)!important;
-  border: 1px solid rgba(255, 255, 255, 0.04) !important;
 }
-
-.spectrum-freq-scale span {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 700 !important;
-  color: var(--ui-muted) !important;
-  letter-spacing: 0.05em !important;
-}
-
-/* ── MASTER TRANSPORT CONTROLLER (SSL STYLE ILLUMINATED PUSHBUTTONS) ── */
 .lg-console-transport {
-  background: linear-gradient(180deg, #111522 0%, #0a0d16 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: var(--radius-md)!important;
-  padding: var(--space-2) var(--space-3) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.8), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
   margin-top: var(--space-2) !important;
 }
-
 .lg-transport-group {
-  background: transparent !important;
-  border: none !important;
   padding: 0 !important;
   display: flex !important;
   align-items: center !important;
   gap: 8px !important;
   flex-wrap: wrap !important;
 }
-
-.lg-transport-btn {
-  height: 38px !important;
-  min-width: 44px !important;
-  padding: 0 var(--space-3) !important;
-  border-radius: var(--radius-sm)!important;
-  font-family: var(--mono) !important;
-  font-weight: 800 !important;
-  font-size: var(--text-sm) !important;
-  letter-spacing: 0.1em !important;
-  cursor: pointer !important;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 55%, rgba(0, 0, 0, 0.6) 100%), #141926 !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  color: var(--ui-text-soft) !important;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.9) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: var(--space-1) !important;
-}
-
-.lg-transport-btn:hover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(0, 0, 0, 0.5) 100%), #182030 !important;
-  border-color: var(--ui-accent) !important;
-  color: #ffffff !important;
-  transform: translateY(-1px) !important;
-  box-shadow: 0 0 16px var(--ui-accent-ghost), 0 4px 12px rgba(0, 0, 0, 0.7) !important;
-}
-
-.lg-transport-btn:active {
-  transform: translateY(1px) !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), inset 0 2px 5px rgba(0, 0, 0, 0.8) !important;
-}
-
-/* Play Button Active State */
-#consolePlayBtn[aria-pressed="true"] {
-  background: linear-gradient(180deg, rgba(0, 255, 157, 0.25) 0%, rgba(0, 160, 90, 0.3) 100%), #071810 !important;
-  border-color: #00ff9d !important;
-  color: #00ff9d !important;
-  box-shadow: 0 0 22px rgba(0, 255, 157, 0.5), inset 0 0 10px rgba(0, 255, 157, 0.3) !important;
-  text-shadow: 0 0 10px #00ff9d !important;
-}
-
-/* Stop Button Styling */
-#consoleStopBtn:hover {
-  border-color: #ff9500 !important;
-  color: #ffbd4a !important;
-  box-shadow: 0 0 16px rgba(255, 149, 0, 0.4) !important;
-}
-
-/* A/B Compare Toggle */
-#consoleABToggle {
-  background: linear-gradient(180deg, rgba(155, 92, 255, 0.12) 0%, rgba(0, 0, 0, 0.5) 100%), #141726 !important;
-  border-color: rgba(155, 92, 255, 0.35) !important;
-  color: #c4b5fd !important;
-}
-
-#consoleABToggle:hover {
-  border-color: var(--ui-accent-2) !important;
-  box-shadow: 0 0 18px rgba(155, 92, 255, 0.4) !important;
-}
-
-/* Master vs Original Tally Switch */
-#consoleABMaster.active {
-  background: linear-gradient(180deg, rgba(255, 189, 74, 0.25) 0%, rgba(180, 100, 10, 0.3) 100%), #1c1306 !important;
-  border-color: #ffbd4a !important;
-  color: #ffbd4a !important;
-  box-shadow: 0 0 20px rgba(255, 189, 74, 0.45), inset 0 0 8px rgba(255, 189, 74, 0.25) !important;
-  text-shadow: 0 0 8px #ffbd4a !important;
-}
-
-#consoleABOriginal.active {
-  background: linear-gradient(180deg, rgba(0, 240, 255, 0.22) 0%, rgba(0, 140, 180, 0.28) 100%), #05161c !important;
-  border-color: #00f0ff !important;
-  color: #00f0ff !important;
-  box-shadow: 0 0 20px rgba(0, 240, 255, 0.45), inset 0 0 8px rgba(0, 240, 255, 0.25) !important;
-  text-shadow: 0 0 8px #00f0ff !important;
-}
-
-/* Status Pill with VFD glow */
 .lg-transport-status {
-  background: #020408 !important;
-  border: 1px solid rgba(0, 229, 255, 0.28) !important;
-  border-radius: var(--radius-pill)!important;
   padding: 4px 12px !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: 8px !important;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 229, 255, 0.12) !important;
 }
-
 .lg-status-dot {
   width: 8px !important;
   height: 8px !important;
-  border-radius: 50%!important;
-  background: #00ff9d !important;
-  box-shadow: 0 0 10px #00ff9d !important;
 }
-
-#consoleStatus {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 700 !important;
-  color: #e2f8ff !important;
-  letter-spacing: 0.04em !important;
-}
-
 .lg-transport-hint {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  color: var(--ui-muted) !important;
-  letter-spacing: 0.08em !important;
-  background: rgba(0, 0, 0, 0.3) !important;
-  border: 1px solid rgba(255, 255, 255, 0.06) !important;
-  border-radius: var(--radius-xs)!important;
   padding: 3px 8px !important;
 }
-
-/* ── AUXILIARY METERS DASHBOARD WRAP ── */
 .meters-wrap {
-  background: linear-gradient(180deg, #101524 0%, #0c101c 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  border-radius: var(--radius-lg)!important;
   padding: var(--space-4) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 40px rgba(0, 0, 0, 0.7) !important;
   margin-top: var(--space-3) !important;
 }
-
 .meters-wrap .control-card-title {
-  font-family: var(--mono) !important;
-  font-size: var(--text-md) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.12em !important;
-  color: #ffffff !important;
-  text-transform: uppercase !important;
   display: flex !important;
   justify-content: space-between !important;
   align-items: center !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
   padding-bottom: 8px !important;
 }
-
 .meters-toggle {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  letter-spacing: 0.1em !important;
-  text-transform: uppercase !important;
-  background: rgba(255, 255, 255, 0.05) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  color: var(--ui-muted) !important;
-  border-radius: var(--radius-xs)!important;
   padding: 2px 8px !important;
-  cursor: pointer !important;
 }
-
-.meters-toggle:hover {
-  color: #ffffff !important;
-  border-color: var(--ui-accent) !important;
-}
-
 .meters-grid {
   margin-top: 12px !important;
-  gap: var(--space-4) !important;
 }
-
-.meter-col .meter-name {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.12em !important;
-  color: var(--ui-muted) !important;
-}
-
 .meter-col .meter-track {
   width: 32px !important;
   height: 140px !important;
-  background: #020408 !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  border-radius: var(--radius-xs)!important;
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.95), 0 2px 6px rgba(0, 0, 0, 0.5) !important;
 }
-
 .meter-col .meter-track::before {
   content: "" !important;
   position: absolute !important;
   inset: 0 !important;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.16) 0px,
-    rgba(255, 255, 255, 0.16) 1px,
-    transparent 1px,
-    transparent 5px
-  ) !important;
-  pointer-events: none !important;
   z-index: 3 !important;
-  opacity: 0.45 !important;
 }
-
 .meter-readout {
-  background: #020408 !important;
-  border: 1px solid rgba(0, 229, 255, 0.25) !important;
-  border-radius: var(--radius-xs)!important;
   padding: 3px 8px !important;
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  color: #00f0ff !important;
-  text-shadow: 0 0 8px rgba(0, 240, 255, 0.7) !important;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95) !important;
   min-width: 64px !important;
-  text-align: center !important;
 }
-
-.stereo-meter-track {
-  height: 28px !important;
-  background: #020408 !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  border-radius: var(--radius-xs)!important;
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.95) !important;
-  position: relative !important;
-}
-
 .stereo-meter-center {
   width: 2px !important;
-  background: #ffbd4a !important;
-  box-shadow: 0 0 6px #ffbd4a !important;
   z-index: 4 !important;
 }
-
-.stereo-meter-fill {
-  background: linear-gradient(90deg, #ff2a5f 0%, #ffbd4a 50%, #00ff9d 100%) !important;
-  box-shadow: 0 0 12px rgba(0, 255, 157, 0.4) !important;
-  border-radius: var(--radius-xs)!important;
-}
-
-/* ─────────────────────────────────────────────────────────────
-   9. TACTILE HARDWARE DETAILS: PRESETS, DROPZONES, BADGES & DSP ACTIONS
-   ───────────────────────────────────────────────────────────── */
-
-/* Preset Hardware Buttons & Bi-Color Micro-LEDs */
 .preset-grid {
   gap: 8px !important;
 }
-
-.preset-btn {
-  position: relative !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 8px !important;
-  min-height: 38px !important;
-  padding: var(--space-1) 12px !important;
-  background: linear-gradient(180deg, #1c222e 0%, #10141d 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.18) !important;
-  border-bottom: 2px solid rgba(0, 0, 0, 0.75) !important;
-  border-radius: var(--radius-xs)!important;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-  cursor: pointer !important;
-  font-family: var(--sans) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.03em !important;
-  color: #cbd5e1 !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-
 .preset-led {
   display: inline-block !important;
   width: 6px !important;
   height: 6px !important;
-  border-radius: 50%!important;
-  flex-shrink: 0 !important;
-  background: #0d131a !important;
-  border: 1px solid #1e293b !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9) !important;
-  transition: background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
 }
-
-.preset-btn:hover {
-  background: linear-gradient(180deg, #273142 0%, #161d2a 100%) !important;
-  border-color: rgba(0, 229, 255, 0.35) !important;
-  color: #ffffff !important;
-  transform: translateY(-1px) !important;
-  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-}
-
-.preset-btn:hover .preset-led {
-  background: #007799 !important;
-  border-color: #00aacc !important;
-  box-shadow: 0 0 6px rgba(0, 229, 255, 0.6) !important;
-}
-
-.preset-btn.active {
-  background: linear-gradient(180deg, #132738 0%, #0c1a27 100%) !important;
-  border: 1px solid rgba(0, 229, 255, 0.6) !important;
-  border-top: 1px solid rgba(0, 229, 255, 0.85) !important;
-  border-bottom: 2px solid #005f73 !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 16px rgba(0, 229, 255, 0.3), inset 0 0 12px rgba(0, 229, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
-}
-
-.preset-btn.active .preset-led {
-  background: #00f0ff !important;
-  border-color: #a5f3fc !important;
-  box-shadow: 0 0 8px #00f0ff, 0 0 16px rgba(0, 240, 255, 0.8) !important;
-}
-
-/* Drop Zone Ingestion Reticles */
 .drop-zone {
   position: relative !important;
-  background: radial-gradient(ellipse at 50% 30%, rgba(0, 229, 255, 0.05) 0%, rgba(10, 14, 24, 0.95) 75%) !important;
-  border: 1.5px dashed rgba(0, 229, 255, 0.3) !important;
-  border-radius: var(--radius-md)!important;
-  padding: var(--space-6) var(--space-4) !important;
-  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.8), 0 0 24px rgba(0, 0, 0, 0.4) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
   overflow: hidden !important;
 }
-
-.drop-zone::before {
-  content: "" !important;
-  position: absolute !important;
-  inset: 0 !important;
-  background-image: radial-gradient(circle, rgba(0, 229, 255, 0.12) 1px, transparent 1px) !important;
-  background-size: 16px 16px !important;
-  opacity: 0.35 !important;
-  pointer-events: none !important;
-}
-
 .drop-zone-icon-wrap {
   position: relative !important;
   z-index: 2 !important;
   width: 52px !important;
   height: 52px !important;
   margin: 0 auto 12px !important;
-  border-radius: 50%!important;
-  background: linear-gradient(145deg, #1b2433 0%, #0d121c 100%) !important;
-  border: 1.5px solid rgba(0, 229, 255, 0.3) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease !important;
 }
-
-.drop-zone-svg {
-  color: var(--ui-accent, #23e7ff) !important;
-  filter: drop-shadow(0 0 6px rgba(0, 229, 255, 0.6)) !important;
-  transition: transform 0.25s ease, filter 0.25s ease !important;
-}
-
-.drop-zone:hover,
-.drop-zone.dragover {
-  border-color: #00f0ff !important;
-  background: radial-gradient(ellipse at 50% 30%, rgba(0, 229, 255, 0.12) 0%, rgba(10, 14, 24, 0.98) 75%) !important;
-  box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.9), 0 0 35px rgba(0, 229, 255, 0.2) !important;
-  transform: scale(1.01) !important; /* fusionado del hover duplicado */
-}
-
-.drop-zone:hover .drop-zone-icon-wrap,
-.drop-zone.dragover .drop-zone-icon-wrap {
-  transform: scale(1.08) !important;
-  border-color: #00f0ff !important;
-  box-shadow: 0 0 24px rgba(0, 240, 255, 0.45), inset 0 0 12px rgba(0, 240, 255, 0.3) !important;
-}
-
-.drop-zone:hover .drop-zone-svg,
-.drop-zone.dragover .drop-zone-svg {
-  filter: drop-shadow(0 0 10px #00f0ff) !important;
-}
-
-/* Technical Badges & Stage Decals */
 .section-badge {
   display: inline-block !important;
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
   padding: 2px var(--space-1) !important;
-  border-radius: var(--radius-xs)!important;
-  background: rgba(0, 229, 255, 0.08) !important;
-  border: 1px solid rgba(0, 229, 255, 0.25) !important;
-  color: #00e5ff !important;
-  text-shadow: 0 0 8px rgba(0, 229, 255, 0.5) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7) !important;
   vertical-align: middle !important;
   margin-right: var(--space-1) !important;
 }
-
-/* 19" Rack Process Cards */
-.process-card {
-  position: relative !important;
-  background: linear-gradient(180deg, #131720 0%, #0b0e14 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.18) !important;
-  border-radius: var(--radius-sm)!important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-  margin-bottom: 12px !important;
-}
-
-.process-card-header {
-  background: linear-gradient(180deg, #1a202c 0%, #121620 100%) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-  padding: var(--space-2) var(--space-3) !important;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0!important;
-  cursor: pointer !important;
-  transition: background 0.2s ease !important;
-}
-
-.process-card-header:hover {
-  background: linear-gradient(180deg, #222b3b 0%, #161b27 100%) !important;
-}
-
-.process-card-step {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
-  text-transform: uppercase !important;
-  padding: 2px 7px !important;
-  border-radius: var(--radius-xs)!important;
-  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(2, 132, 199, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
-}
-
-.process-card-copy {
-  font-family: var(--sans) !important;
-  font-size: var(--text-md) !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.03em !important;
-  color: #f1f5f9 !important;
-}
-
-/* Flagship Pushbuttons in Paso 3 & Delivery */
 #btnAutoMaster {
-  background: linear-gradient(180deg, #0e3047 0%, #071c2b 100%) !important;
-  border: 1px solid rgba(0, 229, 255, 0.45) !important;
-  border-top: 1px solid rgba(0, 229, 255, 0.7) !important;
-  color: #38e1ff !important;
-  font-family: var(--sans) !important;
-  font-weight: 800 !important;
-  font-size: var(--text-md) !important;
-  letter-spacing: 0.04em !important;
   padding: var(--space-2) var(--space-3) !important;
-  border-radius: var(--radius-sm)!important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 18px rgba(0, 229, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
 }
-
-#btnAutoMaster:not(:disabled):hover {
-  background: linear-gradient(180deg, #154566 0%, #0c293f 100%) !important;
-  border-color: #00f0ff !important;
-  color: #ffffff !important;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7), 0 0 28px rgba(0, 240, 255, 0.4), inset 0 0 12px rgba(0, 240, 255, 0.2) !important;
-  transform: translateY(-1px) !important;
-}
-
 #btnAiSuggest {
-  background: linear-gradient(180deg, #1c2432 0%, #101621 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.25) !important;
-  color: #cbd5e1 !important;
-  font-family: var(--sans) !important;
-  font-weight: 700 !important;
-  font-size: var(--text-base) !important;
   padding: 9px var(--space-3) !important;
-  border-radius: var(--radius-sm)!important;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
 }
-
-#btnAiSuggest:not(:disabled):hover {
-  background: linear-gradient(180deg, #253143 0%, #161e2c 100%) !important;
-  border-color: rgba(0, 229, 255, 0.4) !important;
-  color: #ffffff !important;
-}
-
 #btnMaster {
-  background: linear-gradient(180deg, #00e699 0%, #00a86b 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.4) !important;
-  border-top: 1px solid #7df9c8 !important;
-  border-bottom: 3px solid #00663d !important;
-  color: #02120a !important;
-  font-family: var(--sans) !important;
-  font-weight: 900 !important;
-  font-size: var(--text-lg) !important;
-  letter-spacing: 0.1em !important;
-  text-transform: uppercase !important;
   padding: 12px 18px !important;
-  border-radius: var(--radius-sm)!important;
-  box-shadow: 0 6px 20px rgba(0, 230, 153, 0.35), 0 3px 6px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3) !important;
 }
-
-#btnMaster:not(:disabled):hover {
-  background: linear-gradient(180deg, #1affaa 0%, #00bd78 100%) !important;
-  box-shadow: 0 8px 30px rgba(0, 230, 153, 0.55), 0 4px 10px rgba(0, 0, 0, 0.7), inset 0 1px 0 #ffffff !important;
-  transform: translateY(-2px) !important;
-}
-
 #secondaryBtnGrid .btn {
-  background: linear-gradient(180deg, #181d26 0%, #0e1219 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.18) !important;
-  border-bottom: 2px solid rgba(0, 0, 0, 0.7) !important;
-  color: #94a3b8 !important;
-  font-family: var(--sans) !important;
-  font-weight: 700 !important;
-  font-size: var(--text-sm) !important;
-  letter-spacing: 0.04em !important;
   padding: 7px var(--space-2) !important;
-  border-radius: var(--radius-xs)!important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
-
-#secondaryBtnGrid .btn:not(:disabled):hover {
-  background: linear-gradient(180deg, #222936 0%, #141924 100%) !important;
-  border-color: rgba(0, 229, 255, 0.3) !important;
-  color: #ffffff !important;
-}
-
 #btnAB {
-  background: linear-gradient(180deg, #2c1a3b 0%, #170d20 100%) !important;
-  border: 1px solid rgba(192, 132, 252, 0.35) !important;
-  border-top: 1px solid rgba(192, 132, 252, 0.6) !important;
-  border-bottom: 2px solid #581c87 !important;
-  color: #e9d5ff !important;
-  font-family: var(--mono) !important;
-  font-weight: 800 !important;
-  font-size: var(--text-base) !important;
-  letter-spacing: 0.08em !important;
-  text-transform: uppercase !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 16px rgba(168, 85, 247, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
   padding: var(--space-2) var(--space-3) !important;
-  border-radius: var(--radius-sm)!important;
 }
-
-#btnAB:not(:disabled):hover {
-  background: linear-gradient(180deg, #3c2452 0%, #20122e 100%) !important;
-  border-color: #c084fc !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 24px rgba(192, 132, 252, 0.45), inset 0 0 10px rgba(192, 132, 252, 0.2) !important;
-}
-
 #btnDownload {
-  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%) !important;
-  border: 1px solid rgba(56, 189, 248, 0.5) !important;
-  border-top: 1px solid #7dd3fc !important;
-  border-bottom: 2px solid #075985 !important;
-  color: #ffffff !important;
-  font-family: var(--sans) !important;
-  font-weight: 800 !important;
-  font-size: var(--text-md) !important;
-  letter-spacing: 0.06em !important;
-  text-transform: uppercase !important;
-  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
   padding: var(--space-2) var(--space-4) !important;
-  border-radius: var(--radius-sm)!important;
 }
-
 #btnReport {
-  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important;
-  border: 1px solid rgba(148, 163, 184, 0.3) !important;
-  color: #cbd5e1 !important;
-  font-family: var(--mono) !important;
-  font-weight: 700 !important;
-  font-size: var(--text-sm) !important;
-  letter-spacing: 0.06em !important;
-  text-transform: uppercase !important;
   padding: 8px 12px !important;
-  border-radius: var(--radius-xs)!important;
 }
-
-/* AI Assistant Cybernetic Widget & Dialog */
-.ai-fab {
-  width: 48px !important;
-  height: 48px !important;
-  border-radius: 50%!important;
-  background: linear-gradient(135deg, #0284c7 0%, #075985 100%) !important;
-  border: 1.5px solid rgba(56, 189, 248, 0.6) !important;
-  color: #ffffff !important;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 20px rgba(2, 132, 199, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  cursor: pointer !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-
-.ai-fab:hover {
-  transform: scale(1.08) !important;
-  border-color: #38bdf8 !important;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.7), 0 0 30px rgba(56, 189, 248, 0.6) !important;
-}
-
-.ai-fab.has-context {
-  background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%) !important;
-  border-color: #67e8f9 !important;
-  box-shadow: 0 0 28px rgba(6, 182, 212, 0.65), 0 6px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
-}
-
 .ai-fab-dot {
   position: absolute !important;
   top: 4px !important;
   right: 4px !important;
   width: 8px !important;
   height: 8px !important;
-  border-radius: 50%!important;
-  background: #00ff9d !important;
-  box-shadow: 0 0 8px #00ff9d !important;
-  border: 1.5px solid #04120a !important;
 }
-
-.ai-panel {
-  background: #070b13 !important;
-  border: 1px solid rgba(0, 229, 255, 0.25) !important;
-  border-radius: var(--radius-md)!important;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.85), 0 0 40px rgba(0, 229, 255, 0.1) !important;
-  backdrop-filter: blur(16px) !important;
-}
-
 .ai-panel-head {
-  background: linear-gradient(180deg, #111827 0%, #090e17 100%) !important;
-  border-bottom: 1px solid rgba(0, 229, 255, 0.15) !important;
   padding: 12px var(--space-4) !important;
 }
-
 .ai-avatar {
   width: 32px !important;
   height: 32px !important;
-  border-radius: 50%!important;
-  background: linear-gradient(135deg, rgba(0, 229, 255, 0.25) 0%, rgba(0, 0, 0, 0.7) 100%) !important;
-  border: 1px solid rgba(0, 229, 255, 0.4) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  color: #00f0ff !important;
-  box-shadow: 0 0 12px rgba(0, 229, 255, 0.3) !important;
 }
-
-/* ─────────────────────────────────────────────────────────────
-   10. FLAGSHIP TELEMETRY, PRO INSERT RACK, PREMIUM SUITE & STEM MIXER
-   ───────────────────────────────────────────────────────────── */
-
-/* Loudness Meter (EBU R128 Broadcast Display) */
 .loudness-meter {
-  background: linear-gradient(180deg, #0e131d 0%, #070a10 100%) !important;
-  border: 1px solid rgba(0, 229, 255, 0.2) !important;
-  border-radius: var(--radius-sm)!important;
   padding: var(--space-4) 18px !important;
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8), 0 4px 16px rgba(0, 0, 0, 0.5) !important;
   margin-top: var(--space-4) !important;
 }
-
 .loudness-meter h3 {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.1em !important;
-  text-transform: uppercase !important;
-  color: var(--ui-muted, #8995b0) !important;
   margin-bottom: 12px !important;
 }
-
 .lufs-number {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xl) !important;
-  font-weight: 900 !important;
-  color: #00f0ff !important;
-  text-shadow: 0 0 14px rgba(0, 240, 255, 0.65) !important;
-  letter-spacing: 0.04em !important;
   line-height: 1.1 !important;
 }
-
-.lufs-label {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 700 !important;
-  color: #64748b !important;
-  letter-spacing: 0.08em !important;
-  text-transform: uppercase !important;
-}
-
 .lufs-bar-track {
   height: 14px !important;
-  background: #020408 !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: var(--radius-xs)!important;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.9) !important;
   position: relative !important;
   overflow: hidden !important;
 }
-
 .lufs-bar-fill {
   height: 100% !important;
-  background: linear-gradient(90deg, #0284c7 0%, #00f0ff 65%, #ffbd4a 85%, #ff2a5f 100%) !important;
-  box-shadow: 0 0 14px rgba(0, 240, 255, 0.5) !important;
-  border-radius: var(--radius-xs)!important;
-  transition: width 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
-
 .lufs-zones {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 700 !important;
-  color: #64748b !important;
   display: flex !important;
   justify-content: space-between !important;
   margin-top: 4px !important;
 }
-
 #lufsTarget {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-  font-weight: 700 !important;
-  color: #38bdf8 !important;
-  letter-spacing: 0.04em !important;
   margin-top: var(--space-2) !important;
   padding: 4px 8px !important;
-  background: rgba(56, 189, 248, 0.06) !important;
-  border-left: 2px solid #38bdf8 !important;
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0!important;
 }
-
-/* Multiband Gain Reduction Rack Section */
 .mb-gr-section {
-  background: linear-gradient(180deg, #0b0f17 0%, #06080d 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
-  border-radius: var(--radius-sm)!important;
   padding: var(--space-3) var(--space-4) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6) !important;
 }
-
 .mb-gr-title {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.1em !important;
-  color: #94a3b8 !important;
-  text-transform: uppercase !important;
   margin-bottom: 8px !important;
   display: flex !important;
   align-items: center !important;
   gap: var(--space-1) !important;
 }
-
 .mb-gr-title::before {
   content: "" !important;
   display: inline-block !important;
   width: 4px !important;
   height: 4px !important;
-  border-radius: 50%!important;
-  background: #ffbd4a !important;
-  box-shadow: 0 0 6px #ffbd4a !important;
 }
-
-.mb-gr-label {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-  font-weight: 700 !important;
-  color: #cbd5e1 !important;
-  letter-spacing: 0.05em !important;
-}
-
 .mb-gr-bar-wrap {
   height: 10px !important;
-  background: #020408 !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: var(--radius-xs)!important;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.9) !important;
   overflow: hidden !important;
 }
-
-.mb-gr-bar {
-  background: linear-gradient(90deg, #ffbd4a 0%, #ff4264 100%) !important;
-  box-shadow: 0 0 8px rgba(255, 66, 100, 0.6) !important;
-  border-radius: var(--radius-xs)!important;
-}
-
-.mb-gr-readout {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  color: #ffbd4a !important;
-  text-shadow: 0 0 6px rgba(255, 189, 74, 0.5) !important;
-}
-
-/* Frequency Band Rows */
-.freqband-row {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-}
-
-.freqband-label {
-  font-weight: 700 !important;
-  color: #94a3b8 !important;
-}
-
 .freqband-track {
   height: 7px !important;
-  background: #020408 !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: var(--radius-xs)!important;
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.8) !important;
 }
-
-.freqband-fill {
-  background: linear-gradient(90deg, #0284c7 0%, #00e5ff 70%, #ffbd4a 100%) !important;
-  box-shadow: 0 0 8px rgba(0, 229, 255, 0.5) !important;
-  border-radius: var(--radius-xs)!important;
-}
-
-.freqband-val {
-  font-weight: 800 !important;
-  color: #e2e8f0 !important;
-}
-
-/* Pre / Post Limiter Meters */
 .mb-vu-item {
-  background: linear-gradient(180deg, #0e131d 0%, #080b12 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: var(--radius-sm)!important;
   padding: var(--space-2) var(--space-3) !important;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5) !important;
 }
-
-.mb-vu-label {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-  font-weight: 800 !important;
-  color: #00e5ff !important;
-  letter-spacing: 0.1em !important;
-  text-transform: uppercase !important;
-  text-shadow: 0 0 6px rgba(0, 229, 255, 0.4) !important;
-}
-
-.mb-vu-val {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  color: #ffffff !important;
-}
-
-/* Floating DAW Pro Insert Rack */
-.pro-insert-rack {
-  background: rgba(7, 10, 18, 0.92) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid rgba(0, 229, 255, 0.3) !important;
-  border-top: 1px solid rgba(0, 229, 255, 0.55) !important;
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.85), 0 0 25px rgba(0, 229, 255, 0.1) !important;
-  border-radius: var(--radius-md)!important;
-}
-
 .pir-titlebar {
-  background: linear-gradient(180deg, #131b29 0%, #0a0e17 100%) !important;
-  border-bottom: 1px solid rgba(0, 229, 255, 0.2) !important;
   height: 40px !important;
   padding: 0 var(--space-3) !important;
 }
-
-.pir-title {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
-  color: #00f0ff !important;
-  text-transform: uppercase !important;
-  text-shadow: 0 0 10px rgba(0, 240, 255, 0.5) !important;
-}
-
 .pir-count {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 700 !important;
-  color: #94a3b8 !important;
-  background: rgba(255, 255, 255, 0.06) !important;
   padding: 2px 7px !important;
-  border-radius: var(--radius-xs)!important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
-
-.pir-btn {
-  background: linear-gradient(180deg, #1e2636 0%, #111622 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  color: #cbd5e1 !important;
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  border-radius: var(--radius-xs)!important;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.18s ease !important;
-}
-
-.pir-btn:hover {
-  border-color: #00e5ff !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(0, 229, 255, 0.3) !important;
-}
-
-.pir-btn--accent {
-  background: linear-gradient(180deg, #00e5ff 0%, #0284c7 100%) !important;
-  color: #04121a !important;
-  font-weight: 900 !important;
-  border-color: #38e1ff !important;
-  box-shadow: 0 0 14px rgba(0, 229, 255, 0.4) !important;
-}
-
-.pir-card {
-  background: linear-gradient(180deg, #131824 0%, #0a0d15 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: var(--radius-sm)!important;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-
-.pir-card[data-active="true"] {
-  border-color: rgba(82, 242, 189, 0.5) !important;
-  box-shadow: 0 0 16px rgba(82, 242, 189, 0.2), 0 4px 12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(82, 242, 189, 0.3) !important;
-}
-
-.pir-card-title {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.04em !important;
-  color: #f1f5f9 !important;
-}
-
-/* Premium Suite Modal & Tabs */
-.pro-overlay {
-  background: rgba(3, 6, 12, 0.88) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-}
-
-.pro-dialog {
-  background: #080d17 !important;
-  border: 1px solid rgba(0, 229, 255, 0.3) !important;
-  border-top: 1px solid rgba(0, 229, 255, 0.6) !important;
-  border-radius: var(--radius)!important;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.95), 0 0 40px rgba(0, 229, 255, 0.12) !important;
-}
-
 .pro-dialog-head {
-  background: linear-gradient(180deg, #111724 0%, #0a0e17 100%) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
   padding: var(--space-4) 22px !important;
 }
-
-.pro-eyebrow {
-  font-family: var(--mono) !important;
-  font-size: var(--text-xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.12em !important;
-  color: #00f0ff !important;
-  text-shadow: 0 0 10px rgba(0, 240, 255, 0.6) !important;
-  text-transform: uppercase !important;
-}
-
 .pro-headline-title {
-  font-family: var(--sans) !important;
-  font-size: var(--text-xl) !important;
-  font-weight: 800 !important;
-  color: #ffffff !important;
   margin: 4px 0 !important;
 }
-
 .pro-close {
-  background: rgba(255, 255, 255, 0.05) !important;
-  border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  color: #94a3b8 !important;
   width: 32px !important;
   height: 32px !important;
-  border-radius: 50%!important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  font-size: var(--text-lg) !important;
-  cursor: pointer !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.18s ease !important;
 }
-
-.pro-close:hover {
-  background: rgba(255, 66, 100, 0.15) !important;
-  border-color: #ff4264 !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 12px rgba(255, 66, 100, 0.5) !important;
-}
-
 .pro-tab-header {
-  background: #05080e !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
   padding: 8px var(--space-3) !important;
   gap: var(--space-1) !important;
 }
-
 .pro-tab-btn {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.04em !important;
-  background: linear-gradient(180deg, #131924 0%, #0a0e17 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-xs)!important;
-  color: #94a3b8 !important;
   padding: var(--space-1) 12px !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
   display: inline-flex !important;
   align-items: center !important;
   gap: var(--space-1) !important;
 }
-
-.pro-tab-btn .tab-num {
-  font-size: var(--text-2xs) !important;
-  opacity: 0.6 !important;
-}
-
-.pro-tab-btn:hover {
-  background: linear-gradient(180deg, #1c2638 0%, #101622 100%) !important;
-  border-color: rgba(0, 229, 255, 0.35) !important;
-  color: #ffffff !important;
-}
-
-.pro-tab-btn.active {
-  background: linear-gradient(180deg, #0d273a 0%, #071926 100%) !important;
-  border: 1px solid #00e5ff !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 14px rgba(0, 229, 255, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
-}
-
-.pro-tab-btn.active .tab-num {
-  color: #00f0ff !important;
-  opacity: 1 !important;
-}
-
-/* Stem Mixer Console Channel Strips */
-.mxr-side-panel {
-  background: linear-gradient(180deg, #0b0f17 0%, #06080e 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: var(--radius-sm)!important;
-}
-
-.mxr-channel {
-  background: linear-gradient(180deg, #141a27 0%, #0b0e15 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-top: 2px solid rgba(0, 229, 255, 0.4) !important;
-  border-radius: var(--radius-sm)!important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-}
-
 .mxr-ch-header {
-  background: linear-gradient(180deg, #1c2436 0%, #121723 100%) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
   padding: 8px var(--space-2) !important;
 }
-
-.mxr-ch-name {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.04em !important;
-  color: #ffffff !important;
-}
-
 .mxr-ch-close {
-  background: transparent !important;
-  border: none !important;
-  color: #64748b !important;
-  font-size: var(--text-lg) !important;
   line-height: 1 !important;
-  cursor: pointer !important;
   padding: 2px var(--space-1) !important;
-  border-radius: var(--radius-xs)!important;
-  transition: color 0.15s ease, background 0.15s ease !important;
 }
-
-.mxr-ch-close:hover {
-  color: #ff4264 !important;
-  background: rgba(255, 66, 100, 0.12) !important;
-}
-
 .mxr-ch-emoji {
-  font-family: var(--mono) !important;
-  font-size: var(--text-2xs) !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
-  color: #00f0ff !important;
-  background: rgba(0, 229, 255, 0.08) !important;
-  border: 1px solid rgba(0, 229, 255, 0.25) !important;
-  border-radius: var(--radius-xs)!important;
   padding: 1px 4px !important;
   display: inline-block !important;
-  text-shadow: 0 0 6px rgba(0, 229, 255, 0.5) !important;
 }
-
-/* Tactile Mute and Solo Hardware Buttons */
 .mxr-btn-ms {
-  font-family: var(--mono) !important;
-  font-weight: 900 !important;
-  font-size: var(--text-sm) !important;
   min-width: 28px !important;
   height: 28px !important;
-  border-radius: var(--radius-xs)!important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  background: linear-gradient(180deg, #1e2534 0%, #10141e 100%) !important;
-  color: #94a3b8 !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
-  cursor: pointer !important;
-  transition: color, background, border, outline-color, box-shadow, text-shadow, transform, opacity, filter, backdrop-filter, fill, stroke 0.15s ease !important;
 }
 
-.mxr-btn-ms[data-action="mute"].active-mute {
-  background: linear-gradient(180deg, #e11d48 0%, #9f1239 100%) !important;
-  border-color: #fb7185 !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 14px rgba(225, 29, 72, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+/* LED vivo del engine-ready: pulso sutil (era glow fijo hardcodeado). */
+@keyframes pulse-dot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(.8); opacity: .45; }
+}
+.system-dot { animation: pulse-dot 1.8s infinite ease-in-out !important; }
+@media (prefers-reduced-motion: reduce) {
+  .system-dot { animation: none !important; }
 }
 
-.mxr-btn-ms[data-action="solo"].active-solo {
-  background: linear-gradient(180deg, #10b981 0%, #047857 100%) !important;
-  border-color: #34d399 !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+
+/* Shrink responsive de stages (paridad): las alturas !important de arriba
+   derrotan a responsive.css, igual que en la skin anterior. */
+@media (max-width: 959px) {
+  .lg-wave-stage { height: var(--canvas-sm) !important; }
+  .lg-spectrum-stage { height: var(--canvas-md) !important; }
+}
+@media (max-width: 599px) {
+  .lg-wave-stage { height: var(--canvas-xs) !important; }
+  .lg-spectrum-stage { height: var(--canvas-sm) !important; }
 }
 
-.mxr-fader-val {
-  font-family: var(--mono) !important;
-  font-size: var(--text-sm) !important;
-  font-weight: 800 !important;
-  color: #00f0ff !important;
-  text-shadow: 0 0 6px rgba(0, 240, 255, 0.5) !important;
-}
-
-/* ==========================================================================
-   SECTION 12: THE 10 MASTERING HARDWARE VISUAL SYSTEMS
+SECTION 12: THE 10 MASTERING HARDWARE VISUAL SYSTEMS
    ========================================================================== */
 
 /* ── 12.1 19" Rack Chassis Mounting Ears & 3D Allen Screws ───────────────── */
