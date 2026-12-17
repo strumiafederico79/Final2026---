@@ -252,11 +252,15 @@ function _selectEntry(entry: ReferenceEntry): void {
   _closeModal();
 
   // Actualizar botón de preview/submit (defensivo).
-  if (typeof ref?.updateRefPreviewBtn === 'function') {
+  // BUGFIX: se llamaba `ref.updateRefPreviewBtn`, que NO existe en la API
+  // (función local del IIFE de reference-mastering) → no-op y el botón nunca
+  // se recalculaba al elegir de librería. El API real es `updateButtonState`
+  // (wrapper que actualiza master + preview).
+  if (typeof ref?.updateButtonState === 'function') {
     try {
-      ref.updateRefPreviewBtn();
+      ref.updateButtonState();
     } catch (e) {
-      console.error('[reference-picker] updateRefPreviewBtn', e);
+      console.error('[reference-picker] updateButtonState', e);
     }
   }
 }

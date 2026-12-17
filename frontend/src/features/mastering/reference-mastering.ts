@@ -382,7 +382,9 @@ async function submitReferenceMasterJob(): Promise<void> {
 
   function updateRefPreviewBtn(): void {
     const st = lgState();
-    const ok = !!(st.selectedFile && refState.file);
+    // BUGFIX (mismo contrato que el submit): archivo O librería — antes exigía
+    // `refState.file` y el botón de preview quedaba muerto con refs de librería.
+    const ok = !!((st.selectedFile || st._previewLibraryId) && (refState.file || refState.libraryId));
     const btn = byId<HTMLButtonElement>('btnRefPreview');
     if (btn) btn.disabled = !ok;
   }
@@ -828,7 +830,13 @@ async function submitReferenceMasterJob(): Promise<void> {
 
 (byId<HTMLButtonElement>('btnMasterRef'))?.addEventListener('click', () => {
   const st = lgState();
-  if (!st.selectedFile || !referenceState().file) {
+  // BUGFIX (contrato archivo O librería): antes exigía `selectedFile` y
+  // `reference.file` — con track o referencia de LIBRERÍA el click cortaba con
+  // "Seleccioná tu track y un track de referencia" aunque estuvieran elegidos.
+  const ref = referenceState();
+  const hasTrack = !!(st.selectedFile || st._previewLibraryId);
+  const hasRef = !!(ref.file || ref.libraryId);
+  if (!hasTrack || !hasRef) {
     lgUi().showStatus?.(null, 'Seleccioná tu track y un track de referencia', 'error');
     return;
   }
@@ -1438,7 +1446,10 @@ function playAB(slot: 'A' | 'B'): void {
 // ── Multi-Reference (5 referencias con pesos) ───────────────────────
 
 document.getElementById('btnMultiRef')?.addEventListener('click', () => {
-  if (!lgState().selectedFile) {
+  // BUGFIX (contrato archivo O librería): antes exigía `selectedFile` — con el
+  // track de librería el modal ni se abría.
+  const st = lgState();
+  if (!st.selectedFile && !st._previewLibraryId) {
     lgUi().showStatus?.(null, 'Subí un archivo primero.', 'error');
     return;
   }
@@ -1520,8 +1531,14 @@ function openMultiRefModal(): void {
     lgUi().showStatus?.(null, 'Multi-reference mastering…', 'processing');
 
     const fd = new FormData();
-    const selectedFile = lgState().selectedFile;
-    if (selectedFile) fd.append('file', selectedFile);
+    // BUGFIX (contrato archivo O librería, idéntico a submitReferenceMasterJob):
+    // preferir el track de librería (evita re-subir) y fallback al File.
+    const st = lgState();
+    if (st._previewLibraryId) {
+      fd.append('library_id', st._previewLibraryId);
+    } else if (st.selectedFile) {
+      fd.append('file', st.selectedFile);
+    }
     valid.forEach((r) => { if (r.file) fd.append('reference_files', r.file); });
     fd.append('reference_weights', valid.map((r) => r.weight).join(','));
 

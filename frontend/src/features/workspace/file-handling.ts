@@ -466,8 +466,20 @@ const referenceApi = (wLGMDM as Record<string, unknown>).reference = ((wLGMDM as
 if (typeof (referenceApi as { updateButtonState?: unknown }).updateButtonState !== 'function') {
   (referenceApi as { updateButtonState: () => void }).updateButtonState = function updateRefButtonState(): void {
     const button = document.getElementById('btnMasterRef') as HTMLButtonElement | null;
-    const state = lgmdm().state as { selectedFile?: File | null; reference?: { file: File | null } } | undefined;
-    if (button) button.disabled = !(state?.selectedFile && state?.reference?.file);
+    // BUGFIX (mastering por referencia muerto): antes exigía `reference.file`
+    // (archivo subido a mano) — con una referencia de LIBRERÍA
+    // (reference.libraryId, que el picker setea con file=null a propósito)
+    // el botón quedaba `disabled` para siempre: click sin efecto, sin request,
+    // sin mensaje. El contrato real (submitReferenceMasterJob) es archivo O
+    // librería — las compuertas de UI ahora lo respetan.
+    const state = lgmdm().state as {
+      selectedFile?: File | null;
+      _previewLibraryId?: string | null;
+      reference?: { file: File | null; libraryId: string | null };
+    } | undefined;
+    const hasTrack = !!(state?.selectedFile || state?._previewLibraryId);
+    const hasRef = !!(state?.reference?.file || state?.reference?.libraryId);
+    if (button) button.disabled = !(hasTrack && hasRef);
   };
 }
 
