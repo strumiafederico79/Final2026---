@@ -196,7 +196,7 @@
   margin-top: auto;
 }
 
-.pir-status { font-family: var(--mono); }
+.pir-status { font-family: var(--label); }
 
 /* ── Responsive ── */
 

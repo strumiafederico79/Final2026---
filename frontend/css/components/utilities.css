@@ -33,7 +33,7 @@
 
       .summary-accent {
         cursor: pointer;
-        font-family: var(--mono);
+        font-family: var(--label);
         font-size: var(--text-xs);
         letter-spacing: 0.12em;
         color: var(--ui-warn);
@@ -86,7 +86,7 @@
       .status-text {
         min-height: 1em;
         margin-top: 0.22rem;
-        font-family: var(--mono);
+        font-family: var(--label);
         font-size: var(--text-xs);
         color: var(--ui-muted);
       }
@@ -178,7 +178,7 @@
       .empty-state__hint {
         font-size: var(--text-sm);
         color: var(--ui-faint);
-        font-family: var(--mono);
+        font-family: var(--sans);
       }
       .empty-state.drop-zone-active {
         border-color: var(--ui-accent);

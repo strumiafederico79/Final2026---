@@ -19,7 +19,8 @@
      • `--ui-*-ghost` → versiones translúcidas para fondos de hover/active
      • `--ui-shadow` → shadow predefinida (gradient)
      • `--ui-warm` / `--ui-warm-soft` / `--ui-warm-bright` → brand amber (Sprint 2)
-     • `--ui-font-display` / `--ui-font-mono` → familias tipográficas
+     • `--ui-font-display` / `--ui-font-mono` / `--ui-font-label` → familias
+        tipográficas (display=Archivo, mono=IBM Plex Mono, label=Archivo Narrow)
 
    Notas:
      • Los radios estructurales (--radius-xs, --radius-sm, --radius, etc.)
@@ -71,8 +72,9 @@
   --ui-accent2-ghost: rgba(155,92,255,.08);
   --ui-surface-ghost: rgba(128,128,128,.06);
   --ui-shadow: 0 16px 40px rgba(0,0,0,.34);
-  --ui-font-display: Inter,system-ui,sans-serif;
-  --ui-font-mono: "IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --ui-font-display: 'Archivo', system-ui, sans-serif;
+  --ui-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ui-font-label: 'Archivo Narrow', 'Archivo', system-ui, sans-serif;
   --ui-heading-warm: #d4c18d;
   --ui-text-warm: #fff9e6;
   --ui-text-on-accent: #071018;

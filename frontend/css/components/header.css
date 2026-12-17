@@ -56,7 +56,7 @@
 }
 
 .brand-copy .logo {
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--text-xl) !important;
   font-weight: 900 !important;
   letter-spacing: 0.08em !important;
@@ -66,7 +66,7 @@
 }
 
 .brand-subtitle {
-  font-family: var(--mono) !important;
+  font-family: var(--label) !important;
   font-size: var(--text-2xs) !important;
   text-transform: uppercase !important;
   white-space: nowrap !important;

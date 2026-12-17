@@ -65,7 +65,7 @@
   border-radius: var(--radius-pill);
   background: linear-gradient(135deg, var(--ui-accent2-ghost), var(--ui-accent-ghost));
   border: 1px solid var(--ui-border-strong);
-  font-family: var(--ui-font-mono, monospace); font-weight: 800; font-size: var(--text-2xs); line-height: 1;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 700; font-size: var(--text-2xs); line-height: 1;
   letter-spacing: 0.16em;
   color: var(--ui-text);
 }
@@ -83,7 +83,7 @@
   margin-bottom: 8px;
 }
 .lg-panel-kicker {
-  font-family: var(--ui-font-mono, monospace); font-weight: 800; font-size: var(--text-2xs); line-height: 1;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 700; font-size: var(--text-2xs); line-height: 1;
   letter-spacing: 0.16em;
   color: var(--ui-accent);
   text-transform: uppercase;
@@ -101,7 +101,7 @@
 .lg-wave-marker {
   position: absolute;
   top: var(--space-1);
-  font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
   color: var(--ui-muted);
   pointer-events: none;
 }
@@ -150,7 +150,7 @@
   margin-left: auto;
 }
 .lg-transport-status {
-  font-family: var(--ui-font-mono, monospace); font-weight: 700; font-size: var(--text-xs); line-height: normal;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 700; font-size: var(--text-xs); line-height: normal;
   color: var(--ui-text);
 }
 
@@ -159,7 +159,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-family: var(--ui-font-mono, monospace); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
   color: var(--ui-good);
   text-transform: uppercase;
 }
@@ -189,7 +189,7 @@
 .lg-inline-note {
   display: inline-block;
   margin-left: var(--space-1);
-  font-family: var(--ui-font-mono, monospace); font-weight: 500; font-size: var(--text-2xs); line-height: normal;
+  font-family: var(--sans); font-weight: 500; font-size: var(--text-2xs); line-height: normal;
   color: var(--ui-faint);
   text-transform: none;
 }
@@ -204,7 +204,7 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  font-family: var(--ui-font-mono, monospace); font-weight: 800; font-size: var(--text-2xs); line-height: normal;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
   letter-spacing: 0.16em;
   color: var(--ui-accent);
   text-transform: uppercase;
@@ -306,7 +306,7 @@
   gap: 4px;
 }
 .mxr-pan-label {
-  font-family: var(--ui-font-mono, monospace); font-weight: 800; font-size: var(--text-2xs); line-height: normal;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
   letter-spacing: 0.16em;
   color: var(--ui-muted);
   text-transform: uppercase;
@@ -365,7 +365,7 @@
 }
 .mxr-eqband { flex: 1; }
 .mxr-eqband-label {
-  font-family: var(--ui-font-mono, monospace); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
   color: var(--ui-muted);
 }
 .mxr-eqband-val {
@@ -375,7 +375,7 @@
 .mxr-eqband-tag {
   display: inline-block;
   padding: 1px 5px;
-  font-family: var(--ui-font-mono, monospace); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 700; font-size: var(--text-2xs); line-height: normal;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   border-radius: var(--radius-xs);
@@ -397,7 +397,7 @@
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm);
   color: var(--ui-muted);
-  font-family: var(--ui-font-display); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
+  font-family: var(--ui-font-label, sans-serif); font-weight: 600; font-size: var(--text-2xs); line-height: normal;
   cursor: pointer;
 }
 .mxr-reset-btn:hover { color: var(--ui-text); border-color: var(--ui-border-strong); }
@@ -429,7 +429,7 @@
 .logo-mark {
   background: linear-gradient(135deg, var(--ui-accent), var(--ui-accent-2));
   color: var(--ui-bg);
-  font-family: var(--ui-font-mono, monospace);
+  font-family: var(--ui-font-display);
   border-radius: var(--radius-md);
   box-shadow: 0 4px 12px var(--ui-accent-ghost);
 }
@@ -470,5 +470,5 @@
   color: var(--ui-warn);
   text-align: center;
   padding: 4px;
-  font-family: var(--mono);
+  font-family: var(--label);
 }

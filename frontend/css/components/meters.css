@@ -21,7 +21,7 @@
       }
       .professional-meter h3 {
         font-size: var(--text-xs);
-        font-family: var(--mono);
+        font-family: var(--label);
         letter-spacing: 0.1em;
         color: var(--ui-heading-warm);
         text-transform: uppercase;
@@ -69,7 +69,7 @@
       }
       .analysis-panel h3 {
         font-size: var(--text-xs);
-        font-family: var(--mono);
+        font-family: var(--label);
         letter-spacing: 0.1em;
         color: var(--ui-heading-warm);
         text-transform: uppercase;
@@ -129,7 +129,7 @@
       }
       .waveform-wrap h3 {
         font-size: var(--text-xs);
-        font-family: var(--mono);
+        font-family: var(--label);
         letter-spacing: 0.1em;
         color: var(--ui-heading-warm);
         text-transform: uppercase;
@@ -151,7 +151,7 @@
         gap: var(--space-4);
         margin-top: var(--space-2);
         font-size: var(--text-xs);
-        font-family: var(--mono);
+        font-family: var(--label);
         color: var(--ui-muted);
       }
       /* ── VU Meters ── */
@@ -160,7 +160,7 @@
       }
       .meters-wrap h3 {
         font-size: var(--text-xs);
-        font-family: var(--mono);
+        font-family: var(--label);
         letter-spacing: 0.1em;
         color: var(--ui-warn);
         text-transform: uppercase;
@@ -325,7 +325,7 @@
       }
       .fft-wrap h3 {
         font-size: var(--text-xs);
-        font-family: var(--mono);
+        font-family: var(--label);
         letter-spacing: 0.1em;
         color: var(--ui-warn);
         text-transform: uppercase;

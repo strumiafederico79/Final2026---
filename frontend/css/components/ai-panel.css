@@ -72,7 +72,7 @@
       .ai-panel-head .ai-title small {
         color: var(--ui-muted);
         font-size: var(--text-xs);
-        font-family: var(--mono);
+        font-family: var(--label);
       }
       .ai-panel-head .ai-close {
         background: none;
@@ -194,7 +194,7 @@
         justify-content: space-between;
         gap: var(--space-3);
         font-size: var(--text-xs);
-        font-family: var(--mono);
+        font-family: var(--sans);
         color: var(--ui-text);
       }
       .ai-suggestion-param {
