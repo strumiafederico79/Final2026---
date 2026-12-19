@@ -927,6 +927,7 @@ function startReferencePolling(jobId: string): void {
         // P3-7: el backend devuelve un OBJETO {frequencies_hz, magnitudes_db,
         // n_fft} (spectrum_analysis_fft), no un array — tipado antes como number[].
         analysis_after?: { lufs?: number; fft_spectrum?: { frequencies_hz?: number[]; magnitudes_db?: number[]; n_fft?: number } };
+        ab_loudness_match?: { original_lufs: number; master_lufs: number; target_lufs: number; original_gain_db: number; master_gain_db: number };
         mix_advice_after?: Record<string, unknown>;
         // Tanda B (UI del reporte): gate de calidad de la referencia, check de
         // traducción mono y variantes tonales (premium real, backend 7a97c79).
@@ -995,7 +996,7 @@ function startReferencePolling(jobId: string): void {
               if (!resp.ok) throw new Error('Error descargando master');
               const masterBlob = await resp.blob();
               if (typeof window.setupABPlayer === 'function') {
-                await window.setupABPlayer(masterBlob);
+                await window.setupABPlayer(masterBlob, data.ab_loudness_match ?? undefined);
                 const wrap = reqInput('previewAudioWrap', '08-reference-mastering');
                 if (wrap) wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 btnEl.textContent = '⇄ A/B activo (ver preview arriba)';

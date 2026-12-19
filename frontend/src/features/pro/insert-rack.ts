@@ -76,7 +76,9 @@ export interface ProInsertRackApi {
 // lgmdm() desde el accesor único core/lgmdm (antes: definición local).
 
 interface WindowWithAbPlayer {
-  setupABPlayer?: (blob: Blob) => Promise<void>;
+  // FIX (recomendación LANDR-gap #2): match opcional de loudness (ver
+  // core/lgmdm.ts — ABLoudnessMatch).
+  setupABPlayer?: (blob: Blob, match?: import('../../core/lgmdm').ABLoudnessMatch) => Promise<void>;
 }
 
 /** POST a un endpoint /dsp/* con FormData; devuelve blob (audio) o JSON. */

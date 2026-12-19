@@ -23,6 +23,20 @@ import type { ApiClient, DownloadResult, WsAuthTarget } from './api';
 import type { ModalHandle, ModalOptions } from './modal-helper';
 
 /** Slice `api` montado por core/api (bridge `window.LGMDM.api`). */
+/**
+ * A/B loudness-matched (recomendación LANDR-gap #2): metadatos que el backend
+ * calcula al terminar un master (analysis_before/after LUFS) para que el
+ * player A/B iguale el loudness de ambos brazos — sólo atenuación (ganancias
+ * ≤ 0 dB), nunca boost.
+ */
+export interface ABLoudnessMatch {
+  original_lufs: number;
+  master_lufs: number;
+  target_lufs: number;
+  original_gain_db: number;
+  master_gain_db: number;
+}
+
 export interface LgmdmApiSlice {
   apiBase?: () => string;
   apiUrl?: (path?: string) => string;
@@ -189,6 +203,10 @@ export interface LgmdmNamespace {
     teardown?: () => void;
     stop?: () => void;
     toggle?: () => void;
+    // A/B loudness-matched (recomendación LANDR-gap #2): igualar ambos brazos
+    // al LUFS del más quieto para comparar de oído sin el sesgo del nivel.
+    setLoudnessMatch?: (enabled: boolean) => void;
+    getLoudnessMatch?: () => ABLoudnessMatch | null;
     [key: string]: unknown;
   };
   visualizers?: {
@@ -196,7 +214,7 @@ export interface LgmdmNamespace {
     renderAnalysisSingle?: (a: Record<string, unknown>) => void;
     renderAnalysisComparison?: (before: Record<string, unknown>, after: Record<string, unknown>) => void;
     renderPerceptualStandalone?: (a: Record<string, unknown>) => void;
-    setupABPlayer?: (blob: Blob) => Promise<void>;
+    setupABPlayer?: (blob: Blob, match?: ABLoudnessMatch) => Promise<void>;
     stopAB?: () => void;
     setPreviewStatus?: (msg: string) => void;
     [key: string]: unknown;

@@ -353,6 +353,24 @@ let _abPlaying: boolean = false;
 // → si teardownAB corría en esos 40ms, _abPlay re-creaba _abNode y arrancaba
 // playback post-teardown.
 let _abFadeTimer: ReturnType<typeof setTimeout> | null = null;
+
+// ── A/B loudness-matched (recomendación LANDR-gap #2) ───────────────────────
+// El backend calcula ab_loudness_match al terminar cada master (LUFS de
+// original y master medidos sobre las señales completas) y lo pasa acá. Sin
+// match de nivel, el brazo más fuerte SIEMPRE "suena mejor" — el error
+// clásico al juzgar un master de oído. Se igualan ambos brazos al LUFS del
+// más quieto (sólo atenuación, nunca boost: no clipea el original ni
+// disfraza el nivel real del master). Toggle en la UI del player A/B.
+let _abMatch: import('../../core/lgmdm').ABLoudnessMatch | null = null;
+let _abMatchEnabled = true;
+
+function _abGainFor(mode: "master" | "original"): number {
+  if (!_abMatch || !_abMatchEnabled) return 1;
+  const db = mode === "master" ? _abMatch.master_gain_db : _abMatch.original_gain_db;
+  // Sanity clamp: ganancias del backend son ≤ 0 dB; clamp defensivo por si
+  // llega un valor corrupto de un backend viejo.
+  return Math.pow(10, Math.max(-24, Math.min(0, db)) / 20);
+}
 let _abGain: GainNode | null = null;
 let _abUiTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -483,7 +501,8 @@ function _abSetMode(mode: "master" | "original"): void {
     const ctx = _abGetCtx();
     if (_abGain && ctx) {
       _abGain.gain.cancelScheduledValues(ctx.currentTime);
-      _abGain.gain.setValueAtTime(1, ctx.currentTime);
+      // FIX (recomendación #2): gain loudness-matched por brazo (antes: 1 fijo).
+      _abGain.gain.setValueAtTime(_abGainFor(_abMode), ctx.currentTime);
     }
   } else {
     _abOffset = buf ? Math.max(0, Math.min(pos, Math.max(0, buf.duration - 0.01))) : pos;
@@ -505,7 +524,9 @@ function _abToggle(): void {
         _abFadeTimer = null;
         _abPlay(buf, pos);
         const currentCtx = _abGetCtx();
-        if (currentCtx && _abGain) _abGain.gain.setTargetAtTime(1, currentCtx.currentTime, 0.015);
+        // FIX (recomendación #2): el fade-in va al gain del brazo NUEVO
+        // (loudness-matched), no a 1 fijo.
+        if (currentCtx && _abGain) _abGain.gain.setTargetAtTime(_abGainFor(_abMode), currentCtx.currentTime, 0.015);
         _updateABUI();
       }, 40);
     } else {
@@ -546,6 +567,31 @@ function _updateABUI(): void {
   if (labelEl)  labelEl.textContent = label;
   if (labelEl)  labelEl.style.color = isMaster ? "var(--ui-accent)" : "var(--ui-muted)";
   if (toggleEl) toggleEl.textContent = toggleLabel;
+
+  // FIX (recomendación LANDR-gap #2): estado del loudness match en la UI.
+  const matchEl = document.getElementById("btnABMatch");
+  const matchMetaEl = document.getElementById("abMatchMeta");
+  if (matchEl) {
+    if (!_abMatch) {
+      matchEl.textContent = "⚖ Match: —";
+      matchEl.style.opacity = "0.5";
+      matchEl.setAttribute("aria-pressed", "false");
+    } else {
+      matchEl.textContent = _abMatchEnabled ? "⚖ Match: ON" : "⚖ Match: OFF";
+      matchEl.style.opacity = _abMatchEnabled ? "1" : "0.6";
+      matchEl.setAttribute("aria-pressed", String(_abMatchEnabled));
+    }
+  }
+  if (matchMetaEl) {
+    if (_abMatch) {
+      const curDb = isMaster ? _abMatch.master_gain_db : _abMatch.original_gain_db;
+      const shown = _abMatchEnabled ? `· ${curDb >= -0.05 ? "0.0" : curDb.toFixed(1)} dB en este brazo` : "· sin igualar";
+      matchMetaEl.textContent =
+        `⚖ master ${_abMatch.master_lufs.toFixed(1)} vs original ${_abMatch.original_lufs.toFixed(1)} LUFS ${shown}`;
+    } else {
+      matchMetaEl.textContent = "toggle sin corte";
+    }
+  }
   if (barEl)    barEl.style.width = pct.toFixed(1) + "%";
   if (timeEl && dur > 0) {
     const fmt = (s: number): string => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
@@ -564,6 +610,18 @@ const abApi = (LGMDM.ab ??= {});
 abApi.setMode = _abSetMode;
 abApi.getGainNode = () => _abGain;
 abApi.isPlaying = () => _abPlaying;
+// FIX (recomendación LANDR-gap #2): control programático del loudness match
+// (consola, keyboard shortcuts, tests de UI).
+abApi.setLoudnessMatch = (enabled: boolean): void => {
+  if (!_abMatch) return;
+  _abMatchEnabled = !!enabled;
+  const ctx = _abGetCtx();
+  if (_abGain && ctx && _abPlaying) {
+    _abGain.gain.setTargetAtTime(_abGainFor(_abMode), ctx.currentTime, 0.03);
+  }
+  _updateABUI();
+};
+abApi.getLoudnessMatch = () => _abMatch;
 
 function _renderABPlayer() {
   const wrap = document.getElementById("previewAudioWrap");
@@ -573,7 +631,8 @@ function _renderABPlayer() {
       <div class="lgjs-ab-row">
         <span id="abLabel" class="lgjs-ab-label">🎚 Master</span>
         <button id="btnABToggle" class="lgjs-ab-toggle">⇄ Escuchar Original</button>
-        <span class="lgjs-ab-meta">toggle sin corte</span>
+        <button id="btnABMatch" class="lgjs-ab-toggle" style="min-width:9.5rem" title="Igualar el loudness de ambos brazos (sin el sesgo de 'el más fuerte suena mejor'). Sólo atenuación al LUFS del más quieto.">⚖ Match: —</button>
+        <span class="lgjs-ab-meta" id="abMatchMeta">toggle sin corte</span>
       </div>
       <div class="lgjs-s-d98eb85f">
         <button id="btnABPlay" class="lgjs-s-e7d3420f" aria-label="Reproducir A/B">▶</button>
@@ -589,6 +648,17 @@ function _renderABPlayer() {
     </div>`;
 
   document.getElementById("btnABToggle")?.addEventListener("click", _abToggle);
+  // FIX (recomendación LANDR-gap #2): toggle del loudness match — aplica el
+  // gain del brazo actual al vuelo (rampa 30 ms) sin cortar la reproducción.
+  document.getElementById("btnABMatch")?.addEventListener("click", () => {
+    if (!_abMatch) return; // sin metadatos del backend no hay nada que togglear
+    _abMatchEnabled = !_abMatchEnabled;
+    const ctx = _abGetCtx();
+    if (_abGain && ctx && _abPlaying) {
+      _abGain.gain.setTargetAtTime(_abGainFor(_abMode), ctx.currentTime, 0.03);
+    }
+    _updateABUI();
+  });
   document.getElementById("btnABPlay")?.addEventListener("click", () => {
     if (_abPlaying) {
       _abOffset = _abCurrentPosition();
@@ -634,7 +704,7 @@ function _renderABPlayer() {
   _updateABUI();
 }
 
-async function setupABPlayer(masterBlob: Blob): Promise<void> {
+async function setupABPlayer(masterBlob: Blob, match?: import('../../core/lgmdm').ABLoudnessMatch | null): Promise<void> {
   try {
     const cachedBuf: ArrayBuffer | null = LGMDM.state?.cachedFileBuffer ?? null;
     const origBlob = cachedBuf
@@ -663,6 +733,11 @@ async function setupABPlayer(masterBlob: Blob): Promise<void> {
     _abMode        = "master";
     _abOffset      = 0;
     _abPlaying     = false;
+
+    // FIX (recomendación LANDR-gap #2): metadatos de loudness-matched que el
+    // backend adjunta al master (analysis_before/after LUFS). Null/undefined
+    // (backend viejo o sin análisis) → A/B sin match, comportamiento previo.
+    _abMatch = match ?? null;
 
     _renderABPlayer();
   } catch (e) {
@@ -780,6 +855,10 @@ function teardownAB() {
   try { _abStop(); } catch (_) {}
   // FIX A7: cancelar el timer del crossfade para evitar playback post-teardown.
   if (_abFadeTimer) { clearTimeout(_abFadeTimer); _abFadeTimer = null; }
+  // FIX (recomendación #2): sin buffers no tiene sentido retener el match
+  // del master anterior — se repone con el próximo setupABPlayer.
+  _abMatch = null;
+  _abMatchEnabled = true;
   if (_abUiTimer) { clearInterval(_abUiTimer); _abUiTimer = null; }
   if (_abGain) { try { _abGain.disconnect(); } catch (_) {} _abGain = null; }
   if (_abNode) { try { _abNode.stop(); _abNode.disconnect(); } catch (_) {} _abNode = null; }

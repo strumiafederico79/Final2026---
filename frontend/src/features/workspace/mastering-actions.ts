@@ -24,7 +24,9 @@ import type { ApiClient, DownloadResult } from '../../core/api';
 
 declare global {
   interface Window {
-    setupABPlayer?: (blob: Blob) => Promise<void>;
+    // FIX (recomendación LANDR-gap #2): match opcional de loudness (ver
+    // core/lgmdm.ts — ABLoudnessMatch).
+    setupABPlayer?: (blob: Blob, match?: import('../../core/lgmdm').ABLoudnessMatch) => Promise<void>;
     renderPerceptualStandalone?: (data: Record<string, unknown>) => void;
     // renderFFT ya está declarado en visualizer-helpers.ts
     renderAnalysisComparison?: (before: Record<string, unknown>, after: Record<string, unknown>) => void;
@@ -629,6 +631,7 @@ function startPolling(jobId: string): void {
         download_url?: string;
         analysis_before?: { lufs?: number };
         analysis_after?: { lufs?: number };
+        ab_loudness_match?: { original_lufs: number; master_lufs: number; target_lufs: number; original_gain_db: number; master_gain_db: number };
         chain_meters?: Record<string, unknown>;
         mix_advice_before?: Record<string, unknown>;
         mix_advice_after?: Record<string, unknown>;
@@ -658,7 +661,7 @@ function startPolling(jobId: string): void {
           abBtn.textContent = '⏳ Cargando A/B…';
           api.client.get(state.downloadUrl || '')
             .then((r) => r.blob())
-            .then((masterBlob) => window.setupABPlayer?.(masterBlob))
+            .then((masterBlob) => window.setupABPlayer?.(masterBlob, data.ab_loudness_match))
             .then(() => {
               abBtn.disabled = false;
               abBtn.textContent = '⚡ A/B';
