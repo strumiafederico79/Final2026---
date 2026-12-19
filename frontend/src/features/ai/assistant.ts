@@ -121,10 +121,20 @@ function aiAppendMessage(role: 'user' | 'assistant', content: string): HTMLEleme
   return div;
 }
 
-function aiAppendSuggestionCard(suggestedParams: Record<string, unknown>, summary?: string, explanation?: string): void {
+function aiAppendSuggestionCard(suggestedParams: Record<string, unknown>, summary?: string, explanation?: string, source?: string): void {
   const wrap = aiRequired('aiMessages');
   const card = document.createElement('div');
   card.className = 'ai-suggestion-card';
+
+  // Origen real de la sugerencia (backend: source "gemini" | "fallback"):
+  // si vino de la heurística local, la tarjeta lo dice — el usuario no debe
+  // creerse una sugerencia del modelo cuando el modelo no respondió.
+  if (source === 'fallback') {
+    const origin = document.createElement('div');
+    origin.className = 'ai-suggestion-explanation';
+    origin.textContent = '⚠ Heurística local — Gemini no respondió; esta sugerencia no viene del modelo.';
+    card.appendChild(origin);
+  }
 
   if (summary) {
     const title = document.createElement('div');
@@ -264,7 +274,7 @@ async function aiCheckStatus(): Promise<void> {
   try {
     const api = lgApi();
     const res = await api.client.get(`${api.apiBase()}/ai/status`);
-    const data = await res.json() as { available?: boolean; reason?: string };
+    const data = await res.json() as { available?: boolean; reason?: string; degraded?: boolean };
     aiAvailable = Boolean(data.available);
     const statusEl = aiRequired('aiStatusLine', '11-ai-assistant-ux:status');
     statusEl.textContent = aiAvailable
@@ -273,6 +283,13 @@ async function aiCheckStatus(): Promise<void> {
     (aiRequired('aiSend', '11-ai-assistant-ux:status') as HTMLButtonElement).disabled = !aiAvailable;
     if (!aiAvailable) {
       aiAppendNote(data.reason || 'El asistente de IA no está configurado en el backend (falta GEMINI_API_KEY).');
+    } else if (data.degraded && data.reason) {
+      // Honestidad de origen (status del backend): hay clave pero Gemini la
+      // rechazó — el chat funciona con la heurística local y el usuario debe
+      // saberlo antes de creerse las sugerencias. Antes decía "Listo para
+      // ayudarte" con cada llamada cayendo silenciosa al fallback.
+      statusEl.textContent = 'Heurística local (Gemini no responde)';
+      aiAppendNote(`⚠ ${data.reason}`);
     }
   } catch (e) {
     aiAvailable = false;
@@ -320,10 +337,10 @@ async function aiSendMessage(): Promise<void> {
       const text = await res.text();
       throw new Error(`HTTP ${res.status}: ${text}`);
     }
-    const data = await res.json() as { reply: string; suggested_params?: Record<string, unknown>; suggestion_summary?: string; suggestion_explanation?: string };
+    const data = await res.json() as { reply: string; suggested_params?: Record<string, unknown>; suggestion_summary?: string; suggestion_explanation?: string; source?: string };
     aiAppendMessage('assistant', data.reply);
     if (data.suggested_params && Object.keys(data.suggested_params).length) {
-      aiAppendSuggestionCard(data.suggested_params, data.suggestion_summary, data.suggestion_explanation);
+      aiAppendSuggestionCard(data.suggested_params, data.suggestion_summary, data.suggestion_explanation, data.source);
     }
     aiChatHistory.push({ role: 'user', content: msg });
     aiChatHistory.push({ role: 'assistant', content: data.reply });

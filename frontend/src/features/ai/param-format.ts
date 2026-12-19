@@ -47,6 +47,12 @@ export function formatParamValue(value: unknown, key: string): string {
   }
   if (key.endsWith('_q')) return `Q ${v.toFixed(2)}`;             // unidad protegida
   if (key.includes('drive')) return `${Math.round(v * 100)} %`;    // unidad protegida
+  // Amplitudes lineales del motor (ratio de 0 dBFS: 0.95 = -0.4 dBFS):
+  // caían en la rama dB y la tarjeta mostraba "0.9 dB" por un 0.9 LINEAL
+  // (= -0.9 dBFS) — unidad falsa. Se muestran con su escala real + dBFS.
+  if (key === 'target_peak' || key === 'limiter_ceiling' || key === 'clipper_ceiling' || key === 'ceiling') {
+    return `${v.toFixed(2)} (${(20 * Math.log10(Math.max(v, 1e-6))).toFixed(1)} dBFS)`;
+  }
   if (key.includes('ratio')) return `${v.toFixed(1)}:1`;
   if (key === 'width' || key.includes('width')) return `${v.toFixed(2)} ×`;
   if (
@@ -61,7 +67,7 @@ export function formatParamValue(value: unknown, key: string): string {
   ) {
     return `${v} Hz`;
   }
-  if (key.endsWith('_db') || key === 'air' || key === 'ceiling' || key === 'target_peak') {
+  if (key.endsWith('_db') || key === 'air') {
     return `${v.toFixed(1)} dB`;
   }
   return String(v);   // adimensional

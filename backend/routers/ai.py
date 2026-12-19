@@ -58,6 +58,11 @@ class AiChatRequest(BaseModel):
     analysis: dict | None = None
     preset: str | None = None
     platform: str | None = None
+    # BUGFIX (ai-current-state): el frontend mandaba el snapshot de la cadena
+    # pero este modelo NO lo declaraba (pydantic lo descartaba) — el modelo y el
+    # fallback resolvían ediciones relativas ("bajale un poco el threshold") a
+    # ciegas. Ahora viaja y entra al contexto.
+    params: dict | None = None
 
 
 def _fix_ai_decision_params(decision: dict) -> dict:
@@ -73,10 +78,16 @@ def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source
     @router.get("/ai/status", tags=["Asistente IA"])
     async def ai_status():
         available = ai_assistant.is_available()
+        # BUGFIX (status honesto): `reason` también viaja cuando el asistente
+        # está "available" pero degradado (Gemini rechazó la clave: responde la
+        # heurística local). Antes el frontend decía "Listo para ayudarte" con
+        # cada llamada cayendo silenciosa al fallback.
+        degraded = ai_assistant.is_degraded()
         return {
             "available": available,
+            "degraded": degraded,
             "model": ai_assistant.AI_MODEL if available else None,
-            "reason": None if available else ai_assistant.get_unavailable_reason(),
+            "reason": (ai_assistant.get_unavailable_reason() if (degraded or not available) else None),
         }
 
     @router.post("/ai/chat", tags=["Asistente IA"])
@@ -91,6 +102,7 @@ def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source
                 req.analysis,
                 req.preset,
                 req.platform,
+                getattr(req, "params", None),
             )
             return result
         except RuntimeError as exc:

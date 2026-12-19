@@ -46,6 +46,40 @@ GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 _client = None
 _client_error: Optional[str] = None
 _client_lock = threading.Lock()
+# BUGFIX (status honesto): Gemini rechazando la clave (401/403) no se reflejaba
+# en is_available() — el frontend decía "Listo para ayudarte" y CADA llamada
+# caía silenciosamente a la heurística local. Este flag registra el rechazo de
+# auth para que /ai/status lo diga y las respuestas marquen su origen real.
+_api_rejected: Optional[str] = None
+
+
+def _import_mastering():
+    """Import dual del motor de mastering (mismo patrón que app.py): el backend
+    arranca como paquete (`uvicorn backend.app:app` → `backend.mastering`) o
+    suelto desde backend/ (`import mastering`).
+
+    BUGFIX (heurísticas de respaldo rotas): los tres `from mastering import …`
+    planos de este módulo SOLO funcionaban en el modo suelto — con el arranque
+    por paquete (el del servicio systemd) las heurísticas revientan con
+    "No module named 'mastering'" y salen sugerencias a medias: sin de-esser ni
+    detección de resonancias, sin target por plataforma y sin la optimización/
+    verificación de fases 4+5. Los 3 call sites usan este helper.
+
+    FIX (lint): el `from . import mastering as m` estático hacía fallar a mypy
+    con "No parent module -- cannot perform relative import" (y bloqueaba el
+    chequeo de TODOS los módulos de la línea de base de lint.sh, porque mypy
+    aborta en ese error). importlib resuelve el módulo en runtime con el
+    MISMO dual package/loose, sin import relativo estático que tipar."""
+    import importlib
+    pkg = __package__ or ""
+    if pkg:
+        # Modo paquete: `backend.mastering` (uvicorn backend.app:app).
+        try:
+            return importlib.import_module(".mastering", pkg)
+        except ImportError:
+            pass  # cae al import suelto (mismo fallback que el patrón try/except)
+    # Modo suelto: `import mastering` corriendo desde backend/.
+    return importlib.import_module("mastering")
 
 
 def _get_client():
@@ -89,6 +123,12 @@ def _redact_secret(text) -> str:
 
 def is_available() -> bool:
     return _get_client() is not None
+
+
+def is_degraded() -> bool:
+    """True si hay clave configurada pero Gemini la rechazó (401/403): el chat
+    sigue funcionando con la heurística local, pero el origen NO es el modelo."""
+    return _api_rejected is not None
 
 
 async def _gemini_generate_content(system_prompt: str, contents: list,
@@ -155,6 +195,20 @@ async def _gemini_generate_content(system_prompt: str, contents: list,
                 f"Error llamando a la API REST de Gemini: HTTP {e.response.status_code} "
                 f"modelo={AI_MODEL} body={body!r}"
             )
+            # BUGFIX (status honesto): 401/403 = la clave fue rechazada — no es
+            # transitorio y no se arregla reintentando. Se registra para que
+            # /ai/status lo reporte y las respuestas del fallback marquen su
+            # origen (antes: "Listo para ayudarte" mientras cada llamada caía
+            # silenciosamente a la heurística local).
+            global _api_rejected
+            status_code = e.response.status_code if e.response is not None else 0
+            if status_code in (401, 403):
+                _api_rejected = (
+                    f"La API key de Gemini fue rechazada (HTTP {status_code}): "
+                    "las sugerencias salen de la heurística local. Revisá o rotá "
+                    "GEMINI_API_KEY en el backend."
+                )
+                logger.warning(_api_rejected)
             return None
         except Exception as e:
             logger.error(f"Error inesperado en Gemini: {_redact_secret(e)}")
@@ -191,7 +245,7 @@ async def _gemini_generate_content(system_prompt: str, contents: list,
 
 
 def get_unavailable_reason() -> str:
-    return _client_error or "El asistente de IA no está disponible."
+    return _api_rejected or _client_error or "El asistente de IA no está disponible."
 
 
 def _fmt(v, unit: str = "", nd: int = 2) -> str:
@@ -204,12 +258,22 @@ def _fmt(v, unit: str = "", nd: int = 2) -> str:
 
 
 def build_audio_context(analysis: Optional[dict], preset: Optional[str] = None,
-                         platform: Optional[str] = None) -> str:
+                         platform: Optional[str] = None,
+                         current_params: Optional[dict] = None) -> str:
     """Convierte el dict de analyze_audio()/mix_advice() en texto legible para el modelo."""
     if not analysis:
         return "El usuario todavía no subió ningún audio ni corrió un análisis en esta sesión."
 
     lines = ["Datos técnicos del análisis del track actual del usuario (decenas de métricas ya calculadas):"]
+
+    # BUGFIX (ai-current-state): el estado REAL de la cadena que el usuario
+    # tiene ahora puestos — sin esto, las ediciones relativas ("bajale un poco
+    # el threshold", "como está pero con más aire") se resolvían a ciegas.
+    if current_params:
+        lines.append("")
+        lines.append("· Estado ACTUAL de la cadena DSP del usuario (lo que tiene ahora puestos; las ediciones relativas son respecto a ESTO):")
+        for k, v in list(current_params.items())[:80]:
+            lines.append(f"    - {k}: {v}")
 
     lines.append("· Loudness / nivel:")
     lines.append(f"    - LUFS integrado: {_fmt(analysis.get('lufs'), ' LUFS')}")
@@ -348,7 +412,8 @@ Rangos válidos de los parámetros de la cadena (para cuando propongas cambios):
 
 async def chat(user_message: str, history: Optional[list] = None,
                analysis: Optional[dict] = None, preset: Optional[str] = None,
-               platform: Optional[str] = None) -> dict:
+               platform: Optional[str] = None,
+               current_params: Optional[dict] = None) -> dict:
     """Envía un mensaje al asistente de IA y devuelve un dict:
     {"reply": str, "suggested_params": dict, "suggestion_summary": Optional[str],
      "suggestion_explanation": Optional[str]}
@@ -370,6 +435,10 @@ async def chat(user_message: str, history: Optional[list] = None,
             # P3-3: esta rama era la única salida de chat() sin la clave
             # (las otras dos ya la devuelven; el FE la lee siempre).
             "suggestion_explanation": fallback.get("suggestion_explanation"),
+            # Origen real de la sugerencia ("gemini" | "fallback"): el frontend
+            # marca las tarjetas heurísticas — antes el usuario creía que
+            # respondía el modelo aunque cayera a la heurística local.
+            "source": "fallback",
         }
 
     if not user_message or not user_message.strip():
@@ -393,7 +462,7 @@ async def chat(user_message: str, history: Optional[list] = None,
     )
     system_prompt = SYSTEM_PROMPT_TEMPLATE.format(
         ranges_block=ranges_block,
-        audio_context=build_audio_context(analysis, preset, platform),
+        audio_context=build_audio_context(analysis, preset, platform, current_params),
     ) + "\n\n" + json_fields_hint
 
     # Gemini usa roles "user" y "model" (en vez de "assistant").
@@ -424,6 +493,7 @@ async def chat(user_message: str, history: Optional[list] = None,
             "suggested_params": fallback["suggested_params"],
             "suggestion_summary": fallback["suggestion_summary"],
             "suggestion_explanation": fallback.get("suggestion_explanation"),
+            "source": "fallback",
         }
 
     reply_text = str(data.get("reply") or "").strip() or (
@@ -456,11 +526,20 @@ async def chat(user_message: str, history: Optional[list] = None,
         if v in valid_values:
             suggested[field] = v
 
+    # BUGFIX (escalas cruzadas entre endpoints): los thresholds expuestos en dB
+    # quedaban acá como `comp_threshold: 0.13` (lineal) mientras /ai/suggest
+    # devolvía `comp_threshold_db: -17.6` (dB) — el MISMO parámetro en escalas
+    # distintas según el endpoint, y la tarjeta del chat lo mostraba crudo
+    # ("Comp threshold: 0.13"). Misma normalización que /ai/suggest: nombres y
+    # escala reales del motor (_db, dB) en ambos.
+    suggested = fix_ai_decision_params(suggested)
+
     return {
         "reply": reply_text,
         "suggested_params": suggested,
         "suggestion_summary": (str(data.get("suggestion_summary") or "").strip() or None),
         "suggestion_explanation": (str(data.get("reasoning") or "").strip() or None),
+        "source": "gemini",
     }
 
 
@@ -1203,7 +1282,8 @@ def _parse_instruction_params(user_message: str) -> dict:
     return params if params else {}
 
 
-def build_fallback_response(user_message: str, analysis: Optional[dict]) -> dict:
+def build_fallback_response(user_message: str, analysis: Optional[dict],
+                             current_params: Optional[dict] = None) -> dict:
     """Respuesta de respaldo útil cuando la IA externa no está disponible o no
     devuelve cambios accionables. Genera sugerencias simples pero realistas basadas
     en el análisis y en palabras claves del mensaje del usuario."""
@@ -1220,82 +1300,187 @@ def build_fallback_response(user_message: str, analysis: Optional[dict]) -> dict
 
     a = analysis or {}
     spectrum = a.get("spectrum") or {}
-    advice = a.get("mix_advice") or {}
-    issues = [str(i).lower() for i in (advice.get("issues") or [])]
-    tips = [str(t).lower() for t in (advice.get("tips") or [])]
+    # FIX lint (F841): `advice = a.get("mix_advice") or {}` no se usaba.
     lufs = a.get("lufs")
     peak = a.get("peak_db")
     true_peak = a.get("true_peak_db")
+    sibilance = a.get("sibilance") or {}
+
+    def band(name: str) -> Optional[float]:
+        v = spectrum.get(name)
+        if v is None:
+            return None
+        try:
+            f = float(v)
+            return f if f == f else None   # NaN guard
+        except (TypeError, ValueError):
+            return None
+
+    def excess(lo: Optional[float], hi: Optional[float], margin: float = 3.0) -> bool:
+        # Diagnósticos por FORMA (banda vs banda), nunca energías absolutas:
+        # el nivel global confunde (mismo criterio del matching por referencia).
+        return lo is not None and hi is not None and (lo - hi) >= margin
 
     suggested: dict = {}
-    summary = None
-    reply = "Te propongo un ajuste conservador según el análisis del track."
+    phrases: list = []
+    summary: Optional[str] = None
 
-    def pick(value, key):
+    def pick(key: str, value) -> None:
         if value is None:
             return
         suggested[key] = round(float(value), 3)
 
-    wants_brighter = any(k in message for k in ["brillo", "aire", "agudos", "bright", "shine", "más brillo"])
-    wants_louder = any(k in message for k in ["más fuerte", "louder", "subilo", "subir", "loudness", "más loud"])
-    wants_less_comp = any(k in message for k in ["menos comp", "menos compresión", "suave", "más natural", "relajá"])
-    wants_more_warmth = any(k in message for k in ["calido", "warm", "grave", "graves", "bajo"])
-    wants_less_clipping = any(k in message for k in ["clipping", "pico", "techo", "limitar", "limiter"])
+    def intent(name: str, phrase: str) -> None:
+        nonlocal summary
+        phrases.append(phrase)
+        summary = summary or name
 
-    if wants_brighter or any("altas frecuencias muy bajas" in i for i in issues) or any("high shelf" in t for t in tips):
-        boost = 2.0 if (spectrum.get("air") is not None and float(spectrum.get("air", -999)) < -24) else 1.5
-        pick(boost, "high_shelf_gain_db")
-        pick(min(2.0, max(0.8, boost - 0.4)), "eq4_gain")
-        summary = "Más aire y brillo en agudos"
-        reply = "Voy a sumar un poco de aire en los agudos para que el track se vea más abierto y brillante."
+    quiet = isinstance(lufs, (int, float)) and lufs < -18
 
-    if wants_louder or (isinstance(lufs, (int, float)) and lufs < -18):
-        if isinstance(lufs, (int, float)) and lufs < -20:
-            pick(-12.0, "target_lufs")
-            pick(1.5, "comp_makeup_db")
-            summary = summary or "Subir loudness con más control"
-            reply = "El track está bastante abajo en loudness, así que priorizo un lift de nivel con compresión y limiter más controlados."
-        else:
-            pick(-14.0, "target_lufs")
-            pick(0.8, "comp_makeup_db")
-            summary = summary or "Subir loudness sin perder cuerpo"
-            reply = "Voy a empujar un poco el nivel general para que quede más presente sin perder demasiada dinámica."
+    # ── Barro 200–400 Hz ("el bajo está embarrado/turbio") ──────────────────
+    # BUGFIX (dirección CONTRARIA): antes "embarrado" matcheaba el keyword
+    # "bajo" y se proponía BOOSTEAR graves — justo lo opuesto al pedido.
+    # "Embarrado" = exceso de low-mid: se CORTA 200–400 y se contiene el sub.
+    wants_mud = any(k in message for k in (
+        "embarr", "turbio", "lodoso", "muddy", "barro", "sucio en los bajos", "caja turbia"))
+    mud = wants_mud or excess(band("low_mid"), band("mid"), 3.0)
+    if mud:
+        cut = -3.0 if excess(band("low_mid"), band("mid"), 3.0) else -2.0
+        pick("eq2_freq", 300.0)
+        pick("eq2_q", 1.3)
+        pick("eq2_gain", cut)
+        pick("low_end_mono_freq", 100.0)
+        pick("low_end_mono_amount", 0.7)
+        intent("Barro de 200–400 Hz limpiado",
+               f"cortar el barro de 200–400 Hz ({cut:.0f} dB, Q 1.3) y contener el sub en mono debajo de 100 Hz")
 
-    if wants_less_comp or any("muy comprimido" in i or "muy comprimido" in t for i, t in zip(issues, tips)):
-        pick(0.65, "comp_threshold")
-        pick(2.0, "comp_ratio")
-        summary = summary or "Compresión más natural"
-        reply = "Voy a aflojar un poco la compresión para que el track se sienta menos aplastado."
+    # ── Bajos de más ────────────────────────────────────────────────────────
+    if not mud and any(k in message for k in (
+        "bajo de más", "bajos de más", "demasiado grave", "sobran graves", "mucho bajo", "sacale bajos")):
+        pick("low_shelf_gain_db", -2.0)
+        pick("low_shelf_freq_hz", 90.0)
+        intent("Graves aliviados", "bajar el low shelf −2 dB en 90 Hz")
 
-    if wants_more_warmth or (spectrum.get("bass") is not None and float(spectrum.get("bass", -999)) < -18):
-        pick(45.0, "hp_cutoff")
-        pick(1.2, "eq1_gain")
-        summary = summary or "Más cuerpo en bajos"
-        reply = "Voy a reforzar la zona de bajos y limpiar un poco el extremo grave para que suene más sólido."
+    # ── Cuerpo/calidez (contrario al barro: jamás ambos) ─────────────────────
+    if not mud and any(k in message for k in (
+        "más cuerpo", "mas cuerpo", "calidez", "calido", "cálido", "warm", "flaco", "sin cuerpo", "delgado", "poco peso")):
+        pick("low_shelf_gain_db", 1.5)
+        pick("low_shelf_freq_hz", 110.0)
+        pick("eq1_freq", 100.0)
+        pick("eq1_gain", 1.0)
+        pick("eq1_q", 0.9)
+        intent("Más cuerpo en graves", "sumar cuerpo: low shelf +1.5 dB en 110 Hz y +1 dB en 100 Hz")
 
-    if wants_less_clipping or ((isinstance(true_peak, (int, float)) and true_peak > -0.5) or (isinstance(peak, (int, float)) and peak > -0.5)):
-        pick(0.94, "limiter_ceiling")
-        pick(50.0, "limiter_release_ms")
-        summary = summary or "Más margen de pico"
-        reply = "Voy a bajar un poco el techo del limiter para reducir riesgo de clipping y proteger la salida."
+    # ── Voz perdida / presencia vocal ────────────────────────────────────────
+    vocal_ctx = any(k in message for k in ("voz", "vocal", "canto", "cantante", "lead"))
+    vocal_lost = vocal_ctx and any(k in message for k in (
+        "pierde", "perdid", "atrás", "atras", "escond", "fondo", "no se escucha", "enterr", "lejos"))
+    if vocal_lost or (vocal_ctx and excess(band("mid"), band("presence"), 4.0)):
+        pick("eq3_freq", 2800.0)
+        pick("eq3_q", 1.1)
+        pick("eq3_gain", 2.0)
+        intent("Voz al frente", "subir la presencia de la voz +2 dB en 2.8 kHz (Q 1.1)")
+        if sibilance.get("present"):
+            sev = float(sibilance.get("severity_db") or 3.0)
+            pick("dyneq_freq", 6500.0)
+            pick("dyneq_q", 2.5)
+            pick("dyneq_threshold_db", -20.0)
+            pick("dyneq_ratio", 3.0)
+            pick("dyneq_max_reduction_db", round(max(2.0, min(5.0, sev)), 1))
+            pick("dyneq_bypass", False)
+            intent("Sibilancia contenida",
+                   f"y un de-esser de hasta {min(5.0, sev):.0f} dB en 6.5 kHz para que las 's' no se disparen")
+
+    # ── Sibilancia suelta ───────────────────────────────────────────────────
+    if not suggested.get("dyneq_max_reduction_db") and (
+        any(k in message for k in ("sibil", "esses", "chist")) or sibilance.get("present")):
+        sev = float(sibilance.get("severity_db") or 3.0)
+        pick("dyneq_freq", 6500.0)
+        pick("dyneq_q", 2.5)
+        pick("dyneq_threshold_db", -20.0)
+        pick("dyneq_ratio", 3.0)
+        pick("dyneq_max_reduction_db", round(max(2.0, min(5.0, sev)), 1))
+        pick("dyneq_bypass", False)
+        intent("Sibilancia contenida", f"de-esser de hasta {min(5.0, sev):.0f} dB en 6.5 kHz")
+
+    # ── Aire / brillo ───────────────────────────────────────────────────────
+    if any(k in message for k in ("brillo", "aire", "agudos", "bright", "brillante", "más claro", "mas claro")):
+        boost = 2.0 if excess(band("mid"), band("air"), 10.0) else 1.5
+        pick("high_shelf_gain_db", boost)
+        pick("high_shelf_freq_hz", 10000.0)
+        pick("eq4_freq", 9000.0)
+        pick("eq4_gain", round(boost - 0.5, 1))
+        pick("eq4_q", 0.9)
+        intent("Aire y brillo", f"levantar el shelf de agudos +{boost} dB en 10 kHz")
+
+    # ── Loudness ────────────────────────────────────────────────────────────
+    if any(k in message for k in (
+        "más fuerte", "mas fuerte", "louder", "subilo", "loudness", "más loud", "mas loud", "más volumen", "mas volumen")) or quiet:
+        very_quiet = isinstance(lufs, (int, float)) and lufs < -20
+        pick("use_lufs_normalize", True)
+        pick("target_lufs", -12.0 if very_quiet else -14.0)
+        pick("comp_makeup_db", 1.5 if very_quiet else 0.8)
+        intent("Más loudness", f"llevar el loudness a {'-12' if very_quiet else '-14'} LUFS con el normalizador")
+
+    # ── Menos compresión (relativa al estado actual si se conoce) ───────────
+    if any(k in message for k in (
+        "menos comp", "comprimido", "aplastado", "más natural", "mas natural", "relajá", "relaja", "menos ratio")):
+        cur_ratio = None
+        _raw_ratio = (current_params or {}).get("comp_ratio")
+        if _raw_ratio is not None:
+            try:
+                cur_ratio = float(_raw_ratio)
+            except (TypeError, ValueError):
+                pass
+        new_ratio = round(max(1.5, cur_ratio * 0.6), 2) if isinstance(cur_ratio, float) else 2.0
+        pick("comp_ratio", new_ratio)
+        pick("comp_threshold_db", -5.0)
+        intent("Compresión más natural", f"aflojar el compresor (ratio {new_ratio}:1 y umbral −5 dB)")
+
+    # ── Clipping / picos ────────────────────────────────────────────────────
+    if any(k in message for k in (
+        "clipping", "clipea", "pico", "techo", "limitar", "limiter", "satura la salida")) or \
+            (isinstance(true_peak, (int, float)) and true_peak > -0.5) or (isinstance(peak, (int, float)) and peak > -0.5):
+        pick("limiter_ceiling", 0.94)
+        pick("limiter_release_ms", 50.0)
+        intent("Margen de pico recuperado", "bajar el techo del limiter a 0.94 (−0.5 dBFS) con release 50 ms")
+
+    # ── Espacio / ancho estéreo ─────────────────────────────────────────────
+    if any(k in message for k in (
+        "estrecho", "espacio", "abierto", "ancho", "stereo", "estéreo", "se siente mono", "monótono")):
+        pick("stereo_width_amount", 1.15)
+        pick("low_end_mono_amount", 0.8)
+        pick("low_end_mono_freq", 120.0)
+        intent("Más espacio estéreo",
+               "abrir el ancho un 15% y monofonizar el sub debajo de 120 Hz (compatibilidad)")
 
     if not suggested:
-        if isinstance(lufs, (int, float)) and lufs < -18:
-            pick(-14.0, "target_lufs")
-            pick(0.8, "comp_makeup_db")
-            summary = "Subir loudness con más control"
-        elif any("pico" in i for i in issues):
-            pick(0.94, "limiter_ceiling")
-            summary = "Reducir riesgo de clipping"
-        elif any("muy bajo" in i for i in issues):
-            pick(1.0, "high_shelf_gain_db")
-            summary = "Aumentar claridad general"
+        # Sin intención reconocida: honestidad primero — no se inventan valores.
+        if quiet:
+            pick("use_lufs_normalize", True)
+            pick("target_lufs", -14.0)
+            summary = "Nivel más competitivo"
+            reply = ("No reconocí un pedido concreto, pero por el análisis el track está muy bajo: "
+                     "te propongo llevarlo a −14 LUFS.")
+        else:
+            summary = "Sin cambios propuestos"
+            reply = ("No encontré un pedido concreto que pueda traducir a parámetros. "
+                     "Probá con algo como \"el bajo está embarrado\", \"la voz se pierde\" "
+                     "o \"necesito más aire\" — con eso te armo la cadena.")
+        return {
+            "reply": reply,
+            "suggested_params": suggested,
+            "suggestion_summary": summary,
+            "suggestion_explanation": reply,
+        }
 
+    joined = "; ".join(phrases)
+    reply = f"Voy a {joined}."
     return {
         "reply": reply,
         "suggested_params": suggested,
         "suggestion_summary": summary,
-        "suggestion_explanation": reply,
+        "suggestion_explanation": joined,
     }
 
 
@@ -1459,8 +1644,8 @@ def _fallback_custom_params(analysis: Optional[dict]) -> dict:
     # acá se reusan esos resultados (sin volver a tocar audio/sr) para armar
     # los mismos parámetros reso_*/dyneq_* que usaría el flujo manual.
     try:
-        from mastering import recommend_dynamic_eq
-        dyneq_reco = recommend_dynamic_eq(
+        m = _import_mastering()
+        dyneq_reco = m.recommend_dynamic_eq(
             None, None, resonances=a.get("resonances"), sibilance=a.get("sibilance"),
         )
         p.update(dyneq_reco.get("recommended_params") or {})
@@ -1473,11 +1658,11 @@ def _fallback_custom_params(analysis: Optional[dict]) -> dict:
 def _resolve_target_lufs(result: dict) -> Optional[float]:
     """Determina el LUFS objetivo de la Fase 4 (Optimización): el de la plataforma \
     elegida si hay una, si no el target_lufs que la propia IA/heurística calculó."""
-    from mastering import PLATFORM_LOUDNESS_TARGETS
+    m = _import_mastering()
 
     platform = result.get("platform")
-    if platform and platform in PLATFORM_LOUDNESS_TARGETS:
-        return float(PLATFORM_LOUDNESS_TARGETS[platform]["lufs"])
+    if platform and platform in m.PLATFORM_LOUDNESS_TARGETS:
+        return float(m.PLATFORM_LOUDNESS_TARGETS[platform]["lufs"])
     target = result.get("target_lufs")
     if target is None:
         return None
@@ -1520,7 +1705,8 @@ def _optimize_and_verify_mix(result: dict, audio, sr, pre_analysis: Optional[dic
     if audio is None or sr is None:
         return []
 
-    from mastering import _crop_preview, analyze_audio, apply_mastering_chain
+    m = _import_mastering()
+    _crop_preview, analyze_audio, apply_mastering_chain = m._crop_preview, m.analyze_audio, m.apply_mastering_chain
 
     target_lufs = _resolve_target_lufs(result)
     chain_keys = set(PARAM_RANGES.keys()) | set(BOOL_PARAM_FIELDS) | set(STRING_ENUM_FIELDS.keys())

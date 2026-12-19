@@ -1,3 +1,14 @@
+"""⚠ GEMELO LEGACY-COMPAT — el router de IA ACTIVO es routers/ai.py.
+
+(app.py lo importa de `backend.routers`; este módulo queda solo para la
+superficie legacy `import ai` de los tests — ver
+test_fix_ai_decision_params_single_source.)
+
+TRAMPA DOCUMENTADA (bugfix 2026-12-17): los gemelos divergieron y un fix de
+/ai/status se aplicó acá mientras el endpoint real vive en routers/ai.py —
+el fix "no llegaba". REGLA: todo fix de endpoints de IA va en routers/ai.py;
+si tocás este archivo, copiá el cambio al activo (o dedup de una vez)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -49,6 +60,7 @@ class AiChatRequest(BaseModel):
     analysis: dict | None = None
     preset: str | None = None
     platform: str | None = None
+    params: dict | None = None  # gemelo de routers/ai.py (ver regla de cabecera)
 
 
 def _fix_ai_decision_params(decision: dict) -> dict:
@@ -64,10 +76,16 @@ def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source
     @router.get("/ai/status", tags=["Asistente IA"])
     async def ai_status():
         available = ai_assistant.is_available()
+        # BUGFIX (status honesto): `reason` también viaja cuando el asistente
+        # está "available" pero degradado (clave rechazada por Gemini: responde
+        # la heurística local). Antes el frontend decía "Listo para ayudarte"
+        # y el usuario creía hablar con el modelo.
+        degraded = ai_assistant.is_degraded()
         return {
             "available": available,
+            "degraded": degraded,
             "model": ai_assistant.AI_MODEL if available else None,
-            "reason": None if available else ai_assistant.get_unavailable_reason(),
+            "reason": (ai_assistant.get_unavailable_reason() if (degraded or not available) else None),
         }
 
     @router.post("/ai/chat", tags=["Asistente IA"])
@@ -82,6 +100,7 @@ def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source
                 req.analysis,
                 req.preset,
                 req.platform,
+                getattr(req, "params", None),
             )
             return result
         except RuntimeError as exc:
