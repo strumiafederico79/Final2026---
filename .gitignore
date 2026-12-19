@@ -236,9 +236,19 @@ backend/processed/
 # Reglas de push del proyecto: uploads/librerías de usuarios y la DB de
 # cuentas viven en el servidor, no en git. Las rutas del backend son
 # relativas al CWD: cubren raíz y backend/ para los dos modos de arranque.
+# FIX (recomendación #3): ANCLADAS con / — antes `library/` sin ancla también
+# ignoraba el CÓDIGO de frontend/src/features/library/ (el reference-picker
+# tuvo que force-addsearse por esto; el album-panel chocó igual). Con / la
+# regla sólo matchea ese nivel exacto (raíz o backend/), no cualquier
+# subdirectorio del repo con ese nombre.
 users_db.json
-library/
-preview/
-data/
-stem_library/
-reference_library/
+/library/
+/backend/library/
+/preview/
+/backend/preview/
+/data/
+/backend/data/
+/stem_library/
+/backend/stem_library/
+/reference_library/
+/backend/reference_library/

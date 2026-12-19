@@ -11,6 +11,7 @@ import { audioEngine } from '../../core/audio-engine';
 import { config } from '../../core/config';
 import { bindOnce, escapeHtml, showToast } from '../../core/ui';
 import { genUUID } from '../../core/utils';
+import { mountAlbumBar } from '../library/album-panel';
 
 const MAX_FILE_MB = window.LGMDM?.config?.maxFileMb ?? config.maxFileMb;
 const MAX_FILE_BYTES = window.LGMDM?.config?.maxFileBytes ?? MAX_FILE_MB * 1024 * 1024;
@@ -300,6 +301,9 @@ function renderLibraryList(files: Array<{ id: string; original_filename: string;
     row.appendChild(delBtn);
     listEl.appendChild(row);
   }
+  // FIX (recomendación LANDR-gap #3): barra del modo Álbum/EP sobre la lista
+  // (analiza el loudness de todas las pistas listadas y arma el plan de trims).
+  mountAlbumBar(files);
 }
 
 async function uploadCurrentFileToLibrary(f: File): Promise<void> {
