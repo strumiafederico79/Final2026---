@@ -120,6 +120,17 @@ class PreviewRenderer:
                 self._source_locks[source_id] = lock
             return lock
 
+    def shutdown(self) -> None:
+        """Cierre simétrico al apagar: manager de progreso y locks por source."""
+        with self._source_locks_guard:
+            self._source_locks.clear()
+        try:
+            self._progress_manager.shutdown()
+        except Exception:
+            logging.getLogger(__name__).warning(
+                "No se pudo cerrar el Manager de progreso de preview", exc_info=True
+            )
+
     def cleanup(self) -> None:
         cutoff = time.time() - self.ttl_sec
         for path in list(self.snapshots_dir.glob("*")) + list(self.renders_dir.glob("*")):

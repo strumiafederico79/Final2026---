@@ -282,21 +282,39 @@ interface ConsoleState {
     grad.addColorStop(.5, uiColorA('--ui-warm-bright', 0.95, '#f0b840'));
     grad.addColorStop(1, uiColorA('--ui-accent', 0.35, '#23e7ff'));
     ctx.strokeStyle = grad; ctx.lineWidth = Math.max(1, 1.4 * dpr);
-    ctx.beginPath();
+    // FIX (informe DSP agente 3): envolvente MIN/MÁX por columna de píxel en
+    // vez de muestrear cada `step`-ésimo sample. Con zoom-out (step grande)
+    // el point-sample perdía picos transitorios que caían entre los samples
+    // elegidos (aliasing visual: un kick entero podía desaparecer de la
+    // onda). Min/max por columna es el osciloscopio clásico: el pico real de
+    // CADA columna siempre se dibuja.
     const step = Math.max(1, Math.floor(n / w));
+    const colMax = new Float32Array(w);
+    const colMin = new Float32Array(w);
     for (let x = 0; x < w; x++) {
-      const i = Math.min(n - 1, x * step);
-      const v = Math.max(-1, Math.min(1, buf[i]));
-      const y = mid - v * (h * 0.42);
+      const i0 = Math.min(n - 1, x * step);
+      const i1 = Math.min(n, i0 + step);
+      let mn = 1, mx = -1;
+      for (let i = i0; i < i1; i++) {
+        const v = buf[i];
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+      }
+      colMin[x] = mn; colMax[x] = mx;
+    }
+    const clamp1 = (v: number): number => Math.max(-1, Math.min(1, v));
+    ctx.beginPath();
+    for (let x = 0; x < w; x++) {
+      const y = mid - clamp1(colMax[x]) * (h * 0.42);
       x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
     ctx.stroke();
-    // Mirror half (filled envelope from |sample|)
+    // Mirror half: envolvente inferior desde el MÍNIMO real de cada columna
+    // (antes era |sample| del mismo punto muestreado — simétrico pero ciego
+    // al valle real de la columna).
     ctx.beginPath();
     for (let x = 0; x < w; x++) {
-      const i = Math.min(n - 1, x * step);
-      const a = Math.abs(buf[i]);
-      const y = mid + a * (h * 0.42);
+      const y = mid - clamp1(colMin[x]) * (h * 0.42);
       x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
     ctx.strokeStyle = uiColorA('--ui-accent', 0.28, '#23e7ff'); ctx.lineWidth = Math.max(1, 1 * dpr); ctx.stroke();
@@ -713,8 +731,8 @@ interface ConsoleState {
     }
     const wl = state._windowListeners;
     window.addEventListener('lgmdm:preview-ready', () => { ensureScopeTap(); }, { signal: wl.signal });
-    byId('consoleAnalyzeBtn')?.addEventListener('click',()=>{byId('btnAnalyze')?.click();setStatus('Analizando audio…',true);});
-    byId('consoleMasterBtn')?.addEventListener('click',()=>{byId('btnMasterAsync')?.click();setStatus('Mastering en cola…',true);});
+    byId('consoleAnalyzeBtn')?.addEventListener('click',()=>{byId('btnAnalyze')?.click();setStatus('Analizando audio…',true);}, { signal: wl.signal });
+    byId('consoleMasterBtn')?.addEventListener('click',()=>{byId('btnMasterAsync')?.click();setStatus('Mastering en cola…',true);}, { signal: wl.signal });
     byId('consolePlayBtn')?.addEventListener('click',()=>{
       const audio=getPreviewAudio();
       if(!audio || !LGMDM?.previewController?.isReady?.()) {
@@ -722,11 +740,11 @@ interface ConsoleState {
       }
       const pb = byId('consolePlayBtn');
       if(audio.paused){audio.play().catch((e: Error)=>setStatus('No se pudo reproducir el Preview: '+e.message));if(pb)pb.textContent='❚❚';pb?.setAttribute('aria-pressed','true');state.playing=true;state.start=performance.now();setStatus('Preview reproduciendo',true);}else{audio.pause();if(pb)pb.textContent='▶';pb?.setAttribute('aria-pressed','false');state.playing=false;setStatus('Preview en pausa');}
-    });
+    }, { signal: wl.signal });
     byId('consoleStopBtn')?.addEventListener('click',()=>{
       stopAllPlayback();
       state.playing=false;const pbStop = byId('consolePlayBtn'); if (pbStop) pbStop.textContent='▶';setStatus('Preview detenido');
-    });
+    }, { signal: wl.signal });
     const livePreviewToggle = byId<HTMLInputElement>('s-livepreview');
     if (livePreviewToggle) {
       bindOnce(livePreviewToggle, 'change', (ev: Event) => {
@@ -740,12 +758,12 @@ interface ConsoleState {
         }
       }, 'server-preview-toggle-console');
     }
-        byId('consoleABMaster')?.addEventListener('click',()=>setAB('master')); byId('consoleABOriginal')?.addEventListener('click',()=>setAB('original')); byId('consoleABToggle')?.addEventListener('click',toggleAB);
-    document.querySelectorAll('.lg-stage-card').forEach((btn: Element) => btn.addEventListener('click', () => toggleStage((btn as HTMLElement).dataset.stage as 'input' | 'comp' | 'stereo' | 'limiter')));
+        byId('consoleABMaster')?.addEventListener('click',()=>setAB('master'), { signal: wl.signal }); byId('consoleABOriginal')?.addEventListener('click',()=>setAB('original'), { signal: wl.signal }); byId('consoleABToggle')?.addEventListener('click',toggleAB, { signal: wl.signal });
+    document.querySelectorAll('.lg-stage-card').forEach((btn: Element) => btn.addEventListener('click', () => toggleStage((btn as HTMLElement).dataset.stage as 'input' | 'comp' | 'stereo' | 'limiter'), { signal: wl.signal }));
     // FIX revisión: query .lg-chain-node eliminada (clase inexistente en el DOM).
-    byId('consoleShowChain')?.addEventListener('click', () => (document.querySelector('.sidebar-tab[data-pane="pane-cadena"]') as HTMLElement | null)?.click());
-    byId('btnAnalyze')?.addEventListener('click',()=>setStatus('Analizando audio…',true)); byId('btnMasterAsync')?.addEventListener('click',()=>setStatus('Mastering en cola…',true)); byId('btnMasterSync')?.addEventListener('click',()=>setStatus('Mastering en proceso…',true));
-    byId('fileInput')?.addEventListener('change',syncTrackInfo);
+    byId('consoleShowChain')?.addEventListener('click', () => (document.querySelector('.sidebar-tab[data-pane="pane-cadena"]') as HTMLElement | null)?.click(), { signal: wl.signal });
+    byId('btnAnalyze')?.addEventListener('click',()=>setStatus('Analizando audio…',true), { signal: wl.signal }); byId('btnMasterAsync')?.addEventListener('click',()=>setStatus('Mastering en cola…',true), { signal: wl.signal }); byId('btnMasterSync')?.addEventListener('click',()=>setStatus('Mastering en proceso…',true), { signal: wl.signal });
+    byId('fileInput')?.addEventListener('change',syncTrackInfo, { signal: wl.signal });
     // Jerarquía de acción (héroe único): MASTER se "arma" cuando hay track
     // cargado — sin archivo el botón queda en latón mate (la acción no está
     // disponible y no debe gritar). Ver #consoleMasterBtn en la skin.
@@ -813,7 +831,7 @@ interface ConsoleState {
         if (!e.matches && wired && state.raf === 0) {
           state.raf = requestAnimationFrame(tick);
         }
-      });
+      }, { signal: wl.signal });
     }
     // Consume the shared Metrics Store instead of wrapping another producer.
     const metricsStore = LGMDM.metrics;

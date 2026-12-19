@@ -47,6 +47,10 @@ interface PreviewEngine {
   duration: number;
   rafId: number;
   endTimer: ReturnType<typeof setTimeout> | null;
+  // Guard de re-entry: se marca ANTES de los awaits de playPreview. `playing`
+  // recién se setea después de resume/decode, así que por sí solo no evita un
+  // doble clic en ▶ durante esa ventana (FIX: contención real de re-entry).
+  starting: boolean;
 }
 
 interface ServerPreview {
@@ -90,7 +94,10 @@ const previewEngine: PreviewEngine = {
   duration: 0,
   rafId: 0,
   endTimer: null,
+  starting: false,
 };
+
+let serverPreviewSeq = 0;
 
 const serverPreview: ServerPreview = {
   enabled: false,
@@ -242,10 +249,12 @@ export async function playPreview(): Promise<void> {
   // FIX C8: guard against re-entry — a rapid double-call would start duplicate
   // sources and leave an orphaned RAF. Stop first if already playing.
   if (previewEngine.playing) stopPreview(false);
+  if (previewEngine.starting) return;
+  previewEngine.starting = true;
   const names = Object.keys(mixerState.stems).filter((n) => previewEngine.buffers[n]);
   ensureAudioCtx();
   if (previewEngine.ctx && previewEngine.ctx.state === 'suspended') await previewEngine.ctx.resume();
-  if (!names.length) { updateTransportUI(); return; }
+  if (!names.length) { previewEngine.starting = false; updateTransportUI(); return; }
 
   await Promise.all(names.map(async (n) => { await ensureDecoded(n); }));
 
@@ -274,6 +283,7 @@ export async function playPreview(): Promise<void> {
   // y "playing sin audio".
   if (!previewEngine.playing || !previewEngine.ctx || previewEngine.ctx.state === 'closed') {
     previewEngine.playing = false;
+    previewEngine.starting = false;
     updateTransportUI();
     return;
   }
@@ -286,6 +296,7 @@ export async function playPreview(): Promise<void> {
   updateTransportUI();
   window.dispatchEvent(new CustomEvent('lgmdm:playback-started', { detail: { source: 'mixer-preview' } }));
   tickTransport();
+  previewEngine.starting = false;
 }
 
 /**
@@ -305,6 +316,7 @@ export function stopPreview(resetToStart: boolean): void {
   }
   previewEngine.position = resetToStart ? 0 : getPreviewPosition();
   previewEngine.playing = false;
+  previewEngine.starting = false;
   if (previewEngine.endTimer) { clearTimeout(previewEngine.endTimer); previewEngine.endTimer = null; }
   if (previewEngine.rafId) { cancelAnimationFrame(previewEngine.rafId); previewEngine.rafId = 0; }
   updateTransportUI();
@@ -393,7 +405,38 @@ function scheduleServerPreview(): void {
 async function runServerPreview(): Promise<void> {
   const names = Object.keys(mixerState.stems).filter((n) => mixerState.stems[n].uploaded);
   if (!names.length) { setServerPreviewStatus('Subí al menos un stem.'); return; }
-  if (serverPreview.ws) { try { serverPreview.ws.close(); } catch { /* ignore */ } serverPreview.ws = null; }
+
+  // FIX SES-1: cada invocación es una sesión independiente. La sesión anterior
+  // se cierra pero SUS handlers siguen activos: así su promesa se asienta vía
+  // onclose y su `finally` corre, sin tocar el socket de la sesión nueva.
+  const prevWs = serverPreview.ws;
+  if (prevWs) { try { prevWs.close(); } catch { /* ignore */ } }
+  const mySession = ++serverPreviewSeq;
+  let sessionWs: WebSocket | null = null;
+  let resolved = false;
+  let heartbeatId: ReturnType<typeof setInterval> | null = null;
+  let sessionTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  // `rendering` deja de ser write-only: participa en el guard de sesión vigente.
+  const isCurrent = (): boolean =>
+    mySession === serverPreviewSeq && serverPreview.rendering && serverPreview.ws === sessionWs;
+  // Acceso vía helper: TS no trackea asignaciones dentro del executor de la
+  // Promise, así que leer `sessionWs` directamente en `finally` lo estrecharía
+  // a `never` (el initializer `null`). Dentro de una función usa el tipo declarado.
+  const getSessionWs = (): WebSocket | null => sessionWs;
+
+  function clearSessionTimers(): void {
+    if (heartbeatId) { clearInterval(heartbeatId); heartbeatId = null; }
+    if (sessionTimeoutId) { clearTimeout(sessionTimeoutId); sessionTimeoutId = null; }
+  }
+
+  function finish(settle: () => void): void {
+    if (resolved) return;
+    resolved = true;
+    clearSessionTimers();
+    settle();
+  }
+
   serverPreview.rendering = true;
   setServerPreviewStatus('Renderizando en el servidor…');
   const stemParams: Record<string, StemParams> = {};
@@ -418,11 +461,13 @@ async function runServerPreview(): Promise<void> {
   let sampleRate = 44100, channels = 2;
   try {
     const { url: wsTarget, protocols } = await wsAuthUrl('/ws/mix-stream');
+    // FIX SES-3: otra sesión pudo reemplazarnos durante la auth async.
+    if (mySession !== serverPreviewSeq) return;
     await new Promise<void>((resolve, reject) => {
-      let resolved = false;
       // FIX WS-2: protocols debe pasar a WebSocket — el backend ecoa
       // "lgmdm-ws-ticket" y Chrome cierra con 1006 si no lo ofrecimos.
       const ws = new WebSocket(wsTarget, protocols);
+      sessionWs = ws;
       serverPreview.ws = ws;
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => {
@@ -459,7 +504,7 @@ async function runServerPreview(): Promise<void> {
       // el audio parcial (WS7) en vez de colgar el preview para siempre.
       let lastActivityAt = Date.now();
       let streamingStarted = false;
-      const heartbeatId = setInterval(() => {
+      heartbeatId = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) {
           try { ws.send(JSON.stringify({ event: 'ping' })); } catch { /* ignore */ }
         }
@@ -467,6 +512,13 @@ async function runServerPreview(): Promise<void> {
           try { ws.close(); } catch { /* ignore */ }
         }
       }, 15_000);
+      // FIX TIMEOUT: el watchdog de inactividad solo actúa si `streamingStarted`.
+      // Si el backend nunca emite el primer mensaje, este timeout global asienta
+      // la promesa y libera el intervalo (antes: "Renderizando…" para siempre).
+      sessionTimeoutId = setTimeout(() => {
+        finish(() => reject(new Error('Timeout de preview: el servidor no respondió')));
+        try { ws.close(); } catch { /* ignore */ }
+      }, 45_000);
       ws.onmessage = (ev) => {
         lastActivityAt = Date.now();
         streamingStarted = true;
@@ -490,17 +542,14 @@ async function runServerPreview(): Promise<void> {
             if (typeof msg.sample_rate === 'number') sampleRate = msg.sample_rate;
             if (typeof msg.channels === 'number') channels = msg.channels;
           }
-          if (msg.event === 'error') reject(new Error(msg.message || 'Error de preview'));
-          if (msg.event === 'done' && !resolved) { gotDone = true; resolved = true; resolve(); }
+          if (msg.event === 'error') finish(() => reject(new Error(msg.message || 'Error de preview')));
+          if (msg.event === 'done' && !resolved) { gotDone = true; finish(() => resolve()); }
         } else {
           const chunk = ev.data as ArrayBuffer;
           pcmBytes += chunk.byteLength;
           if (pcmBytes > PCM_CAP_BYTES) {
             // WS2: backpressure — rechazar si el preview supera el cap de 20 MB.
-            if (!resolved) {
-              resolved = true;
-              reject(new Error('Preview demasiado grande'));
-            }
+            finish(() => reject(new Error('Preview demasiado grande')));
             try { ws.close(); } catch { /* ignore */ }
             return;
           }
@@ -508,32 +557,33 @@ async function runServerPreview(): Promise<void> {
         }
       };
       // WS4: loguear el error event (antes se descartaba sin log).
-      ws.onerror = (e) => { console.warn('[mix-stream] WS error', e); reject(new Error('No se pudo abrir /ws/mix-stream')); };
+      ws.onerror = (e) => {
+        console.warn('[mix-stream] WS error', e);
+        finish(() => reject(new Error('No se pudo abrir /ws/mix-stream')));
+        try { ws.close(); } catch { /* ignore */ }
+      };
       // WS5: No reconnect — 12s preview, user can re-click.
       // WS8: heartbeat activity-based (bloque sobre onmessage).
       ws.onclose = (ev: CloseEvent) => {
-        clearInterval(heartbeatId);
-        if (!resolved) {
-          resolved = true;
+        finish(() => {
           // WS1: 4001 = auth fail → "Sesión expirada", sin path de partial.
-          if (ev.code === 4001) {
-            reject(new Error('Sesión expirada'));
-            return;
-          }
-          if (gotDone) {
-            resolve();
-          } else if (pcmChunks.length) {
+          if (ev.code === 4001) { reject(new Error('Sesión expirada')); return; }
+          if (gotDone) { resolve(); return; }
+          if (pcmChunks.length) {
             // WS7: close sin done — resolver (el WAV parcial igual reproduce)
             // pero advertir al usuario que el streaming fue incompleto.
-            setServerPreviewStatus(`⚠ Streaming incompleto — ${pcmChunks.length} chunk(s) parciales`);
+            // FIX SES-4: solo la sesión vigente escribe el status global.
+            if (isCurrent()) setServerPreviewStatus(`⚠ Streaming incompleto — ${pcmChunks.length} chunk(s) parciales`);
             resolve();
           } else {
             reject(new Error('Streaming cerrado sin audio'));
           }
-        }
+        });
       };
     });
 
+    // FIX SES-5: una sesión reemplazada no debe escribir audio ni status.
+    if (!isCurrent()) return;
     if (pcmChunks.length) {
       const blob = wavBlobFromPcm16(pcmChunks, sampleRate, channels);
       const audioEl = cachedEl<HTMLAudioElement>('mxrServerPreviewAudio');
@@ -550,15 +600,21 @@ async function runServerPreview(): Promise<void> {
         void audioEl.play().catch(() => { /* ignore autoplay block — user can click controls */ });
       }
     }
+    if (!isCurrent()) return;
     setServerPreviewStatus(`Preview listo ✓ — ${names.length} stem${names.length !== 1 ? 's' : ''}`);
   } catch (err) {
-    setServerPreviewStatus(`Error: ${(err as Error).message}`);
+    if (isCurrent()) setServerPreviewStatus(`Error: ${(err as Error).message}`);
   } finally {
-    serverPreview.rendering = false;
-    const ws = (serverPreview as ServerPreview).ws;
-    if (ws) {
-      try { ws.close(); } catch { /* ignore */ }
-      (serverPreview as ServerPreview).ws = null;
+    clearSessionTimers();
+    // FIX SES-2: solo la sesión vigente limpia el estado global. Una sesión
+    // vieja que se asienta tarde NO debe cerrar el socket de la sesión nueva.
+    if (isCurrent()) {
+      serverPreview.rendering = false;
+      const ws = getSessionWs();
+      if (ws) {
+        try { ws.close(); } catch { /* ignore */ }
+        if (serverPreview.ws === ws) serverPreview.ws = null;
+      }
     }
   }
 }

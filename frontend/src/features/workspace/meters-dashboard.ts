@@ -514,17 +514,25 @@ const metersApi = (wLGMDM.meters = wLGMDM.meters || {}) as Record<string, unknow
 (metersApi as { stopDashboard: () => void }).stopDashboard = stopDashboard;
 (metersApi as { teardownLiveMeters: () => void }).teardownLiveMeters = teardownLiveMeters;
 
-// HMR idempotency
-(wLGMDM as Record<string, unknown>).metersDashboardBound = true;
+// HMR idempotency: el flag ahora SÍ se lee. En re-eval se retira el listener
+// anterior en vez de acumular un beforeunload por módulo cargado.
+const gGlobal = wLGMDM as Record<string, unknown>;
+if (gGlobal.metersDashboardBound === true) {
+  const prev = gGlobal.__metersBeforeUnload as EventListener | undefined;
+  if (prev) window.removeEventListener('beforeunload', prev);
+}
+gGlobal.metersDashboardBound = true;
 
 // Cleanup en beforeunload
-window.addEventListener('beforeunload', () => {
+const onUnload = () => {
   stopDashboard();
   teardownLiveMeters();
   // La suscripción al store se libera acá (ciclo real del dashboard) — ya no
   // en teardownLiveMeters (que file-loading llama por cada archivo).
   releaseDashboardMetrics();
   controller.abort();
-}, { once: true });
+};
+gGlobal.__metersBeforeUnload = onUnload;
+window.addEventListener('beforeunload', onUnload);
 
 export {};

@@ -22,6 +22,12 @@ except ImportError:  # pragma: no cover - direct uvicorn app:app execution
     from preview_service import PreviewRenderer, PreviewSnapshotError, _is_valid_source_id
 
 
+def _write_bytes_to_path(path: str, data: bytes) -> None:
+    """E/S en threadpool: no bloquea el event loop del endpoint async."""
+    with open(path, "wb") as handle:
+        handle.write(data)
+
+
 def create_preview_router(
     *,
     preview_renderer: PreviewRenderer,
@@ -66,8 +72,7 @@ def create_preview_router(
                     suffix=os.path.splitext(file.filename)[1],
                 )
                 os.close(fd)
-                with open(cleanup_path, "wb") as handle:
-                    handle.write(data)
+                await run_in_threadpool(_write_bytes_to_path, cleanup_path, data)
                 source_path = cleanup_path
 
             try:
@@ -192,6 +197,9 @@ def create_preview_router(
             raise HTTPException(500, "Error renderizando Preview: operación no completada") from exc
         finally:
             monitor.cancel()
+            # Esperar al task cancelado: sin el gather queda un ciclo de
+            # asyncio.sleep(0.20) pendiente tras la respuesta.
+            await asyncio.gather(monitor, return_exceptions=True)
             if not succeeded and output_path and os.path.exists(output_path):
                 preview_renderer.remove_render(output_path)
 

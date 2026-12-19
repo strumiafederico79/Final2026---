@@ -657,6 +657,20 @@ def _shutdown_runtime_resources():
             logger.exception("No se pudo cerrar recursos de streaming correctamente")
 
     try:
+        preview_renderer.shutdown()
+    except Exception:
+        logger.exception("No se pudo cerrar preview_renderer correctamente")
+
+    try:
+        from .audio_cache import stop as _audio_cache_stop
+    except ImportError:
+        from audio_cache import stop as _audio_cache_stop
+    try:
+        _audio_cache_stop()
+    except Exception:
+        logger.exception("No se pudo detener el thread de evicción de audio_cache")
+
+    try:
         ref_lib.shutdown()
     except Exception:
         logger.exception("No se pudo detener reference_library watcher correctamente")

@@ -226,10 +226,11 @@ interface MetricsShape {
       p.angle = Math.max(-48, Math.min(28, p.angle));
     });
 
-    const needleL = $("vuNeedleL");
-    const needleR = $("vuNeedleR");
-    const shadowL = $("vuNeedleShadowL");
-    const shadowR = $("vuNeedleShadowR");
+    // Hot path (cada frame): lookups cacheados en vez de 4 getElementById.
+    const needleL = cachedEl("vuNeedleL");
+    const needleR = cachedEl("vuNeedleR");
+    const shadowL = cachedEl("vuNeedleShadowL");
+    const shadowR = cachedEl("vuNeedleShadowR");
 
     if (needleL) needleL.style.transform = `rotate(${needlePhysics.left.angle.toFixed(2)}deg)`;
     if (needleR) needleR.style.transform = `rotate(${needlePhysics.right.angle.toFixed(2)}deg)`;
@@ -588,14 +589,15 @@ interface MetricsShape {
   }
 
   function updateTubeFilamentGlow(metrics: MetricsShape | null | undefined) {
-    const consoleGlow = $("consoleFilamentGlow");
-    const consoleCorona = $("consoleFilamentCorona");
-    const rackGlow = $("rackFilamentGlow");
-    const rackCorona = $("rackFilamentCorona");
-    const tempStatus = $("tubeFilamentTemp");
+    // Hot path (cada frame): lookups cacheados.
+    const consoleGlow = cachedEl("consoleFilamentGlow");
+    const consoleCorona = cachedEl("consoleFilamentCorona");
+    const rackGlow = cachedEl("rackFilamentGlow");
+    const rackCorona = cachedEl("rackFilamentCorona");
+    const tempStatus = cachedEl("tubeFilamentTemp");
 
-    const driveEl = $input("s-satdrive");
-    const clipDriveEl = $input("s-clip-drive");
+    const driveEl = cachedEl<HTMLInputElement>("s-satdrive");
+    const clipDriveEl = cachedEl<HTMLInputElement>("s-clip-drive");
     const driveVal = Math.max(
       Number(driveEl?.value ?? 0),
       Number(clipDriveEl?.value ?? 0) / 24
@@ -738,15 +740,21 @@ interface MetricsShape {
     if (elAir) elAir.style.transform = `scale(${Math.max(0.5, Math.min(3.0, wHigh))}, 1)`;
   }
 
+  let _audioElCache: HTMLAudioElement | null = null;
+
   function isAudioPlaying() {
     // FIX: use the dedicated audio elements instead of `document.querySelector("audio")`
     // which could match an unrelated <audio> (login page, tutorial, etc.).
-    const audio =
-      document.querySelector<HTMLAudioElement>('#previewAudioWrap audio[data-preview-ready="true"]')
-      || document.querySelector<HTMLAudioElement>('#previewAudioWrap audio')
-      || document.querySelector<HTMLAudioElement>('#mxrServerPreviewAudio');
+    // Hot path: cachear el nodo y refrescar solo si salió del DOM.
+    if (!_audioElCache || !_audioElCache.isConnected) {
+      _audioElCache =
+        document.querySelector<HTMLAudioElement>('#previewAudioWrap audio[data-preview-ready="true"]')
+        || document.querySelector<HTMLAudioElement>('#previewAudioWrap audio')
+        || document.querySelector<HTMLAudioElement>('#mxrServerPreviewAudio');
+    }
+    const audio = _audioElCache;
     if (audio && !audio.paused && audio.currentTime > 0) return true;
-    const pb = $("consolePlayBtn");
+    const pb = cachedEl("consolePlayBtn");
     if (pb && (pb.getAttribute("aria-pressed") === "true" || pb.classList.contains("playing"))) return true;
     if (lgmdm().console?.isPlaying?.()) return true;
     return false;
@@ -886,7 +894,21 @@ interface MetricsShape {
           if (freqData.length > 0) {
             const step = Math.max(1, Math.floor(freqData.length / WATERFALL_BINS));
             for (let b = 0; b < WATERFALL_BINS; b++) {
-              slice[b] = (freqData[b * step] || 0) / 255;
+              // FIX (informe DSP agente 3): MÁX por grupo de bins en vez de
+              // nearest-neighbor. Antes `freqData[b*step]` tomaba 1 de cada
+              // ~16 bins e ignoraba la energía de los 15 restantes → una
+              // resonancia aguda que caía entre los bins muestreados
+              // desaparecía del heatmap (agujeros que se movían con el
+              // contenido). El máx preserva picos: ningún bin "brilla" menos
+              // que antes, sólo aparecen los que se perdían.
+              const lo = b * step;
+              const hi = Math.min(freqData.length, lo + step);
+              let mx = 0;
+              for (let i = lo; i < hi; i++) {
+                const v = freqData[i];
+                if (v > mx) mx = v;
+              }
+              slice[b] = mx / 255;
             }
             hasRealData = true;
           }
@@ -1109,6 +1131,9 @@ interface MetricsShape {
     const cosY = Math.cos(sphereRotY);
     const sinY = Math.sin(sphereRotY);
 
+    // FIX ALLOC: un único objeto reutilizado por frame en vez de ~550
+    // literales {x,y,z,factor} por frame (7 lat×37 + 8×33 + 24 partículas).
+    const projected = { x: 0, y: 0, z: 0, factor: 1 };
     function project3d(x: number, y: number, z: number): { x: number; y: number; z: number; factor: number } {
       const sx = x * scaleX;
       const sy = y * scaleY;
@@ -1122,12 +1147,11 @@ interface MetricsShape {
 
       const fov = 260 * dpr;
       const factor = fov / (fov + pz);
-      return {
-        x: cx + rx * factor,
-        y: cy + py * factor,
-        z: pz,
-        factor,
-      };
+      projected.x = cx + rx * factor;
+      projected.y = cy + py * factor;
+      projected.z = pz;
+      projected.factor = factor;
+      return projected;
     }
 
     const latAngles = [-60, -35, -15, 0, 15, 35, 60];
@@ -1197,6 +1221,7 @@ interface MetricsShape {
   // slider-drag hot path (input events). Element fields are mutated in place
   // each call; the array shells are retained across calls.
   const _eqCurvePoints: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i <= 180; i++) _eqCurvePoints.push({ x: 0, y: 0 });
   const _eqBells = [
     { f: 0, g: 0, q: 0 },
     { f: 0, g: 0, q: 0 },
@@ -1283,7 +1308,7 @@ interface MetricsShape {
     if (dbVal6) dbVal6.textContent = `${b6Gain >= 0 ? "+" : ""}${b6Gain.toFixed(1)} dB`;
 
     const numPoints = 180;
-    _eqCurvePoints.length = 0;
+    _eqCurvePoints.length = numPoints + 1;
     // U-3: populate shared bell fields once (values come from sliders and are
     // constant across the 181-point loop — previously re-created 181×/call).
     _eqBells[0].f = b1Freq; _eqBells[0].g = b1Gain; _eqBells[0].q = b1Q;
@@ -1319,7 +1344,9 @@ interface MetricsShape {
 
       const cx = freqToX(freq);
       const cy = dbToY(Math.max(-28, Math.min(20, totalDb)));
-      _eqCurvePoints.push({ x: cx, y: cy });
+      // FIX ALLOC: mutar el punto preasignado en vez de push({x,y}).
+      _eqCurvePoints[i].x = cx;
+      _eqCurvePoints[i].y = cy;
     }
 
     ctx.beginPath();
@@ -1756,6 +1783,15 @@ interface MetricsShape {
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   let lastTickTs = 0;
 
+  // FIX TAP-1: un frame decorativo fallido no debe destruir el tap singleton
+  // compartido por master-console (waveform/estéreo) y premium-suite. Este
+  // helper solo detiene el RAF de la suite y permite re-inicializarla después.
+  function stopVisualSuiteTick(): void {
+    if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = 0; }
+    frameRects = null;
+    lgmdm().visualSuiteBound = false;
+  }
+
   function visualSuiteTick(ts: number) {
     // FIX: wrap the per-frame work in try/catch so one bad frame (e.g. a
     // canvas whose context was lost) doesn't permanently kill the suite.
@@ -1797,7 +1833,9 @@ interface MetricsShape {
       frameRects = null;
       // Log once and stop the loop so we don't spam the console at 60fps.
       console.error('[visual-suite] tick failed, stopping loop:', err);
-      teardownVisualSuite();
+      // FIX TAP-1: NO llamar teardownVisualSuite() aquí — ejecuta
+      // audioTap.teardown() y rompería los medidores de los demás consumers.
+      stopVisualSuiteTick();
       return;
     }
 
@@ -1893,17 +1931,40 @@ interface MetricsShape {
   // initVisualSuite re-registraba todo pero la próxima teardown era no-op.
   function resetTeardownLatch() { teardownDone = false; }
 
+  const gg = lgmdm();
+  const gAny = gg as Record<string, unknown>;
+
+  // FIX HMR: ANTES de iniciar, desactivar la instancia previa. Antes la API
+  // pública apuntaba al handle nuevo mientras el RAF viejo seguía dibujando
+  // con su propio closure → visores congelados tras una recarga en caliente.
+  if (gAny.visualSuiteBound) {
+    const prevTeardown = (gg.visualSuite as Record<string, unknown> | undefined)?.teardown as
+      | (() => void)
+      | undefined;
+    if (typeof prevTeardown === "function") {
+      try { prevTeardown(); } catch { /* ignore */ }
+    }
+    gAny.visualSuiteBound = false;
+  }
+  const prevUnload = gAny.__visualSuiteBeforeUnload as EventListener | undefined;
+  if (prevUnload) window.removeEventListener("beforeunload", prevUnload);
+  const onUnload = () => teardownVisualSuite();
+  gAny.__visualSuiteBeforeUnload = onUnload;
+  window.addEventListener("beforeunload", onUnload, { once: true });
+
+  const prevInit = gAny.__visualSuiteDomReady as EventListener | undefined;
+  if (prevInit) document.removeEventListener("DOMContentLoaded", prevInit);
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initVisualSuite, { once: true });
+    const onReady = () => initVisualSuite();
+    gAny.__visualSuiteDomReady = onReady;
+    document.addEventListener("DOMContentLoaded", onReady, { once: true });
   } else {
     initVisualSuite();
   }
 
-  const gg = lgmdm();
   gg.visualSuite = gg.visualSuite || {};
   gg.visualSuite.updateMetrics = handleMetricsUpdate;
   gg.visualSuite.applyChassisTheme = applyChassisTheme;
-
-  window.addEventListener("beforeunload", teardownVisualSuite, { once: true });
+  gg.visualSuite.teardown = teardownVisualSuite;
 
   export { initVisualSuite, teardownVisualSuite };

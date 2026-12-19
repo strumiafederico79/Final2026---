@@ -349,7 +349,6 @@ let _abNode: AudioBufferSourceNode | null = null;   // AudioBufferSourceNode act
 let _abStartTime: number = 0;      // AudioContext.currentTime cuando arrancó la reproducción
 let _abOffset: number = 0;      // posición en el buffer al momento de arrancar
 let _abPlaying: boolean = false;
-let _abRafId: number | null = null;
 // FIX A7: handle del setTimeout(40) del crossfade A/B. Antes no se guardaba
 // → si teardownAB corría en esos 40ms, _abPlay re-creaba _abNode y arrancaba
 // playback post-teardown.
@@ -779,7 +778,6 @@ LGMDM.visualizers = Object.assign(LGMDM.visualizers || {}, { renderFFT, renderAn
 // FIX: teardown — cancel RAF, UI timer, fade timer, disconnect gain, abort node.
 function teardownAB() {
   try { _abStop(); } catch (_) {}
-  if (_abRafId) { cancelAnimationFrame(_abRafId); _abRafId = null; }
   // FIX A7: cancelar el timer del crossfade para evitar playback post-teardown.
   if (_abFadeTimer) { clearTimeout(_abFadeTimer); _abFadeTimer = null; }
   if (_abUiTimer) { clearInterval(_abUiTimer); _abUiTimer = null; }
@@ -790,7 +788,12 @@ const abApi2 = (LGMDM.ab ??= {});
 abApi2.teardown = teardownAB;
 // FIX C2: expose ab.stop so master-console's stopAllPlayback can halt A/B playback.
 abApi2.stop = _abStop;
-window.addEventListener('beforeunload', teardownAB, { once: true });
+// FIX HMR: retirar el listener anterior en cada re-eval del módulo.
+const _abGlobal = LGMDM as Record<string, unknown>;
+const _prevAbUnload = _abGlobal.__abBeforeUnload as EventListener | undefined;
+if (_prevAbUnload) window.removeEventListener('beforeunload', _prevAbUnload);
+_abGlobal.__abBeforeUnload = teardownAB;
+window.addEventListener('beforeunload', teardownAB);
 
 })();
 

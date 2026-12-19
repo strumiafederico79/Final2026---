@@ -9,7 +9,7 @@ import { apiFetch, buildFormAuthHeaders } from '../../core/api';
 import { lgmdm, type ProWidgetClassLike } from '../../core/lgmdm';
 import { escapeHtml, showToast } from '../../core/ui';
 import { closeModal, isModalOpen, openModal } from '../../core/modal-helper';
-import { fitCanvas } from '../../core/utils';
+import { fitCanvas, getPrefersReducedMotion } from '../../core/utils';
 import { bindSliderGrammar, type Fmt } from '../workspace/sliders-ui';
 import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes eager en el entrypoint)
 
@@ -1071,7 +1071,9 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
 
       const tick = (now: number) => {
         if (!state.stereo.rafId) return; // fue cancelado
-        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // Hot path rAF: usar el cache de core/utils en vez de crear un
+        // MediaQueryList nuevo en cada frame.
+        if (getPrefersReducedMotion()) {
           cancelAnimationFrame(state.stereo.rafId);
           state.stereo.rafId = null;
           return; // skip animation (P0 accessibility)
@@ -1526,6 +1528,27 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    // FIX (informe DSP agente 3): el canvas se re-consultaba con
+    // $canvas('waterfallCanvas') DENTRO de ambos RAF (tick y tickResume — un
+    // getElementById por frame, mismo hot-path que ya optimizamos en
+    // master-visual-suite), y tickResume además mezclaba el canvas fresco
+    // con el ctx del toggle (stalé si el tab re-renderó el canvas). Ahora
+    // canvas+ctx se cachean UNA vez y por frame sólo se valida isConnected:
+    // si el canvas fue reemplazado, se refresca el par — misma robustez que
+    // el lookup por frame, sin su costo.
+    let _wfCanvas: HTMLCanvasElement | null = canvas;
+    let _wfCtx: CanvasRenderingContext2D | null = ctx;
+    const refreshWfCanvas = (): boolean => {
+      if (_wfCanvas && _wfCanvas.isConnected && _wfCtx) return true;
+      const c = $canvas('waterfallCanvas');
+      if (!c) return false;
+      const c2 = c.getContext('2d');
+      if (!c2) return false;
+      _wfCanvas = c;
+      _wfCtx = c2;
+      return true;
+    };
+
     const cssW = canvas.clientWidth || 940;
     const cssH = 340;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1559,14 +1582,15 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
 
       const tick = (now: number) => {
         if (!state.waterfall.animating || !state.waterfall.rafId) return;
-        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // Hot path rAF: usar el cache de core/utils en vez de crear un
+        // MediaQueryList nuevo en cada frame.
+        if (getPrefersReducedMotion()) {
           cancelAnimationFrame(state.waterfall.rafId);
           state.waterfall.rafId = null;
           state.waterfall.animating = false;
           return; // skip animation (P0 accessibility)
         }
-        const liveCanvas = $canvas('waterfallCanvas');
-        if (!liveCanvas) { state.waterfall.rafId = null; return; }
+        if (!refreshWfCanvas()) { state.waterfall.rafId = null; return; }
 
         if (now && _lastFrame && (now - _lastFrame) < _FRAME_INTERVAL) {
           state.waterfall.rafId = requestAnimationFrame(tick);
@@ -1575,7 +1599,7 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
         _lastFrame = now || 0;
 
         analyserW.getByteFrequencyData(waterfallRow);
-        drawWaterfallFrame(liveCanvas, ctx, waterfallRow);
+        if (_wfCanvas && _wfCtx) drawWaterfallFrame(_wfCanvas, _wfCtx, waterfallRow);
 
         state.waterfall.rafId = requestAnimationFrame(tick);
       };
@@ -1602,31 +1626,35 @@ import '../../../css/widgets/pro-widgets-v2.css'; // lazy con este chunk (antes 
       } else {
         const analyserW = tap.analyserWaterfall;
         if (!analyserW) return;
+        // Validación única al toggle: canvas presente y con contexto.
+        if (!refreshWfCanvas()) return;
         state.waterfall.animating = true;
-        const liveCanvas = $canvas('waterfallCanvas');
-        const liveCtx = liveCanvas && liveCanvas.getContext('2d');
-        if (!liveCanvas || !liveCtx) return;
         const bins = analyserW.frequencyBinCount;
         const waterfallRow2 = new Uint8Array(bins);
         let _lastFrameR = 0;
         const _FRAME_INTERVAL_R = 1000 / 60;
         const tickResume = (now: number) => {
           if (!state.waterfall.animating || !state.waterfall.rafId) return;
-          if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          // Hot path rAF: usar el cache de core/utils en vez de crear un
+          // MediaQueryList nuevo en cada frame.
+          if (getPrefersReducedMotion()) {
             cancelAnimationFrame(state.waterfall.rafId);
             state.waterfall.rafId = null;
             state.waterfall.animating = false;
             return; // skip animation (P0 accessibility)
           }
-          const c = $canvas('waterfallCanvas');
-          if (!c) { state.waterfall.rafId = null; return; }
+          // FIX (informe DSP agente 3): canvas+ctx cacheados compartidos con
+          // `tick` (antes: $canvas por frame + ctx stalé del momento del
+          // toggle — si el tab re-renderó el canvas, se dibujaba en el canvas
+          // viejo aunque el check mirara el nuevo).
+          if (!refreshWfCanvas()) { state.waterfall.rafId = null; return; }
           if (now && _lastFrameR && (now - _lastFrameR) < _FRAME_INTERVAL_R) {
             state.waterfall.rafId = requestAnimationFrame(tickResume);
             return;
           }
           _lastFrameR = now || 0;
           analyserW.getByteFrequencyData(waterfallRow2);
-          drawWaterfallFrame(c, liveCtx, waterfallRow2);
+          if (_wfCanvas && _wfCtx) drawWaterfallFrame(_wfCanvas, _wfCtx, waterfallRow2);
           state.waterfall.rafId = requestAnimationFrame(tickResume);
         };
         state.waterfall.rafId = requestAnimationFrame(tickResume);

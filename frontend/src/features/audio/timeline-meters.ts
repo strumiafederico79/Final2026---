@@ -144,8 +144,15 @@ function flattenTelemetry(telemetry: FlatTelemetry | Record<string, unknown>): F
   return flat;
 }
 
+// FIX ALLOC: objeto base reutilizado. metrics-store.publish() ya copia el
+// snapshot (y slicea los arrays), así que mutar este objeto en el próximo
+// frame no afecta a los subscribers.
+const _baseMetrics: Record<string, unknown> = {};
+
 function buildMetrics(block: TimelineBlock | null, tSec: number | null): Record<string, unknown> {
-  const base: Record<string, unknown> = chainSnapshot ? { ...chainSnapshot } : {};
+  const base = _baseMetrics;
+  for (const key of Object.keys(base)) delete base[key];
+  if (chainSnapshot) Object.assign(base, chainSnapshot);
   if (block) {
     if (Number.isFinite(block.peak_db)) base.peak_db = block.peak_db;
     if (Number.isFinite(block.rms_db)) base.rms_db = block.rms_db;
@@ -276,8 +283,25 @@ const wLGMDM = lg();
 const proFeatures = (wLGMDM.proFeatures = wLGMDM.proFeatures || {});
 proFeatures.realtimeMeters = realtimeMetersApi;
 
-// Event listeners (sin AbortController porque este módulo debe persistir)
-window.addEventListener('lgmdm:preview-telemetry', ((e: Event) => {
+// FIX HMR: antes los listeners de módulo se registraban en cada re-eval y el
+// flag `timelineMetersBound` se escribía pero nunca se leía → se duplicaban.
+// Ahora se retiran los bindings anteriores y el flag sí se consulta.
+const gGlobal = wLGMDM as Record<string, unknown>;
+type WindowBinding = { type: string; fn: EventListener; options?: AddEventListenerOptions | undefined };
+const rebinding = gGlobal.timelineMetersBound === true;
+const previousBindings = gGlobal.__timelineMetersBindings as WindowBinding[] | undefined;
+if (rebinding && previousBindings) {
+  for (const b of previousBindings) window.removeEventListener(b.type, b.fn, b.options);
+}
+const bindings: WindowBinding[] = [];
+function bindWindow(type: string, fn: EventListener, options?: AddEventListenerOptions): void {
+  window.addEventListener(type, fn, options);
+  bindings.push({ type, fn, options });
+}
+gGlobal.__timelineMetersBindings = bindings;
+gGlobal.timelineMetersBound = true;
+
+bindWindow('lgmdm:preview-telemetry', ((e: Event) => {
   const d = (e as CustomEvent).detail as { telemetry?: FlatTelemetry };
   if (!d || !d.telemetry) return;
   const flat = flattenTelemetry(d.telemetry);
@@ -301,9 +325,9 @@ window.addEventListener('lgmdm:preview-telemetry', ((e: Event) => {
   start();
 }) as EventListener);
 
-window.addEventListener('lgmdm:logged-out', () => { reset(); });
+bindWindow('lgmdm:logged-out', () => { reset(); });
 
-window.addEventListener('lgmdm:preview-ready', ((e: Event) => {
+bindWindow('lgmdm:preview-ready', ((e: Event) => {
   const detail = (e as CustomEvent).detail as { ready?: boolean };
   if (!e || !detail || !detail.ready) {
     chainSnapshot = null;
@@ -318,11 +342,8 @@ window.addEventListener('lgmdm:preview-ready', ((e: Event) => {
 // Sin start() al boot: el loop arranca con el primer telemetry
 // (lgmdm:preview-telemetry) o preview-ready, no a los 60fps en idle.
 
-// HMR idempotency
-(wLGMDM as Record<string, unknown>).timelineMetersBound = true;
-
-// Cleanup en beforeunload
-window.addEventListener('beforeunload', () => {
+// Cleanup en beforeunload (registrado vía bindWindow para poder retirarlo en HMR)
+bindWindow('beforeunload', () => {
   reset();
 }, { once: true });
 

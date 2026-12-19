@@ -26,6 +26,11 @@ from typing import Optional, Tuple
 
 import numpy as np
 
+try:
+    from .config_performance import AUDIO_CACHE_MAX_MB
+except ImportError:  # pragma: no cover - importación directa (tests/scripts)
+    from config_performance import AUDIO_CACHE_MAX_MB
+
 MAX_ENTRIES = 20          # máx. sesiones simultáneas cacheadas
 # TTL (time-to-live): cualquier entrada sin accesos en MAX_AGE_SEC segundos
 # se evicta al siguiente get()/put() vía _evict_expired(). Se eligió un dict
@@ -33,6 +38,12 @@ MAX_ENTRIES = 20          # máx. sesiones simultáneas cacheadas
 # cachetools.TTLCache (dep extra) para mantener el módulo zero-deps.
 MAX_AGE_SEC = 600.0       # 10 minutos de inactividad → evicción
 _EVICT_PERIOD_SEC = 60.0  # sweep periódico en background (1 min)
+
+# FIX (informe DSP agente 2): presupuesto total de RAM del caché, cableado
+# desde config_performance.AUDIO_CACHE_MAX_MB (antes era config muerta: el
+# caché sólo se limitaba por CANTIDAD de entradas, no por bytes — una sesión
+# con un buffer grande podía consumir la RAM que quisiera).
+_MAX_CACHE_BYTES = int(AUDIO_CACHE_MAX_MB) * 1024 * 1024
 
 _lock = threading.Lock()
 # { session_id: {"audio": np.ndarray, "sr": int, "last_access": float} }
@@ -59,14 +70,27 @@ def _eviction_loop() -> None:
 def _ensure_eviction_thread() -> None:
     """Arranca el thread de evicción una sola vez por proceso (idempotente)."""
     global _evict_thread
-    if _evict_thread is not None and _evict_thread.is_alive():
-        return
-    _evict_thread = threading.Thread(
-        target=_eviction_loop,
-        name="audio_cache_evict",
-        daemon=True,
-    )
-    _evict_thread.start()
+    # El chequeo debe ocurrir BAJO el lock: dos put()/get() concurrentes en el
+    # primer acceso podían ver `None`/no-alive y crear dos threads de evicción.
+    with _lock:
+        if _evict_stop.is_set():
+            return
+        if _evict_thread is not None and _evict_thread.is_alive():
+            return
+        _evict_thread = threading.Thread(
+            target=_eviction_loop,
+            name="audio_cache_evict",
+            daemon=True,
+        )
+        _evict_thread.start()
+
+
+def stop() -> None:
+    """Detiene el thread de evicción al apagar el proceso (lifecycle simétrico)."""
+    _evict_stop.set()
+    thread = _evict_thread
+    if thread is not None and thread.is_alive():
+        thread.join(timeout=2.0)
 
 
 def put(session_id: str, audio: np.ndarray, sr: int) -> None:
@@ -74,6 +98,12 @@ def put(session_id: str, audio: np.ndarray, sr: int) -> None:
     _ensure_eviction_thread()
     with _lock:
         _evict_expired()
+        # Guard de presupuesto (FIX informe DSP agente 2): una entrada más
+        # grande que el presupuesto entero no se cachea — desalojaría todo
+        # el caché para igual pasarse del límite. El llamador sigue
+        # funcionando sin caché (sólo pierde el ahorro de re-upload).
+        if audio.nbytes > _MAX_CACHE_BYTES:
+            return
         # Si ya llegamos al límite, sacar el más antiguo (LRU simplificado)
         if len(_cache) >= MAX_ENTRIES and session_id not in _cache:
             oldest = min(_cache, key=lambda k: _cache[k]["last_access"])
@@ -83,6 +113,21 @@ def put(session_id: str, audio: np.ndarray, sr: int) -> None:
             "sr": sr,
             "last_access": time.monotonic(),
         }
+        # LRU por BYTES: además del límite por entradas, desalojar la entrada
+        # más vieja hasta quedar dentro del presupuesto de RAM. La recién
+        # insertada es la más nueva, así que nunca se desaloja a sí misma;
+        # el `len(_cache) > 1` garantiza que siempre queda al menos 1.
+        while len(_cache) > 1 and _total_cache_bytes() > _MAX_CACHE_BYTES:
+            oldest = min(_cache, key=lambda k: _cache[k]["last_access"])
+            del _cache[oldest]
+
+
+def _total_cache_bytes() -> int:
+    """Bytes totales del caché. Debe llamarse con _lock sostenido."""
+    return sum(
+        v["audio"].nbytes for v in _cache.values()
+        if isinstance(v.get("audio"), np.ndarray)
+    )
 
 
 def get(session_id: str) -> Optional[Tuple[np.ndarray, int]]:

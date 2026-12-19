@@ -28,6 +28,46 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+# FIX (informe DSP agente 2): config_performance.py era config MUERTA — el
+# módulo definía WS_PREVIEW_CHUNK_SEC / WS_PREFETCH_CHUNKS pero nadie lo
+# importaba: los defaults estaban duplicados y hardcodeados en cada endpoint.
+# Ahora los defaults de chunk/prefetch vienen de acá (tunables por env,
+# ver config_performance.py).
+try:
+    from ..config_performance import WS_PREFETCH_CHUNKS, WS_PREVIEW_CHUNK_SEC
+except ImportError:
+    from config_performance import WS_PREFETCH_CHUNKS, WS_PREVIEW_CHUNK_SEC
+
+
+def _sanitize_chunk_seconds(value) -> float:
+    """Clamp del tamaño de chunk WS a un rango sano [0.25, 30] s.
+
+    El cliente puede mandar chunk_seconds arbitrario: 0.001 genera un chunk
+    por milisegundo (el overhead de métricas/DSP por chunk domina al audio),
+    y 600 procesa media pista como UN solo chunk (bloquea el threadpool y el
+    usuario espera minutos sin feedback de progreso). El rango cubre desde
+    respuesta snappy (0.25 s) hasta pistas cortas enteras (30 s).
+    Antes el valor entraba sin validación alguna.
+    """
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return float(WS_PREVIEW_CHUNK_SEC)
+    if not np.isfinite(v):
+        return float(WS_PREVIEW_CHUNK_SEC)
+    return float(min(max(v, 0.25), 30.0))
+
+
+def _join_chunks(chunks: list[bytes]) -> bytes:
+    """Concatena chunks fuera del event loop (hasta MAX_FILE_SIZE)."""
+    return b"".join(chunks)
+
+
+def _write_bytes_to_path(path: str, data: bytes) -> None:
+    """E/S de disco en threadpool: no bloquea el event loop del WebSocket."""
+    with open(path, "wb") as handle:
+        handle.write(data)
+
 
 def create_router(**dependencies):
     global MAX_FILE_SIZE, UPLOAD_DIR, PROCESSED_DIR, LIBRARY_DIR
@@ -210,7 +250,7 @@ async def ws_master_stream(websocket: WebSocket):
     tmp_path = None
     try:
         config_msg = await websocket.receive_json()
-        chunk_seconds = float(config_msg.get("chunk_seconds", 1.0))
+        chunk_seconds = _sanitize_chunk_seconds(config_msg.get("chunk_seconds", WS_PREVIEW_CHUNK_SEC))
         preset_name = config_msg.get("preset")
         platform = config_msg.get("platform_target")
         preview_seconds_stream = config_msg.get("preview_seconds")
@@ -308,14 +348,15 @@ async def ws_master_stream(websocket: WebSocket):
                 else:
                     break
 
-            audio_bytes = b"".join(audio_chunks)
+            # E/S y concatenación en threadpool: antes bloqueaban el event loop
+            # con hasta 300 MB, deteniendo los chunks de TODOS los streams.
+            audio_bytes = await run_in_threadpool(_join_chunks, audio_chunks)
             if not audio_bytes:
                 await websocket.send_json({"event": "error", "message": "No se recibió audio."})
                 return
 
             tmp_path = os.path.join(UPLOAD_DIR, f"stream_{uuid.uuid4().hex}")
-            with open(tmp_path, "wb") as f:
-                f.write(audio_bytes)
+            await run_in_threadpool(_write_bytes_to_path, tmp_path, audio_bytes)
 
             # librosa.load es CPU-bound → threadpool para no bloquear el event loop.
             audio, sr = await run_in_threadpool(librosa.load, tmp_path, sr=None, mono=False)
@@ -432,7 +473,8 @@ async def ws_master_stream(websocket: WebSocket):
                 _lufs_fut = None
 
         chunk_gen = master_stream_to_pcm16(audio, sr, chunk_seconds=chunk_seconds,
-                                          pcm_format=stream_pcm_format, **chain_params)
+                                          pcm_format=stream_pcm_format,
+                                          prefetch=WS_PREFETCH_CHUNKS, **chain_params)
         _SENTINEL = object()
 
         def _next_ws_chunk():
@@ -541,8 +583,18 @@ async def ws_master_stream(websocket: WebSocket):
         pass
     except Exception as e:
         logger.exception("WebSocket error: %s", e)
-        await websocket.send_json({"event":"error","message":"Error interno en el stream"})
+        try:
+            await websocket.send_json({"event":"error","message":"Error interno en el stream"})
+        except Exception:
+            pass  # socket ya cerrado: no enmascarar la excepción original
     finally:
+        # El safety-check LUFS puede quedar pending si venció el timeout o el
+        # cliente desconectó. Cancelarlo y esperarlo evita trabajo huérfano y
+        # el warning "Task was destroyed but it is pending" al apagar.
+        _pending_lufs = locals().get("_lufs_fut")
+        if _pending_lufs is not None and not _pending_lufs.done():
+            _pending_lufs.cancel()
+            await asyncio.gather(_pending_lufs, return_exceptions=True)
         if tmp_path and os.path.exists(tmp_path):
             os.remove(tmp_path)
 
@@ -592,7 +644,12 @@ async def ws_ref_stream(websocket: WebSocket):
         ref_session_id = cfg.get("ref_session_id")  # caché de la referencia
         library_id     = cfg.get("library_id")
         ref_library_id = cfg.get("ref_library_id")
-        chunk_seconds  = float(cfg.get("chunk_seconds", 2.0))
+        # FIX (informe DSP agente 2): default unificado a WS_PREVIEW_CHUNK_SEC
+        # (era 2.0 hardcodeado acá y 1.0 en master-stream — inconsistencia;
+        # el FE siempre manda 1.0 explícito así que esto sólo afecta a
+        # clientes que no mandan el campo). Clamp de sanidad igual que los
+        # demás endpoints.
+        chunk_seconds  = _sanitize_chunk_seconds(cfg.get("chunk_seconds", WS_PREVIEW_CHUNK_SEC))
 
         # Parámetros de matching
         # FIX P2-9: defaults alineados con process_audio_with_reference
@@ -684,13 +741,12 @@ async def ws_ref_stream(websocket: WebSocket):
                         break
                 elif msg.get("type") == "websocket.disconnect":
                     return
-            audio_bytes = b"".join(chunks)
+            audio_bytes = await run_in_threadpool(_join_chunks, chunks)
             if not audio_bytes:
                 await websocket.send_json({"event": "error", "message": "No se recibió audio."})
                 return
             tmp_src = os.path.join(UPLOAD_DIR, f"refws_src_{uuid.uuid4().hex}")
-            with open(tmp_src, "wb") as f:
-                f.write(audio_bytes)
+            await run_in_threadpool(_write_bytes_to_path, tmp_src, audio_bytes)
             audio, sr = await run_in_threadpool(librosa.load, tmp_src, sr=None, mono=False)
             if audio.ndim == 1:
                 audio = audio[np.newaxis, :]
@@ -715,8 +771,11 @@ async def ws_ref_stream(websocket: WebSocket):
             ref_audio, ref_sr = await run_in_threadpool(librosa.load, lib_ref_path, sr=None, mono=False)
             if ref_audio.ndim == 1:
                 ref_audio = ref_audio[np.newaxis, :]
+            # Guardar solo el extracto en caché (matching sigue usando la pista
+            # completa): el caché limita entradas, no bytes → una referencia
+            # entera podía ocupar ~100 MB por sesión (F5).
             if ref_session_id:
-                audio_cache_put(ref_session_id, ref_audio, ref_sr)
+                audio_cache_put(ref_session_id, _crop_ref_preview(ref_audio, ref_sr), ref_sr)
             await websocket.send_json({"event": "use_cache_ref"})
 
         if ref_audio is None:
@@ -743,18 +802,17 @@ async def ws_ref_stream(websocket: WebSocket):
                         break
                 elif msg.get("type") == "websocket.disconnect":
                     return
-            ref_bytes = b"".join(ref_chunks)
+            ref_bytes = await run_in_threadpool(_join_chunks, ref_chunks)
             if not ref_bytes:
                 await websocket.send_json({"event": "error", "message": "No se recibió referencia."})
                 return
             tmp_ref = os.path.join(UPLOAD_DIR, f"refws_ref_{uuid.uuid4().hex}")
-            with open(tmp_ref, "wb") as f:
-                f.write(ref_bytes)
+            await run_in_threadpool(_write_bytes_to_path, tmp_ref, ref_bytes)
             ref_audio, ref_sr = await run_in_threadpool(librosa.load, tmp_ref, sr=None, mono=False)
             if ref_audio.ndim == 1:
                 ref_audio = ref_audio[np.newaxis, :]
             if ref_session_id:
-                audio_cache_put(ref_session_id, ref_audio, ref_sr)
+                audio_cache_put(ref_session_id, _crop_ref_preview(ref_audio, ref_sr), ref_sr)
 
         # ── 4. Calcular EQ de matching FIR contra la referencia ───────────────
         await websocket.send_json({"event": "analyzing", "message": "Calculando EQ de matching..."})
@@ -874,7 +932,8 @@ async def ws_ref_stream(websocket: WebSocket):
         # /ws/mix-stream. El FE (reference-mastering.ts) decodifica como
         # Int16Array; sin esto el default float32 produce bit-pattern noise.
         chunk_gen = master_stream_to_pcm16(audio_matched, sr, chunk_seconds=chunk_seconds,
-                                           pcm_format="int16", detect_dynamic_eq=False, **mb_chain_params)
+                                           pcm_format="int16", detect_dynamic_eq=False,
+                                           prefetch=WS_PREFETCH_CHUNKS, **mb_chain_params)
         _SENTINEL = object()
 
         def _next_ref_chunk():
@@ -999,7 +1058,7 @@ async def ws_mix_stream(websocket: WebSocket):
         stem_library_ids = config_msg.get("stem_library_ids") or {}
         stem_params_dict = config_msg.get("stem_params") or {}
         mix_params_dict = config_msg.get("mix_params") or {}
-        chunk_seconds = float(config_msg.get("chunk_seconds", 1.0))
+        chunk_seconds = _sanitize_chunk_seconds(config_msg.get("chunk_seconds", WS_PREVIEW_CHUNK_SEC))
         preview_seconds = float(config_msg.get("preview_seconds", 12.0))
         sr = int(config_msg.get("sr", 44100))
 
@@ -1087,7 +1146,8 @@ async def ws_mix_stream(websocket: WebSocket):
         chain_params.setdefault("limiter_ceiling", float(mp.master_limiter_ceiling))
 
         chunk_gen = master_stream_to_pcm16(mix, sr, chunk_seconds=chunk_seconds,
-                                          pcm_format="int16", **chain_params)
+                                          pcm_format="int16",
+                                          prefetch=WS_PREFETCH_CHUNKS, **chain_params)
         _SENTINEL = object()
 
         def _next_chunk():
