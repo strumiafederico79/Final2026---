@@ -5005,7 +5005,7 @@ def apply_reference_match_stages_preview(
 
     MANTENER EN SYNC con process_audio_with_reference (§2d-§8): si una
     etapa cambia allá, cambiarla acá — el test del preview-report
-    (tests/test_ref_preview_stages.py) compara los metas aplicados.
+    (tests/test_landr_gaps.py) compara los metas aplicados.
 
     Devuelve (audio_procesado, metas: dict).
     """
