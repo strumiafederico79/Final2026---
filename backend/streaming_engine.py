@@ -115,19 +115,33 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
 
     context = np.zeros((audio_2d.shape[0], overlap_samples), dtype=np.float32)
 
+    # FIX (recomendación #1 — gap (a) resuelto): TRAILING context. Además del
+    # contexto DELANTERO (que calienta los filtros IIR), se procesan
+    # `trailing_samples` del chunk SIGUIENTE y se descartan: así el lookahead
+    # del limiter "ve" los picos que cruzan el borde y su curva de ganancia al
+    # final del chunk matchea el single-pass. Sin esto el detector quedaba
+    # ciego al futuro y el error de paridad se concentraba en los últimos
+    # ~12 ms de cada chunk (medido: rms 0.16 con material transiente —
+    # audible como micro-escalón del nivel en cada borde). El trailing es
+    # simétrico al leading (50 ms): cubre la ventana del detector del limiter
+    # de la cadena (lookahead 5 ms + 7·attack 1 ms = 12 ms) con margen 4×.
+    # Cubre attack_ms ≤ ~6 ms; un attack mayor en streaming requeriría
+    # agrandarlo (ver test_parity_golden).
+    trailing_samples = overlap_samples
+
     # FIX (informe DSP agente 2 — TODO de largo plazo resuelto): estado del
     # limiter ENTRE chunks. El release del seguidor se reiniciaba en cada
     # chunk (prev saltaba al target del primer sample) → un pico justo antes
     # del borde dejaba la reducción a medias y el chunk siguiente arrancaba
     # sin el trailing del release — un mini-escalón de nivel por chunk. Ahora
     # la cadena recibe un dict de estado que `limiter()` muta in-place; el
-    # estado se captura `overlap_samples` ANTES del final (el chunk siguiente
-    # arranca exactamente ahí: su contexto re-procesa esa zona) y se siembra
-    # como prev inicial del siguiente chunk. Dict NUEVO por generador: el
-    # estado nunca cruza streams/tracks distintos.
+    # estado se captura `overlap` ANTES del final del audio del chunk (donde
+    # el chunk siguiente realmente arranca a procesar) y se siembra como prev
+    # inicial del siguiente chunk. Dict NUEVO por generador: el estado nunca
+    # cruza streams/tracks distintos.
     chain_params = dict(chain_params)
     chain_params["limiter_state"] = {
-        "capture_back_samples": overlap_samples,
+        "capture_back_samples": overlap_samples + trailing_samples,
     } if overlap_samples > 0 else {}
 
     dynamic_eq_recommendation = None
@@ -160,7 +174,15 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
 
         block = np.asarray(block, dtype=np.float32)
         if overlap_samples > 0 and context.shape[-1] > 0:
-            combined = np.concatenate([context, block], axis=1)
+            # FIX (recomendación #1): trailing context — los primeros
+            # `trailing_samples` del chunk SIGUIENTE entran al procesado para
+            # que el lookahead del limiter vea los picos que cruzan el borde;
+            # se descartan al emitir (out_block termina en overlap+block_len).
+            tail = audio_2d[:, end:min(end + trailing_samples, total_samples)]
+            if tail.shape[-1] > 0:
+                combined = np.concatenate([context, block, tail], axis=1)
+            else:
+                combined = np.concatenate([context, block], axis=1)
         else:
             combined = block
 

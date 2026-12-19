@@ -376,11 +376,17 @@ async def ws_master_stream(websocket: WebSocket):
         chain_params.pop("output_format", None)
         chain_params.pop("preview_seconds", None)
 
-        # PERF: bypasear stages costosos que no son perceptibles en preview de 10s.
-        # Reducen el tiempo de procesamiento por chunk ~40%.
-        # El usuario puede activarlos explícitamente si los necesita.
-        for _bypass_key in ("nr_bypass", "dyneq_bypass", "reso_bypass", "tonal_balance_bypass"):
-            chain_params.setdefault(_bypass_key, True)
+        # FIX (recomendación LANDR-gap #1 — paridad preview↔render): este loop
+        # forzaba bypass=True en 4 etapas "para perf", pero los defaults de
+        # apply_mastering_chain ya son True para esas mismas etapas — es decir
+        # era un NO-OP frente al render final, que sólo servía para FORZAR la
+        # divergencia si algún default de la cadena cambiara en el futuro.
+        # Se elimina: preview y render comparten UNA fuente de verdad (los
+        # defaults de la cadena + lo que el usuario mande explícito). Si el
+        # usuario activa NR/de-esser/resonancias/tonal balance, el preview
+        # ahora corre exactamente lo mismo que el master final. La paridad de
+        # continuidad con las etolas pesadas habilitadas está cubierta por
+        # tests/test_parity_golden.py (chunked vs single-pass, rms < 0.01).
 
         # BUGFIX: apply_mastering_chain (lo que corre por chunk) ignora
         # use_lufs_normalize/target_peak/target_lufs — esos campos no hacen
@@ -1138,8 +1144,9 @@ async def ws_mix_stream(websocket: WebSocket):
         # Mismo protocolo de eventos y mismo bypass de stages costosos que
         # /ws/master-stream — ver ese endpoint para el detalle del porqué.
         chain_params = coerce_ws_chain_params(dict(mp.chain_params))
-        for _bypass_key in ("nr_bypass", "dyneq_bypass", "reso_bypass", "tonal_balance_bypass"):
-            chain_params.setdefault(_bypass_key, True)
+        # FIX (recomendación LANDR-gap #1): sin bypass forzado de stages —
+        # preview y render comparten los defaults de la cadena (ver
+        # /ws/master-stream para el análisis completo y test_parity_golden).
         # Fix #6 (re-pass): seed limiter_ceiling desde mp.master_limiter_ceiling
         # para que el preview use el mismo ceiling que el render final (mixer.py:440).
         # Sin esto, el preview usa el default 0.95 ≠ slider del usuario.
