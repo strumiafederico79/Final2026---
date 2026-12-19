@@ -372,18 +372,15 @@ def master_stream_to_pcm(audio: np.ndarray, sr: int,
         block = processed.T if processed.ndim == 2 else processed
         # Soft-knee safety net (CC-2): avoids hard-clip fold-back aliasing on
         # inter-sample overshoots that survive per-chunk limiting.
-        # UPDATE (post-fix informe agente 1 + agente 2): el limiter ya NO
-        # arranca cada chunk con prev=1.0 — inicializa `prev` en el target
-        # instantáneo del primer sample (ig[0], ver mastering.limiter) Y,
-        # desde el fix de estado cross-chunk, el RELEASE se lleva entre
-        # chunks via `limiter_state` (iter_mastering_chunks crea el dict;
-        # el estado se captura `overlap_samples` antes del final, donde el
-        # chunk siguiente realmente arranca). El gap (b) del release quedó
-        # resuelto; queda (a): el lookahead del limiter no puede ver más
-        # allá del final del chunk (los últimos ~lookahead samples pierden
-        # protección de picos inter-sample) — este soft-knee lo sigue
-        # cubriendo. Identity for |x| <= 0.98, gentle saturation above
-        # (asymptote to 1.0, no fold-back).
+        # UPDATE (post recomendación LANDR-gap #1): los DOS gaps de frontera
+        # quedaron resueltos — (b) el release se lleva entre chunks via
+        # `limiter_state`, y (a) el TRAILING CONTEXT de iter_mastering_chunks
+        # procesa 50 ms del chunk siguiente (descartados al emitir) para que
+        # el lookahead del limiter vea los picos que cruzan el borde. Este
+        # soft-knee queda como red de seguridad permanente (belt-and-
+        # suspenders): identity for |x| <= 0.98, gentle saturation above
+        # (asymptote to 1.0, no fold-back) — cubre cualquier edge case
+        # residual (p. ej. el último chunk, sin trailing disponible).
         _KNEE = 0.98
         _abs_block = np.abs(block)
         clipped = np.sign(block) * np.where(

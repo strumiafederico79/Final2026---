@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backend supervisor para /root/diego/backend (LGMDM)
+# Backend supervisor para /root/master/Final2026---/backend (LGMDM)
 # D-1: hardening — backoff exponencial, timestamps, SIGTERM/SIGINT graceful
 # shutdown y NO matar procesos ajenos en el puerto 8000 (solo uvicorn propio).
 cd "$(dirname "$0")"
