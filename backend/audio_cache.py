@@ -93,8 +93,17 @@ def stop() -> None:
         thread.join(timeout=2.0)
 
 
-def put(session_id: str, audio: np.ndarray, sr: int) -> None:
-    """Almacena (o actualiza) el audio de una sesión."""
+def put(session_id: str, audio: np.ndarray, sr: int,
+        full_lufs: Optional[float] = None) -> None:
+    """Almacena (o actualiza) el audio de una sesión.
+
+    FIX (recomendación LANDR-gap #4): `full_lufs` opcional — el LUFS
+    integrado del TRACK COMPLETO (medido antes del crop del preview). El
+    preview hornea la corrección de LUFS sobre el extracto de 10 s; con
+    este valor la corrección se ajusta al nivel real del track (ver
+    compute_lufs_corrected_gain). None en cachés viejas/sessiones sin
+    medición → el preview usa sólo el crop (comportamiento anterior).
+    """
     _ensure_eviction_thread()
     with _lock:
         _evict_expired()
@@ -108,11 +117,22 @@ def put(session_id: str, audio: np.ndarray, sr: int) -> None:
         if len(_cache) >= MAX_ENTRIES and session_id not in _cache:
             oldest = min(_cache, key=lambda k: _cache[k]["last_access"])
             del _cache[oldest]
-        _cache[session_id] = {
-            "audio": audio,
-            "sr": sr,
-            "last_access": time.monotonic(),
-        }
+        entry = _cache.get(session_id)
+        if entry is None:
+            _cache[session_id] = {
+                "audio": audio,
+                "sr": sr,
+                "last_access": time.monotonic(),
+                "full_lufs": full_lufs,
+            }
+        else:
+            # Update in-place: no perder el full_lufs de una medición previa
+            # si el caller no lo re-mide (audio ya cropeado idéntico).
+            entry["audio"] = audio
+            entry["sr"] = sr
+            entry["last_access"] = time.monotonic()
+            if full_lufs is not None:
+                entry["full_lufs"] = full_lufs
         # LRU por BYTES: además del límite por entradas, desalojar la entrada
         # más vieja hasta quedar dentro del presupuesto de RAM. La recién
         # insertada es la más nueva, así que nunca se desaloja a sí misma;
@@ -120,6 +140,25 @@ def put(session_id: str, audio: np.ndarray, sr: int) -> None:
         while len(_cache) > 1 and _total_cache_bytes() > _MAX_CACHE_BYTES:
             oldest = min(_cache, key=lambda k: _cache[k]["last_access"])
             del _cache[oldest]
+
+
+def get_full_lufs(session_id: str) -> Optional[float]:
+    """LUFS integrado del track completo medido al subir (o None).
+
+    Se mide UNA vez en el primer upload/preview de la sesión (antes del
+    crop) y se cachea junto al extracto — ver put().
+    """
+    _ensure_eviction_thread()
+    with _lock:
+        entry = _cache.get(session_id)
+        if entry is None:
+            return None
+        v = entry.get("full_lufs")
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return None
+        return v if np.isfinite(v) else None
 
 
 def _total_cache_bytes() -> int:

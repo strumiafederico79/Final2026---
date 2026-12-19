@@ -24,6 +24,19 @@ try:
 except ImportError:
     from auth import get_current_user
 
+# FIX (recomendación LANDR-gap #4): acceso directo al LUFS del track completo
+# cacheado junto al extracto del preview (audio_cache.put(full_lufs=...)).
+# FIX (recomendación LANDR-gap #2): helper de etapas de match del render
+# final aplicables al preview de referencia.
+try:
+    from ..audio_cache import get_full_lufs as audio_cache_get_full_lufs
+    from ..mastering import apply_reference_match_stages_preview
+    from ..mastering import measure_lufs_integrated as mastering_measure_lufs_integrated
+except ImportError:  # pragma: no cover - fallback for direct script execution
+    from audio_cache import get_full_lufs as audio_cache_get_full_lufs
+    from mastering import apply_reference_match_stages_preview
+    from mastering import measure_lufs_integrated as mastering_measure_lufs_integrated
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -283,11 +296,18 @@ async def ws_master_stream(websocket: WebSocket):
 
         # ── Audio: intentar reusar del caché antes de pedir el upload ─────────
         audio = sr = None
+        # FIX (recomendación LANDR-gap #4): LUFS integrado del TRACK COMPLETO.
+        # Se mide UNA vez en el primer load (antes del crop) y se cachea junto
+        # al extracto; los previews siguientes (cache hit) lo reusan para que
+        # la corrección de LUFS del preview apunte al nivel real del track y
+        # no al del extracto de 10 s.
+        full_track_lufs = None
 
         if session_id:
             cached = audio_cache_get(session_id)
             if cached is not None:
                 audio, sr = cached
+                full_track_lufs = audio_cache_get_full_lufs(session_id)
                 # Avisamos al cliente: puede saltarse el upload de bytes.
                 # El cliente responde {"event":"params_only"} y no envía binarios.
                 await websocket.send_json({"event": "use_cache"})
@@ -304,10 +324,17 @@ async def ws_master_stream(websocket: WebSocket):
             audio, sr = await run_in_threadpool(librosa.load, lib_path, sr=None, mono=False)
             if audio.ndim == 1:
                 audio = audio[np.newaxis, :]
+            # FIX LANDR-gap #4: medir el LUFS del track COMPLETO antes del crop.
+            try:
+                full_track_lufs = await run_in_threadpool(
+                    mastering_measure_lufs_integrated, audio, sr
+                )
+            except Exception:
+                full_track_lufs = None
             preview_window = float(preview_seconds_stream) if preview_seconds_stream else 10.0
             audio = _crop_preview(audio, sr, preview_window)
             if session_id:
-                audio_cache_put(session_id, audio, sr)
+                audio_cache_put(session_id, audio, sr, full_lufs=full_track_lufs)
             # Igual que con el caché: el cliente no necesita mandar bytes.
             await websocket.send_json({"event": "use_cache"})
 
@@ -363,6 +390,16 @@ async def ws_master_stream(websocket: WebSocket):
             if audio.ndim == 1:
                 audio = audio[np.newaxis, :]
 
+            # FIX (recomendación LANDR-gap #4): medir el LUFS del track
+            # COMPLETO antes del crop — la corrección de LUFS del preview
+            # apunta al nivel real del track, no al del extracto.
+            try:
+                full_track_lufs = await run_in_threadpool(
+                    mastering_measure_lufs_integrated, audio, sr
+                )
+            except Exception:
+                full_track_lufs = None
+
             # Recortar el preview ANTES de cachear: así todos los previews
             # siguientes (mismo session_id, distintos parámetros) usan exactamente
             # el mismo extracto sin volver a recortar.
@@ -371,7 +408,7 @@ async def ws_master_stream(websocket: WebSocket):
 
             # Guardar en caché para los próximos previews de esta sesión.
             if session_id:
-                audio_cache_put(session_id, audio, sr)
+                audio_cache_put(session_id, audio, sr, full_lufs=full_track_lufs)
 
         chain_params.pop("output_format", None)
         chain_params.pop("preview_seconds", None)
@@ -412,7 +449,8 @@ async def ws_master_stream(websocket: WebSocket):
         if chain_params.get("use_lufs_normalize"):
             target_lufs_val = float(chain_params.get("target_lufs", -14.0))
             _lufs_fut = asyncio.ensure_future(run_in_threadpool(
-                compute_lufs_corrected_gain, audio, sr, dict(chain_params), target_lufs_val
+                compute_lufs_corrected_gain, audio, sr, dict(chain_params), target_lufs_val,
+                full_track_lufs=full_track_lufs,
             ))
         else:
             _lufs_fut = None
@@ -685,15 +723,54 @@ async def ws_ref_stream(websocket: WebSocket):
             crest_amount = float(np.clip(float(cfg.get("crest_amount", 0.35)), 0.0, 1.0))
         except (TypeError, ValueError):
             crest_amount = 0.35
-        # FIX P2-9: toggles habilitados por el usuario cuyo procesamiento
-        # solo existe en el render final (sin etapa en este preview). Se
-        # reportan en `matching_ready` para que la divergencia no sea
-        # silenciosa — antes el FE ni siquiera los enviaba por WS.
-        _PREVIEW_UNSUPPORTED_TOGGLES = (
-            "match_loudness", "match_stereo_width", "match_transient",
-            "match_sub_bass", "match_desser", "match_saturation",
-            "match_spectral_dynamics",
-        )
+
+        # FIX (recomendación LANDR-gap #2): las 7 etapas de match que antes
+        # sólo existían en el render final ahora se aplican al preview (una
+        # vez sobre el extracto, mismas funciones de producción — ver
+        # apply_reference_match_stages_preview). Defaults = los de
+        # process_audio_with_reference.
+        match_loudness  = bool(cfg.get("match_loudness", True))
+        match_stereo_width = bool(cfg.get("match_stereo_width", True))
+        match_transient = bool(cfg.get("match_transient", True))
+        match_sub_bass  = bool(cfg.get("match_sub_bass", True))
+        match_desser    = bool(cfg.get("match_desser", True))
+        match_saturation = bool(cfg.get("match_saturation", False))
+        match_spectral_dynamics = bool(cfg.get("match_spectral_dynamics", False))
+        transient_mode  = str(cfg.get("transient_mode", "envelope"))
+        try:
+            stereo_blend = float(cfg.get("stereo_blend", 0.65))
+        except (TypeError, ValueError):
+            stereo_blend = 0.65
+        premium_vocal_protect = bool(cfg.get("premium_vocal_protect", True))
+        premium_match_profile = str(cfg.get("premium_match_profile", "balanced"))
+        try:
+            spectral_dynamics_amount = float(cfg.get("spectral_dynamics_amount", 0.45))
+            spectral_dynamics_bins = int(cfg.get("spectral_dynamics_bins", 4))
+        except (TypeError, ValueError):
+            spectral_dynamics_amount, spectral_dynamics_bins = 0.45, 4
+        try:
+            eq_smooth_window = int(cfg.get("eq_smooth_window", 3))
+        except (TypeError, ValueError):
+            eq_smooth_window = 3
+        adaptive_loudness_weighting = bool(cfg.get("adaptive_loudness_weighting", True))
+        try:
+            loudness_sensitivity_amount = float(cfg.get("loudness_sensitivity_amount", 0.65))
+        except (TypeError, ValueError):
+            loudness_sensitivity_amount = 0.65
+        try:
+            loudness_target_lufs = (float(cfg["loudness_target_lufs"])
+                                    if cfg.get("loudness_target_lufs") is not None else None)
+        except (TypeError, ValueError):
+            loudness_target_lufs = None
+        try:
+            max_target_lufs = float(cfg.get("max_target_lufs", -12.0))
+        except (TypeError, ValueError):
+            max_target_lufs = -12.0
+        # FIX P2-9 (mecanismo conservado): lista de toggles SIN etapa en el
+        # preview. Desde LANDR-gap #2 las 7 etapas históricas se aplican, así
+        # que la lista queda vacía por defecto — el mecanismo queda como
+        # hook honesto para etapas futuras que sólo existan en el render.
+        _PREVIEW_UNSUPPORTED_TOGGLES: tuple = ()
         not_applied_in_preview = [
             name for name in _PREVIEW_UNSUPPORTED_TOGGLES
             if cfg.get(name) is True or str(cfg.get(name)).lower() == "true"
@@ -905,12 +982,58 @@ async def ws_ref_stream(websocket: WebSocket):
 
         audio_matched, eq_curve = await run_in_threadpool(_compute_matching, audio, sr, ref_audio, ref_sr)
 
+        # ── 4a. FIX (recomendación LANDR-gap #2): etapas de match del render ──
+        # final aplicadas UNA vez sobre el extracto matcheado — mismas
+        # funciones y mismo orden que process_audio_with_reference (§2d
+        # spectral dynamics → §3 stereo → §5 transient → §6 sub-bass → §7
+        # desser → §7b saturation → tilt → staging −1dBFS → §8 loudness).
+        # El resultado se streamea por chunks: consistencia temporal dentro
+        # del preview y calibración contra la misma referencia; la diferencia
+        # restante vs el render final es el material de calibración
+        # (extracto vs track completo) — inherente a cualquier preview.
+        _stages_active = (
+            match_spectral_dynamics or match_stereo_width or match_transient
+            or match_sub_bass or match_desser or match_saturation
+            or match_loudness or loudness_target_lufs is not None
+        )
+        stage_metas: dict = {}
+        if _stages_active:
+            audio_matched, stage_metas = await run_in_threadpool(
+                apply_reference_match_stages_preview,
+                audio_matched, sr, ref_audio, ref_sr,
+                match_spectral_dynamics=match_spectral_dynamics,
+                match_stereo_width=match_stereo_width,
+                match_transient=match_transient,
+                transient_mode=transient_mode,
+                match_sub_bass=match_sub_bass,
+                match_desser=match_desser,
+                premium_vocal_protect=premium_vocal_protect,
+                match_saturation=match_saturation,
+                premium_match_profile=premium_match_profile,
+                match_loudness=match_loudness,
+                eq_bands=eq_bands,
+                eq_max_boost_db=eq_max_boost,
+                eq_max_cut_db=eq_max_cut,
+                eq_q=eq_q,
+                eq_smooth_window=eq_smooth_window,
+                spectral_dynamics_amount=spectral_dynamics_amount,
+                spectral_dynamics_bins=spectral_dynamics_bins,
+                stereo_blend=stereo_blend,
+                adaptive_loudness_weighting=adaptive_loudness_weighting,
+                loudness_sensitivity_amount=loudness_sensitivity_amount,
+                loudness_target_lufs=loudness_target_lufs,
+                max_target_lufs=max_target_lufs,
+            )
+
         await websocket.send_json({
             "event": "matching_ready",
             "eq_curve": [{"freq_hz": round(f, 1), "gain_db": round(g, 2)} for f, g in eq_curve],
             # FIX P2-9: toggles activos sin etapa en preview (solo render
             # final). Vacío = el preview refleja todo lo configurado.
+            # Desde LANDR-gap #2 las 7 etapas históricas SÍ se aplican al
+            # preview (applied_in_preview lleva sus metas por etapa).
             "not_applied_in_preview": not_applied_in_preview,
+            "applied_in_preview": stage_metas,
         })
 
         # ── 4b. Dinámica multibanda calibrada contra la referencia ────────────

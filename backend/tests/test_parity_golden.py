@@ -155,11 +155,14 @@ def test_preview_render_parity(preset_name):
     # Bounds diferenciados por preset:
     # - default (sólo limiter): el trailing context cerró el gap del lookahead
     #   y el rms es ~0.002 — 0.005 es el bound del test de continuidad clásico.
-    # - heavy: NR/de-esser/resonancias/tonal-balance son etapas ADAPTATIVAS
-    #   que re-analizan su perfil POR CHUNK (ruido, banda de sibilancia, etc.)
-    #   — chunk-local por diseño, no un bug de continuidad. El piso medido con
-    #   material rich es ~0.018; el bound 0.03 captura regresiones reales
-    #   (crossfade roto, estado IIR frío: rms 0.03+ del bug histórico).
+    # - heavy: NR se PRE-APLICA una vez sobre el buffer completo (ver
+    #   iter_mastering_chunks — rms solo-NR 0.0014); el piso restante es
+    #   tonal_balance, chunk-local POR DISEÑO: analiza el audio DENTRO de la
+    #   cadena (post-comp), así que pre-aplicarla sobre el material crudo la
+    #   ubicaría mal; su paridad total requiere estado espectral acumulativo
+    #   entre chunks (follow-up). Piso medido ~0.018; bound 0.03 captura
+    #   regresiones reales (crossfade roto, estado IIR frío: rms 0.03+ del
+    #   bug histórico).
     bound = 0.005 if preset_name == "default" else 0.03
     assert rms < bound, f"preset={preset_name}: rms(chunked, single)={rms:.5f} (bound {bound})"
     assert float(err.max()) < 0.25, f"salto máximo {float(err.max()):.4f} en un borde de chunk"

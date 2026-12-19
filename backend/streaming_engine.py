@@ -140,6 +140,37 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
     # inicial del siguiente chunk. Dict NUEVO por generador: el estado nunca
     # cruza streams/tracks distintos.
     chain_params = dict(chain_params)
+
+    # FIX (recomendación LANDR-gap #1, parte 2 — etapas ADAPTATIVAS):
+    # NR es la etapa 0 de la cadena y re-estimaba su perfil de ruido POR
+    # CHUNK (la cabeza de cada chunk es música en los chunks 2..N, no
+    # ruido) → el preview variaba de carácter de chunk a chunk y divergía
+    # del render final. Como es la PRIMERA etapa, se pre-aplica UNA vez
+    # sobre el buffer completo (perfil del inicio del material — lo mismo
+    # que hace el render final con el track entero) y los chunks siguen con
+    # nr_bypass=True. La aproximación restante es material (crop vs track
+    # completo) — inherente al preview, documentada en test_parity_golden.
+    #
+    # tonal_balance NO se pre-aplica: analiza el audio DENTRO de la cadena
+    # (post-comp), no el material crudo — pre-aplicarla sobre el audio raw
+    # la ubicaría en la posición equivocada. Sigue chunk-local por diseño;
+    # su paridad total requiere estado espectral acumulativo entre chunks
+    # (follow-up documentado en el test).
+    if chain_params.get("nr_bypass") is False:
+        try:
+            from mastering import noise_reduction as _nr
+            _nr_sec = float(chain_params.get("nr_noise_sample_sec", 0.5) or 0.5)
+            audio_2d = np.asarray(
+                _nr(audio_2d, sr,
+                    strength=float(chain_params.get("nr_strength", 0.5)),
+                    noise_sample_sec=_nr_sec),
+                dtype=np.float32,
+            )
+            # Ya aplicada al buffer completo: los chunks no deben repetirla.
+            chain_params["nr_bypass"] = True
+        except Exception:
+            pass  # error en el NR del buffer → la cadena la corre por chunk (comportamiento anterior)
+
     chain_params["limiter_state"] = {
         "capture_back_samples": overlap_samples + trailing_samples,
     } if overlap_samples > 0 else {}

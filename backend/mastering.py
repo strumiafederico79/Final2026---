@@ -2772,9 +2772,13 @@ def noise_reduction(
             n_fft = 2048
             hop = n_fft // 4
             _, _, Zxx = stft(ch, fs=sr, nperseg=n_fft, noverlap=n_fft - hop)
-            noise_frames = max(1, noise_samples // hop)
             # Perfil de ruido en POTENCIA (media de |Zxx|² de los frames de
             # muestra): el Wiener opera en potencia, no en magnitud.
+            # FIX (LANDR-gap #1): con material de ruido EXTERNO (streaming:
+            # cabeza del track completo), el perfil se estima del STFT de ESE
+            # material — no de la cabeza del buffer del chunk (que en chunks
+            # 2..N es música, no ruido, y corrompía el perfil).
+            noise_frames = max(1, noise_samples // hop)
             noise_pow = np.mean(np.abs(Zxx[:, :noise_frames]) ** 2, axis=1, keepdims=True)
             mag = np.abs(Zxx)
             phase = np.angle(Zxx)
@@ -4864,7 +4868,8 @@ def run_lufs_safety_check(audio_base: np.ndarray, sr: int, chain_kwargs: dict,
 
 def compute_lufs_corrected_gain(audio: np.ndarray, sr: int, chain_kwargs: dict,
                                  target_lufs: float, max_iters: int = 4,
-                                 tolerance_db: float = 0.3) -> tuple:
+                                 tolerance_db: float = 0.3,
+                                 full_track_lufs: Optional[float] = None) -> tuple:
     """Versión liviana para streaming/preview en vivo: corre el mismo
     safety-check de forma batch UNA vez sobre el audio ya recortado al
     preview (no por chunk — sería carísimo y ruidoso en tiempo real) y
@@ -4875,6 +4880,17 @@ def compute_lufs_corrected_gain(audio: np.ndarray, sr: int, chain_kwargs: dict,
     (esos campos no hacen nada dentro de la cadena en sí — ver comentarios
     en su firma), así que la única forma real de "normalizar por LUFS" es
     corregir input_gain_db de antemano, que es justamente lo que hace esto.
+
+    FIX (recomendación LANDR-gap #4): `full_track_lufs` opcional — el LUFS
+    integrado del TRACK COMPLETO, medido una vez al subir el archivo (antes
+    del crop). Sin esto, la corrección se calibra sobre el extracto de 10 s:
+    si el extracto es más quieto/fuerte que el promedio del track, el master
+    final termina desviado del target. Con el valor, el gain se ajusta por
+    la diferencia de loudness entre el extracto y el track
+    (gain_full = gain_crop + lufs_crop − lufs_full): el chain delta se asume
+    igual en ambos (aproximación documentada — el limiter es lo único no
+    lineal, y cerca del techo su contribution al LUFS integrado es chica).
+    None → comportamiento anterior (sólo el crop).
     """
     base_kwargs = dict(chain_kwargs)
     base_kwargs.pop("use_lufs_normalize", None)
@@ -4884,6 +4900,21 @@ def compute_lufs_corrected_gain(audio: np.ndarray, sr: int, chain_kwargs: dict,
         audio, sr, base_kwargs, target_lufs,
         max_iters=max_iters, tolerance_db=tolerance_db,
     )
+    if full_track_lufs is not None:
+        try:
+            full_lufs = float(full_track_lufs)
+        except (TypeError, ValueError):
+            full_lufs = None
+        if full_lufs is not None and np.isfinite(full_lufs) and full_lufs > -70.0:
+            crop_in_lufs = measure_lufs_integrated(audio, sr)
+            adj_db = float(crop_in_lufs - full_lufs)
+            if abs(adj_db) > 0.05:
+                final_gain = float(np.clip(final_gain + adj_db, -30.0, 30.0))
+                notes.append(
+                    f"Preview: LUFS corregido al track completo "
+                    f"(extracto {crop_in_lufs:.1f} vs track {full_lufs:.1f} LUFS, "
+                    f"gain ajustado {adj_db:+.1f} dB)"
+                )
     return final_gain, notes
 
 
@@ -4917,6 +4948,224 @@ def _ab_loudness_match_meta(analysis_before: dict, analysis_after: dict) -> dict
         "original_gain_db": round(min(0.0, target - orig_lufs), 2),
         "master_gain_db": round(min(0.0, target - master_lufs), 2),
     }
+
+
+def apply_reference_match_stages_preview(
+    audio: np.ndarray,
+    sr: int,
+    ref_audio: np.ndarray,
+    ref_sr: int,
+    *,
+    # Toggles (mismos nombres que el render final)
+    match_spectral_dynamics: bool = False,
+    match_stereo_width: bool = True,
+    match_transient: bool = True,
+    transient_mode: str = "envelope",
+    match_sub_bass: bool = True,
+    match_desser: bool = True,
+    premium_vocal_protect: bool = True,
+    match_saturation: bool = False,
+    premium_match_profile: str = "balanced",
+    match_loudness: bool = True,
+    # Configs (defaults = los del render final)
+    eq_bands: int = 28,
+    eq_max_boost_db: float = 4.0,
+    eq_max_cut_db: float = -6.0,
+    eq_q: float = 1.3,
+    eq_smooth_window: int = 3,
+    spectral_dynamics_amount: float = 0.45,
+    spectral_dynamics_bins: int = 4,
+    stereo_blend: float = 0.65,
+    adaptive_loudness_weighting: bool = True,
+    loudness_sensitivity_amount: float = 0.65,
+    loudness_target_lufs: Optional[float] = None,
+    max_target_lufs: float = -12.0,
+    # Caracteres armónicos pre-computados (analyze_harmonic_character del
+    # material crudo de cada lado). Si vienen None se calculan acá.
+    own_harmonic_character: Optional[dict] = None,
+    ref_harmonic_character: Optional[dict] = None,
+    ref_lufs: Optional[float] = None,
+    ref_sibilance: Optional[dict] = None,
+) -> tuple:
+    """Aplica las etapas de match por referencia SOBRE UN BUFFER COMPLETO.
+
+    FIX (recomendación LANDR-gap #2): /ws/ref-stream reportaba 7 toggles
+    como not_applied_in_preview porque esas etapas sólo existían en el
+    render final (process_audio_with_reference) y no había forma honesta de
+    correrlas por chunk. Este helper corre la MISMA secuencia del render
+    final (§2d spectral dynamics → §3 stereo → §5 transient → §6 sub-bass
+    → §7 desser → §7b saturation → tilt → staging → §8 loudness) con las
+    MISMAS funciones de producción, UNA vez sobre el buffer completo del
+    preview — y el resultado se streamea por chunks. El preview queda
+    temporalmente CONSISTENTE (sin re-adaptación por chunk) y calibrado
+    contra la misma referencia; la diferencia restante vs el render final
+    es el material de calibración (extracto vs track completo) — la misma
+    clase de aproximación inherente de cualquier preview, ahora aplicada
+    con el DSP exacto del render.
+
+    MANTENER EN SYNC con process_audio_with_reference (§2d-§8): si una
+    etapa cambia allá, cambiarla acá — el test del preview-report
+    (tests/test_ref_preview_stages.py) compara los metas aplicados.
+
+    Devuelve (audio_procesado, metas: dict).
+    """
+    metas: dict = {}
+
+    # ── §2d. Spectral balance por rango dinámico ──────────────────────────
+    if match_spectral_dynamics and audio.ndim == 2:
+        try:
+            nyquist = min(sr, ref_sr) / 2.0
+            max_freq = float(np.clip(min(20000.0, nyquist - 100.0), 200.0, nyquist - 1.0))
+            edges = np.logspace(np.log10(20.0), np.log10(max_freq), eq_bands + 1)
+            band_edges = list(zip(edges[:-1].tolist(), edges[1:].tolist()))
+            centers = [float(np.sqrt(lo * hi)) for lo, hi in band_edges]
+            src_dyn_profile = spectral_balance_by_dynamic_range(
+                audio, sr, band_edges, n_percentile_bins=int(spectral_dynamics_bins))
+            ref_dyn_profile = spectral_balance_by_dynamic_range(
+                ref_audio, ref_sr, band_edges, n_percentile_bins=int(spectral_dynamics_bins))
+            dynamic_curves = compute_dynamic_range_eq_curves(
+                src_dyn_profile, ref_dyn_profile, centers,
+                max_boost_db=min(eq_max_boost_db, 4.0),
+                max_cut_db=max(eq_max_cut_db, -6.0),
+                blend=float(np.clip(spectral_dynamics_amount, 0.0, 1.0)),
+                smooth_window=eq_smooth_window,
+            )
+            if dynamic_curves:
+                audio = apply_dynamic_range_eq_matching(audio, sr, dynamic_curves, eq_q=eq_q)
+                metas["spectral_dynamics"] = {
+                    "applied": True,
+                    "n_bins": int(spectral_dynamics_bins),
+                    "amount": round(float(spectral_dynamics_amount), 2),
+                }
+        except Exception as _e:
+            metas["spectral_dynamics"] = {"applied": False, "error": str(_e)}
+
+    # ── §3. Stereo width por bandas contra la referencia ──────────────────
+    if match_stereo_width and audio.ndim == 2 and audio.shape[0] == 2 \
+            and ref_audio.ndim == 2 and ref_audio.shape[0] == 2:
+        try:
+            ref_band_corr = band_stereo_correlation(ref_audio, ref_sr)
+            audio, stereo_meta = match_stereo_bands(
+                audio, sr, ref_band_corr, blend=stereo_blend)
+            metas["stereo_width"] = {"applied": True, **stereo_meta}
+        except Exception as _e:
+            metas["stereo_width"] = {"applied": False, "error": str(_e)}
+
+    # ── §5. Punch / transientes ────────────────────────────────────────────
+    if match_transient:
+        try:
+            if str(transient_mode).lower() == "envelope":
+                audio, _t_meta = match_envelope_transfer(
+                    audio, sr, ref_audio, ref_sr, amount=0.5)
+            else:
+                _mono = audio.mean(axis=0) if audio.ndim == 2 else audio
+                own_density = transient_density(_mono, sr)
+                ref_density = transient_density(
+                    ref_audio.mean(axis=0) if ref_audio.ndim == 2 else ref_audio, ref_sr)
+                _rms = float(np.sqrt(np.mean(_mono ** 2)))
+                _peak = float(np.max(np.abs(_mono)))
+                audio, _t_meta = match_transient_punch(
+                    audio, sr,
+                    own_density=own_density, ref_density=ref_density,
+                    own_crest_db=float(20.0 * np.log10(_peak + 1e-9) - 20.0 * np.log10(_rms + 1e-9)),
+                    ref_crest_db=0.0,
+                )
+            metas["transient"] = {"applied": True, "mode": str(transient_mode).lower()}
+        except Exception as _e:
+            metas["transient"] = {"applied": False, "error": str(_e)}
+
+    # ── §6. Perfil de sub-graves (20-250 Hz) ──────────────────────────────
+    if match_sub_bass:
+        try:
+            _sub_edges = [(20.0, 80.0), (80.0, 250.0)]
+            _own_2b = spectral_energy_at_bands(audio, sr, _sub_edges)
+            _ref_2b = spectral_energy_at_bands(ref_audio, ref_sr, _sub_edges)
+            audio, sub_meta = match_sub_bass_profile(
+                audio, sr,
+                own_sub_db=_own_2b[0], ref_sub_db=_ref_2b[0],
+                own_bass_db=_own_2b[1], ref_bass_db=_ref_2b[1],
+            )
+            metas["sub_bass"] = {"applied": True, **sub_meta}
+        except Exception as _e:
+            metas["sub_bass"] = {"applied": False, "error": str(_e)}
+
+    # ── §7. De-esser calibrado ────────────────────────────────────────────
+    if match_desser:
+        try:
+            src_sibilance = detect_sibilance(audio, sr)
+            _ref_sib = ref_sibilance if ref_sibilance is not None else detect_sibilance(ref_audio, ref_sr)
+            audio, desser_meta = match_desser_calibrated(
+                audio, sr,
+                src_sibilance=src_sibilance,
+                ref_sibilance=_ref_sib,
+                max_reduction_db=(3.0 if premium_vocal_protect else 5.0),
+            )
+            metas["desser"] = {"applied": True, **desser_meta}
+        except Exception as _e:
+            metas["desser"] = {"applied": False, "error": str(_e)}
+
+    # ── §7b. Carácter armónico / saturación calibrada ─────────────────────
+    if match_saturation:
+        try:
+            _own_char = own_harmonic_character or analyze_harmonic_character(audio, sr)
+            _ref_char = ref_harmonic_character or analyze_harmonic_character(ref_audio, ref_sr)
+            audio, saturation_meta = match_saturation_character(audio, sr, _own_char, _ref_char)
+            metas["saturation"] = {"applied": True, **saturation_meta}
+        except Exception as _e:
+            metas["saturation"] = {"applied": False, "error": str(_e)}
+
+    # ── Tanda B · item 7: tilt tonal del perfil premium ────────────────────
+    if str(premium_match_profile).lower() in ("bright", "warm"):
+        audio = apply_profile_tilt(audio, sr, premium_match_profile, amount_db=1.0)
+        metas["profile_tilt"] = {"applied": True, "profile": str(premium_match_profile)}
+
+    # ── Gain staging pre-loudness (−1 dBFS) ────────────────────────────────
+    _peak_pre = float(np.max(np.abs(audio)) + 1e-12)
+    if _peak_pre > 0.891:
+        audio = audio * (0.891 / _peak_pre)
+
+    # ── §8. Loudness (LUFS) ───────────────────────────────────────────────
+    loudness_gain_db = 0.0
+    if match_loudness or loudness_target_lufs is not None:
+        try:
+            if loudness_target_lufs is not None:
+                cur_lufs = measure_lufs_integrated(audio, sr)
+                _effective = float(min(float(loudness_target_lufs), max_target_lufs))
+                loudness_gain_db = float(np.clip(_effective - cur_lufs, -24.0, 24.0))
+                metas["loudness"] = {
+                    "mode": "fixed_target_lufs",
+                    "gain_db": round(loudness_gain_db, 2),
+                    "target_lufs": round(float(loudness_target_lufs), 2),
+                }
+            elif adaptive_loudness_weighting:
+                cur_loudness = measure_human_weighted_loudness(audio, sr, loudness_sensitivity_amount)
+                ref_loudness = measure_human_weighted_loudness(ref_audio, ref_sr, loudness_sensitivity_amount)
+                _raw = float(ref_loudness["perceived_lufs"] - cur_loudness["perceived_lufs"])
+                _projected = float(cur_loudness["standard_lufs"]) + _raw
+                _capped = _raw
+                if _projected > max_target_lufs:
+                    _capped = max_target_lufs - float(cur_loudness["standard_lufs"])
+                loudness_gain_db = float(np.clip(_capped, -24.0, 24.0))
+                metas["loudness"] = {
+                    "mode": "human_weighted_lufs",
+                    "gain_db": round(loudness_gain_db, 2),
+                    "capped": bool(_raw > loudness_gain_db + 0.01),
+                }
+            else:
+                cur_lufs = measure_lufs_integrated(audio, sr)
+                _ref_lufs_val = float(ref_lufs if ref_lufs is not None
+                                      else measure_lufs_integrated(ref_audio, ref_sr))
+                _effective = float(min(_ref_lufs_val, max_target_lufs))
+                loudness_gain_db = float(np.clip(_effective - cur_lufs, -24.0, 24.0))
+                metas["loudness"] = {
+                    "mode": "standard_lufs",
+                    "gain_db": round(loudness_gain_db, 2),
+                }
+            audio = audio * (10.0 ** (loudness_gain_db / 20.0))
+        except Exception as _e:
+            metas["loudness"] = {"applied": False, "error": str(_e)}
+
+    return audio, metas
 
 
 def process_audio(
