@@ -439,7 +439,13 @@ async def lifespan(app: FastAPI):
     logger.info("LGMDM Graceful shutdown complete")
 
 app = FastAPI(title="Audio Mastering API", version="7.0.1", lifespan=lifespan)
-FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "https://masteringstudio.duckdns.org").rstrip("/")
+# FIX (hallazgo al validar final.sh en producción): el default apuntaba al
+# dominio VIEJO masteringstudio.duckdns.org, que Caddy ya no sirve (el
+# handshake TLS falla — no hay cert para ese SNI). La topología real (ver
+# /etc/caddy/Caddyfile) es same-origin: pgraudio.duckdns.org sirve el
+# frontend y proxea /api/* a este backend. El valor puede seguir
+# sobreescribiéndose por env (FRONTEND_ORIGIN).
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "https://pgraudio.duckdns.org").rstrip("/")
 CORS_ORIGINS = [origin.strip().rstrip("/") for origin in os.getenv("CORS_ORIGINS", FRONTEND_ORIGIN).split(",") if origin.strip()]
 
 # FIX testing: si TESTING=1, desactivar el rate limiter (slowapi limita logins
