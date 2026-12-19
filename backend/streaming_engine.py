@@ -10,7 +10,17 @@ Optimizaciones de CPU:
 - FFT con N_FFT=1024 (antes 2048) — suficiente resolución para 32 bandas visuales
 - recommend_dynamic_eq cada 8s (antes 6s)
 - true_peak y mono_compat solo cada 8 chunks
+
+Nota sobre overlap y potencia de 2 (informe DSP agente 2): el
+DEFAULT_OVERLAP_SECONDS es contexto TEMPORAL para calentar los filtros IIR
+del chunk siguiente (sosfiltfilt corre por chunk sobre contexto+bloque), NO
+un overlap-add de FFT. Por eso ningún constraint de potencia de 2 aplica ni
+al tamaño de chunk ni al overlap — ambos pueden ser cualquier número de
+muestras. La única FFT del camino de métricas usa N_FFT=1024 fijo (2^10,
+ya potencia de 2), independiente del tamaño de chunk.
 """
+import time
+
 import numpy as np  # type: ignore
 
 try:
@@ -105,6 +115,21 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
 
     context = np.zeros((audio_2d.shape[0], overlap_samples), dtype=np.float32)
 
+    # FIX (informe DSP agente 2 — TODO de largo plazo resuelto): estado del
+    # limiter ENTRE chunks. El release del seguidor se reiniciaba en cada
+    # chunk (prev saltaba al target del primer sample) → un pico justo antes
+    # del borde dejaba la reducción a medias y el chunk siguiente arrancaba
+    # sin el trailing del release — un mini-escalón de nivel por chunk. Ahora
+    # la cadena recibe un dict de estado que `limiter()` muta in-place; el
+    # estado se captura `overlap_samples` ANTES del final (el chunk siguiente
+    # arranca exactamente ahí: su contexto re-procesa esa zona) y se siembra
+    # como prev inicial del siguiente chunk. Dict NUEVO por generador: el
+    # estado nunca cruza streams/tracks distintos.
+    chain_params = dict(chain_params)
+    chain_params["limiter_state"] = {
+        "capture_back_samples": overlap_samples,
+    } if overlap_samples > 0 else {}
+
     dynamic_eq_recommendation = None
     last_dynamic_eq_detect_time = -float(dynamic_eq_detect_seconds)
 
@@ -115,10 +140,16 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
     _fft_window = np.hanning(_FFT_SIZE).astype(np.float32)
     # Bandas log FFT — dependen solo de sr y _FFT_SIZE (constantes para todo el
     # stream). Se precomputan una vez fuera del loop, no por cada chunk.
+    # FIX (informe DSP agente 2): las MÁSCARAS de banda también son constantes
+    # por stream — antes se reconstruían 32 máscaras booleanas por chunk.
     freqs = np.fft.rfftfreq(_FFT_SIZE, 1.0 / sr)
     N_BANDS = 32
     edges = np.logspace(np.log10(20.0), np.log10(20000.0), N_BANDS + 1)
     freq_edges = [round(e, 1) for e in edges.tolist()]
+    band_masks = [(freqs >= edges[b]) & (freqs < edges[b + 1]) for b in range(N_BANDS)]
+    # Curva dB completa en log-frecuencia para interpolar bandas SIN bins
+    # (mismo enfoque que mastering._log_band_average_db — ver el fix abajo).
+    log_freqs = np.log10(np.maximum(freqs, 1e-6))
 
     for i in range(n_chunks):
         start = i * chunk_samples
@@ -133,8 +164,14 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
         else:
             combined = block
 
+        _t0 = time.perf_counter()
         processed, chain_meters = apply_mastering_chain(combined, sr, **chain_params)
         processed = np.asarray(processed, dtype=np.float32)
+        # Métrica de back-pressure (informe DSP agente 2): cuánto tardó el DSP
+        # de ESTE chunk. Junto con queue_depth (master_stream_to_pcm) permite
+        # diagnosticar en vivo si el stream consume más CPU de la que produce
+        # (underruns) o si el cliente va a remolque.
+        _chunk_ms = (time.perf_counter() - _t0) * 1000.0
 
         # Extraer el bloque útil (sin el overlap de contexto)
         if overlap_samples > 0 and processed.shape[-1] > overlap_samples:
@@ -221,11 +258,29 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
             else:
                 frame = np.pad(mono_fft, (_FFT_SIZE - len(mono_fft), 0))
             spectrum = np.abs(np.fft.rfft(frame * _fft_window))
+            # FIX (informe DSP agente 2): dos bugs heredados del path de
+            # análisis, ya documentados y corregidos en
+            # mastering._log_band_average_db:
+            # 1) Bandas sin bins → -180 dB. Con N_FFT=1024 el bin de FFT mide
+            #    sr/1024 (43 Hz @ 44.1k): las bandas log más graves (20-25,
+            #    25-32, 32-40 Hz) son más angostas que el bin y quedaban SIN
+            #    ningún bin adentro → valían 0.0 → 20·log10(1e-9) = -180 dB:
+            #    dientes de sierra en el extremo grave del espectro en vivo.
+            #    Ahora se interpolan en log-frecuencia desde los bins vecinos.
+            # 2) Promedio de MAGNITUD lineal → ahora promedia ENERGÍA (RMS de
+            #    magnitudes), igual que el path canónico, para que el espectro
+            #    en vivo y el de /spectrum midan lo mismo para el mismo audio.
+            mag_db_full = 20.0 * np.log10(spectrum + 1e-9)
             bands_db = []
             for b in range(N_BANDS):
-                mask = (freqs >= edges[b]) & (freqs < edges[b + 1])
-                val = float(np.mean(spectrum[mask])) if mask.any() else 0.0
-                bands_db.append(round(float(20.0 * np.log10(val + 1e-9)), 1))
+                mask = band_masks[b]
+                if mask.any():
+                    energy = float(np.sqrt(np.mean(spectrum[mask] ** 2)))
+                    val_db = 20.0 * np.log10(energy + 1e-9)
+                else:
+                    center = 0.5 * (edges[b] + edges[b + 1])
+                    val_db = float(np.interp(np.log10(max(center, 1e-6)), log_freqs, mag_db_full))
+                bands_db.append(round(val_db, 1))
             spectrum_data = {"bands_db": bands_db, "freq_edges": freq_edges}
         except Exception:
             spectrum_data = {}
@@ -258,6 +313,10 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
             "post_limiter":   chain_meters.get("post_limiter", {}),
             "spectrum": spectrum_data,
             "dynamic_eq_recommendation": dynamic_eq_recommendation,
+            # Back-pressure/salud del stream (informe DSP agente 2): el tiempo
+            # de DSP del chunk. queue_depth lo agrega master_stream_to_pcm
+            # desde la cola de prefetch. Envuelto en el evento "chunk" del WS.
+            "perf": {"chunk_ms": round(_chunk_ms, 1)},
         }
 
         context = block[:, -overlap_samples:] if overlap_samples > 0 else np.zeros((block.shape[0], 0), dtype=np.float32)
@@ -290,14 +349,19 @@ def master_stream_to_pcm(audio: np.ndarray, sr: int,
     def _to_pcm(processed: np.ndarray) -> bytes:
         block = processed.T if processed.ndim == 2 else processed
         # Soft-knee safety net (CC-2): avoids hard-clip fold-back aliasing on
-        # limiter overshoots at chunk boundaries, where the limiter's prev=1.0
-        # state resets per chunk (mastering.py:1534,1568 for the numpy limiter
-        # path, :834 for the numba-jitted path) and the first samples of each
-        # chunk pass unlimitted. Identity for |x| <= 0.98, gentle saturation
-        # above (asymptote to 1.0, no fold-back).
-        # TODO: proper long-term fix is to carry the limiter's `prev` state across
-        # chunks (refactor `limiter` to accept/return state). This soft-knee
-        # eliminates the fold-back aliasing in the meantime.
+        # inter-sample overshoots that survive per-chunk limiting.
+        # UPDATE (post-fix informe agente 1 + agente 2): el limiter ya NO
+        # arranca cada chunk con prev=1.0 — inicializa `prev` en el target
+        # instantáneo del primer sample (ig[0], ver mastering.limiter) Y,
+        # desde el fix de estado cross-chunk, el RELEASE se lleva entre
+        # chunks via `limiter_state` (iter_mastering_chunks crea el dict;
+        # el estado se captura `overlap_samples` antes del final, donde el
+        # chunk siguiente realmente arranca). El gap (b) del release quedó
+        # resuelto; queda (a): el lookahead del limiter no puede ver más
+        # allá del final del chunk (los últimos ~lookahead samples pierden
+        # protección de picos inter-sample) — este soft-knee lo sigue
+        # cubriendo. Identity for |x| <= 0.98, gentle saturation above
+        # (asymptote to 1.0, no fold-back).
         _KNEE = 0.98
         _abs_block = np.abs(block)
         clipped = np.sign(block) * np.where(
@@ -356,7 +420,17 @@ def master_stream_to_pcm(audio: np.ndarray, sr: int,
 
         while queue:
             # Yield el chunk más antiguo (ya procesado)
-            yield queue.popleft()
+            pcm, metrics = queue.popleft()
+            # Métrica de back-pressure (informe DSP agente 2): cuántos chunks
+            # ya procesados quedan en la cola de prefetch al entregar este.
+            # queue_depth sostenida en 0 = el consumidor va más lento que el
+            # DSP (o justo); sostenida en prefetch-1 = el DSP va a remolque
+            # (candidato a underrun). Se expone en el evento "chunk" del WS.
+            if isinstance(metrics, dict):
+                _perf = metrics.setdefault("perf", {})
+                _perf["queue_depth"] = len(queue)
+                _perf["prefetch"] = prefetch
+            yield pcm, metrics
             # Intentar agregar otro chunk al final de la cola
             try:
                 queue.append(next(gen))
