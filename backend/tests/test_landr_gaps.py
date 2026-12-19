@@ -117,6 +117,68 @@ def test_nr_preapplied_over_full_buffer_parity():
     assert rms < 0.005, f"NR chunk-local de regreso (rms={rms:.5f} — el pre-apply se rompió)"
 
 
+def test_tonal_balance_accumulates_converging_bands():
+    """FIX (ítem pendiente #1): el espectro Welch de tonal_balance se
+    ACUMULA entre chunks — las bandas del ÚLTIMO chunk convergen a las del
+    single-pass (el render final usa el espectro del track completo; con
+    chunks contiguos acumulados, el último chunk ya vió ~todo el material).
+
+    Antes: cada chunk analizaba su espectro local → bandas distintas por
+    chunk (117 Hz / 525 Hz / 193 Hz...) — el preview "flapeaba" EQ.
+    """
+    from mastering import apply_mastering_chain
+
+    rng = np.random.default_rng(2026)
+    t = np.arange(SR * 6) / SR
+    # Tono con resonancia artificial fija (para que auto_tonal_balance
+    # sugiera bandas estables) + ruido de relleno.
+    x = np.stack([
+        0.25 * rng.standard_normal(len(t)) + 0.35 * np.sin(2 * np.pi * 190 * t),
+        0.25 * rng.standard_normal(len(t)) + 0.35 * np.sin(2 * np.pi * 190 * t),
+    ]).astype(np.float32)
+
+    params = dict(tonal_balance_bypass=False)
+
+    _, m_single = apply_mastering_chain(x, SR, **params)
+    single_bands = m_single["tonal_balance"].get("suggested_bands", [])
+
+    bands_seq = []
+    for _, m in iter_mastering_chunks(x, SR, chunk_seconds=2.0,
+                                      detect_dynamic_eq=False, **params):
+        bands_seq.append(m["chain_meters"]["tonal_balance"].get("suggested_bands", []))
+
+    assert len(bands_seq) >= 2, "test necesita ≥2 chunks"
+    if not single_bands:
+        pytest.skip("semilla sin bandas sugeridas — invariantes no aplican")
+
+    # Invariante 1 — la banda DOMINANTE (la corrección musical principal)
+    # del último chunk es la del single-pass (freq y gain dentro de tol).
+    def dom(bands):
+        return max(bands, key=lambda b: abs(b["gain_db"]))
+    def freqs(bands):
+        return sorted(round(b["freq_hz"], 1) for b in bands)
+    dom_single, dom_last = dom(single_bands), dom(bands_seq[-1])
+    assert dom_last["freq_hz"] == dom_single["freq_hz"], (
+        f"banda dominante divergió: chunk={dom_last['freq_hz']} single={dom_single['freq_hz']}"
+    )
+    assert abs(dom_last["gain_db"] - dom_single["gain_db"]) <= 0.6, (
+        f"gain de la dominante: chunk={dom_last['gain_db']} single={dom_single['gain_db']}"
+    )
+
+    # Invariante 2 — SIN FLAPPING: los últimos dos chunks derivan el MISMO
+    # conjunto de frecuencias (antes cada chunk sugería bandas distintas:
+    # 117/525/193 Hz según el chunk — EQ inestable en el preview).
+    assert freqs(bands_seq[-1]) == freqs(bands_seq[-2]), (
+        f"flapping de bandas entre chunks: {freqs(bands_seq[-2])} → {freqs(bands_seq[-1])}"
+    )
+
+    # Nota honesta: la igualdad EXACTA con el single-pass no es alcanzable
+    # por diseño — el overlap leading+trailing se cuenta dos veces en el
+    # espectro acumulado (~50 ms por borde), lo que puede introducir/quitar
+    # bandas MARGINALES (≤ min_gain_db sobre el umbral). La dominante y la
+    # estabilidad son las invariantes que garantizan un preview usable.
+
+
 # ── #2: etapas de match del render final en el preview ──────────────────────
 
 def _ref_pair():

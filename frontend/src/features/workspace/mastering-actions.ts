@@ -116,6 +116,18 @@ document.getElementById('btnMaster')?.addEventListener('click', () => {
     showStatus('Elegí un archivo primero', 'error');
     return;
   }
+  // FIX (recomendación LANDR-gap #4, fase 1): si ya había un master de ESTE
+  // job (downloadUrl activo), este nuevo submit es "remastered" — el usuario
+  // cambió algo y volvió a masterizar. Best-effort, nunca bloquea.
+  if (state.downloadUrl) {
+    try {
+      const api = requireApi();
+      void api.client.post(`${api.apiBase()}/ai/feedback`, {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'remastered', source: 'master-button' }),
+      });
+    } catch { /* feedback best-effort */ }
+  }
   ui().clearResults?.();
   const paramsObj = collectMasterParamsObj();
   lg().params?.renderPreview?.(paramsObj, { onConfirm: submitMasterJob });
@@ -680,6 +692,15 @@ function startPolling(jobId: string): void {
               const dlUrl = state.downloadUrl || '';
               const filename = state.downloadFilename || (state.activeJobType === 'reference' ? 'reference-master.wav' : 'mastered.wav');
               await api.downloadAuthenticated(dlUrl + (window.currentTrackNameParam?.() || ''), { filename });
+              // FIX (recomendación LANDR-gap #4, fase 1): señal de feedback
+              // "accepted" — el usuario bajó el master propuesto tal cual.
+              // Silencioso: el feedback nunca interrumpe la descarga.
+              try {
+                void api.client.post(`${api.apiBase()}/ai/feedback`, {
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'accepted', source: 'download' }),
+                });
+              } catch { /* feedback best-effort */ }
             } catch (e) {
               ui().showToast?.((e as Error).message || 'No se pudo descargar el master.', 'error');
             } finally {

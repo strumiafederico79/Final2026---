@@ -63,6 +63,7 @@ try:
         create_audio_router,
         create_auth_router,
         create_dashboard_router,
+        create_delivery_router,
         create_info_router,
         create_jobs_router,
         create_library_router,
@@ -90,6 +91,7 @@ except ImportError:  # pragma: no cover - fallback for direct script execution
         create_audio_router,
         create_auth_router,
         create_dashboard_router,
+        create_delivery_router,
         create_info_router,
         create_jobs_router,
         create_library_router,
@@ -421,6 +423,28 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Preview cleanup inicial falló")
     _cleanup_task = asyncio.create_task(_preview_cleanup_loop())
+    # Recomendación LANDR-gap #7 — warm start del JIT de numba: la primera
+    # llamada a limiter()/compressor() compila sus kernels (~2-5 s); sin
+    # precalentar, el PRIMER master de un server recién arrancado paga ese
+    # tiempo de más (SLO de primer request). Se precalienta en un thread
+    # daemon con señales desechables de 0.1 s: no bloquea el arranque, y si
+    # numba no está disponible el ciclo simplemente no compila nada.
+    def _jit_warmstart():
+        try:
+            import numpy as _np
+            try:
+                from .mastering import compressor, limiter
+            except ImportError:
+                from mastering import compressor, limiter
+            _tiny = _np.zeros(4096, dtype=_np.float32) + 0.1
+            limiter(_tiny, 44100, ceiling=0.95, attack_ms=1.0, oversample=4)
+            limiter(_tiny, 44100, ceiling=0.95, oversample=1)
+            compressor(_tiny, 44100, threshold=0.5, ratio=2.0)
+            logger.info("JIT warm start: kernels de limiter/compresor precompilados")
+        except Exception as _e:
+            logger.debug("JIT warm start omitido (%s)", _e)
+    import threading as _threading
+    _threading.Thread(target=_jit_warmstart, name="jit-warmstart", daemon=True).start()
     yield
     _cleanup_task.cancel()
     # D-3: shutdown — esperar jobs activos (máx 30s) antes de morir
@@ -879,6 +903,11 @@ app.include_router(create_album_router(
     library_module=library,
     library_dir=LIBRARY_DIR,
     processed_dir=PROCESSED_DIR,
+    current_user_dependency=get_current_user,
+), dependencies=[Depends(get_current_user)])
+# Chequeo de entrega por plataforma (recomendación LANDR-gap #5): simulación
+# del normalizador de streaming sobre las métricas del master.
+app.include_router(create_delivery_router(
     current_user_dependency=get_current_user,
 ), dependencies=[Depends(get_current_user)])
 # dashboard mezcla un GET normal con un WebSocket — el WS no puede llevar

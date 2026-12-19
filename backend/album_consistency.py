@@ -145,6 +145,9 @@ def render_album_track(path: str, trim_db: float, needs_limiter: bool,
 
     Escribe WAV float (el dithering/formato de entrega lo decide el flujo de
     descarga del álbum) y devuelve la ruta + métricas reales post-proceso.
+    FIX (ítem pendiente #2): incluye render_id para el endpoint de descarga
+    del router (registro en memoria — los paths nunca salen al cliente como
+    interface de descarga).
     """
     import librosa
     import soundfile as sf
@@ -165,10 +168,12 @@ def render_album_track(path: str, trim_db: float, needs_limiter: bool,
 
     os.makedirs(output_dir, exist_ok=True)
     base = os.path.splitext(os.path.basename(path))[0]
-    out_path = os.path.join(output_dir, f"{base}_album_{uuid.uuid4().hex[:8]}.wav")
+    render_id = uuid.uuid4().hex[:12]
+    out_path = os.path.join(output_dir, f"{base}_album_{render_id}.wav")
     sf.write(out_path, out.T if out.ndim == 2 else out, sr, subtype="FLOAT")
 
     return {
+        "render_id": render_id,
         "name": base,
         "output_path": out_path,
         "lufs_after": round(float(measure_lufs_integrated(out, sr)), 2),

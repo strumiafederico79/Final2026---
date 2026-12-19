@@ -14,9 +14,11 @@ MAX_TRACKS_PER_REQUEST pistas (la medición con aggregate_metrics es rápida).
 from __future__ import annotations
 
 import logging
-from typing import List
+import os
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 try:
@@ -35,6 +37,31 @@ except ImportError:  # pragma: no cover - importación directa
     )
 
 logger = logging.getLogger(__name__)
+
+# FIX (ítem pendiente #2): registro en memoria de los renders del álbum para
+# el endpoint de descarga. {render_id: path} — sólo paths que ESTE proceso
+# creó (render_album_track); el cliente nunca manda paths. FIFO con tope.
+import threading as _threading
+
+_RENDER_REGISTRY: dict = {}
+_RENDER_REGISTRY_LOCK = _threading.Lock()
+_RENDER_REGISTRY_MAX = 256
+
+
+def _register_render(render_id: str, path: str) -> None:
+    with _RENDER_REGISTRY_LOCK:
+        while len(_RENDER_REGISTRY) >= _RENDER_REGISTRY_MAX:
+            _RENDER_REGISTRY.pop(next(iter(_RENDER_REGISTRY)))
+        _RENDER_REGISTRY[render_id] = path
+
+
+def get_render_path(render_id: str) -> Optional[str]:
+    """Path del render de álbum si existe y el archivo sigue en disco."""
+    with _RENDER_REGISTRY_LOCK:
+        p = _RENDER_REGISTRY.get(str(render_id))
+    if p and os.path.isfile(p):
+        return p
+    return None
 
 
 class AlbumConsistencyRequest(BaseModel):
@@ -78,7 +105,7 @@ def create_album_router(*, library_module, library_dir: str,
         try:
             # CPU-bound (librosa + LUFS) → threadpool para no bloquear el loop.
             from fastapi.concurrency import run_in_threadpool
-            return await run_in_threadpool(
+            result = await run_in_threadpool(
                 album_consistency,
                 paths,
                 apply=payload.apply,
@@ -92,5 +119,33 @@ def create_album_router(*, library_module, library_dir: str,
         except Exception as exc:
             logger.exception("album/consistency falló")
             raise HTTPException(500, "Consistencia de álbum: operación no completada") from exc
+
+        # FIX (ítem pendiente #2): registrar los renders para el endpoint de
+        # descarga (el cliente sólo ve render_id + download_url, nunca paths).
+        if result.get("applied"):
+            for r in result.get("render", {}).get("tracks", []):
+                r["download_url"] = f"/album/download/{r.get('render_id', '')}"
+                _register_render(str(r.get("render_id", "")), str(r.get("output_path", "")))
+
+        return result
+
+    @router.get("/album/download/{render_id}", tags=["Álbum"])
+    async def album_download(
+        render_id: str,
+        current_user: dict = Depends(current_user_dependency),
+    ):
+        """Descarga un render de álbum por su render_id (registro en memoria).
+
+        El id sólo existe si ESTE proceso creó el archivo (apply=true) — no
+        hay forma de pedir paths arbitrarios del servidor.
+        """
+        path = get_render_path(render_id)
+        if path is None:
+            raise HTTPException(404, "Render de álbum no encontrado (¿reinició el servidor o expiró el registro?)")
+        return FileResponse(
+            path,
+            media_type="audio/wav",
+            filename=os.path.basename(path),
+        )
 
     return router

@@ -153,9 +153,18 @@ def iter_mastering_chunks(audio: np.ndarray, sr: int,
     #
     # tonal_balance NO se pre-aplica: analiza el audio DENTRO de la cadena
     # (post-comp), no el material crudo — pre-aplicarla sobre el audio raw
-    # la ubicaría en la posición equivocada. Sigue chunk-local por diseño;
-    # su paridad total requiere estado espectral acumulativo entre chunks
-    # (follow-up documentado en el test).
+    # la ubicaría en la posición equivocada. En su lugar, su estado de
+    # espectro Welch se ACUMULA entre chunks (ver auto_tonal_balance):
+    # cada chunk deriva bandas del material visto hasta acá — convergen
+    # monótonamente a las del render final en vez de flapear por chunk.
+    if chain_params.get("tonal_balance_bypass") is False:
+        chain_params["tonal_balance_state"] = {}
+
+    # NR (etapa 0 de la cadena): pre-aplicada UNA vez sobre el buffer
+    # completo — cada chunk re-estimaba su perfil de ruido LOCAL (la cabeza
+    # de los chunks 2..N es música, no ruido). Con nr_bypass=True en los
+    # chunks ya no se repite. La aproximación restante es material (crop vs
+    # track completo) — inherente al preview, documentada en test_parity_golden.
     if chain_params.get("nr_bypass") is False:
         try:
             from mastering import noise_reduction as _nr

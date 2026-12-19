@@ -39,7 +39,9 @@ interface AlbumPlan {
 
 interface AlbumRenderTrack {
   name: string;
+  render_id?: string;
   output_path: string;
+  download_url?: string;
   lufs_after: number;
   true_peak_after_dbfs: number;
   limited: boolean;
@@ -87,11 +89,12 @@ function renderAlbumReport(el: HTMLElement, data: AlbumResponse, ids: string[]):
     ? `<div style="margin-top:.5rem;font-size:.8rem;">
         <div style="opacity:.75;margin-bottom:.25rem;">Archivos nivelados generados:</div>
         ${data.render.tracks.map((r) => `
-          <div class="library-row" style="padding:.2rem .4rem;font-family:monospace;font-size:.75rem;">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(r.output_path)}">${escapeHtml(r.name)}</span>
+          <div class="library-row" style="padding:.2rem .4rem;font-family:monospace;font-size:.75rem;align-items:center;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(r.name)}">${escapeHtml(r.name)}</span>
             <span style="opacity:.75;margin-left:auto;white-space:nowrap;">${r.lufs_after.toFixed(1)} LUFS${r.limited ? ' · limitado' : ''}</span>
+            ${r.download_url ? `<button class="btn" type="button" data-dl-url="${escapeHtml(r.download_url)}" data-dl-name="${escapeHtml(r.name)}.wav" style="font-size:.7rem;padding:.1rem .5rem;margin-left:.4rem;">⬇</button>` : ''}
           </div>`).join('')}
-        <div style="opacity:.6;margin-top:.25rem;">Spread final: ${data.render.lufs_spread_after_db.toFixed(1)} LU · los archivos quedan en el directorio de procesados del servidor.</div>
+        <div style="opacity:.6;margin-top:.25rem;">Spread final: ${data.render.lufs_spread_after_db.toFixed(1)} LU</div>
       </div>`
     : '';
 
@@ -118,6 +121,24 @@ function renderAlbumReport(el: HTMLElement, data: AlbumResponse, ids: string[]):
     </div>`;
 
   el.querySelector('#albumCloseBtn')?.addEventListener('click', () => { el.remove(); });
+  // FIX (ítem pendiente #2): botones de descarga por render (download_url del
+  // backend = /album/download/{render_id}, autenticado por api.downloadAuthenticated).
+  el.querySelectorAll<HTMLButtonElement>('[data-dl-url]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const url = b.dataset.dlUrl || '';
+      const name = b.dataset.dlName || 'album-track.wav';
+      const api2 = lgmdm().api;
+      if (!api2?.apiBase || typeof api2.downloadAuthenticated !== 'function') {
+        console.debug('[album-panel] api bridge no disponible para descarga');
+        return;
+      }
+      try {
+        void api2.downloadAuthenticated(`${api2.apiBase()}${url}`, { filename: name });
+      } catch (e) {
+        console.debug('[album-panel] descarga falló:', e);
+      }
+    });
+  });
   if (!data.applied) {
     el.querySelector('#albumApplyBtn')?.addEventListener('click', () => {
       void runAlbumConsistency(ids, true);

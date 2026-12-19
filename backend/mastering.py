@@ -2252,7 +2252,8 @@ def auto_tonal_balance(audio: np.ndarray, sr: int,
                        max_cut_db: float = -4.5,
                        max_eq_bands: int = 6,
                        min_gain_db: float = 0.4,
-                       savgol_window_frac: float = 0.12) -> dict:
+                       savgol_window_frac: float = 0.12,
+                       spectrum_state: Optional[dict] = None) -> dict:
     """EQ inteligente de balance tonal SIN necesidad de un track de
     referencia externo. Mide el espectro promediado del track, extrae su
     FORMA macro con un filtro Savitzky-Golay (ajusta un polinomio local por
@@ -2273,7 +2274,25 @@ def auto_tonal_balance(audio: np.ndarray, sr: int,
     """
     mono = audio.mean(axis=0) if audio.ndim == 2 else audio
     n_fft = 8192
-    mag = _averaged_magnitude_spectrum(mono, n_fft)
+    if spectrum_state is not None:
+        # FIX (recomendación LANDR-gap #1 — tonal acumulativo): acumular el
+        # PSD del chunk (ponderado por sus frames de Welch) y derivar las
+        # bandas del espectro del material VISTO HASTA ACÁ. Con chunks
+        # contiguos esto ES el Welch del buffer completo (psd_total =
+        # Σ psd_i·n_i / Σ n_i) — las bandas convergen monótonamente a las
+        # del render final y dejan de flapear por chunk. El material es el
+        # audio IN-CHAIN (post-comp), igual que en el render final.
+        psd, n_seg = _welch_psd_and_frames(mono, n_fft)
+        prev_sum = spectrum_state.get('psd_sum')
+        if prev_sum is None or np.shape(prev_sum) != np.shape(psd):
+            spectrum_state['psd_sum'] = psd * n_seg
+        else:
+            spectrum_state['psd_sum'] = prev_sum + psd * n_seg
+        spectrum_state['n_frames'] = int(spectrum_state.get('n_frames', 0)) + int(n_seg)
+        mag = np.sqrt(np.maximum(
+            spectrum_state['psd_sum'] / max(int(spectrum_state['n_frames']), 1), 0.0))
+    else:
+        mag = _averaged_magnitude_spectrum(mono, n_fft)
     freqs = np.fft.rfftfreq(n_fft, d=1.0 / sr)
 
     nyquist = sr / 2.0
@@ -2828,6 +2847,38 @@ def stereo_enhancer(audio: np.ndarray, sr: int,
         side = np.concatenate([np.zeros(delay_samples), side])[:len(side)]
     highs = np.stack([mid + side, mid - side])
     return bass + highs
+
+def _welch_psd_and_frames(mono: np.ndarray, n_fft: int, max_frames: int = 2000) -> tuple:
+    """(psd_media, n_segments) con la MISMA convención que
+    _averaged_magnitude_spectrum (welch hann 75% overlap, scaling="spectrum",
+    detrend=False; buffers más cortos que n_fft → un frame interpolado).
+
+    FIX (recomendación LANDR-gap #1 — tonal acumulativo): separar el PSD del
+    conteo de frames permite ACUMULAR espectros entre chunks de streaming
+    (psd_total = Σ psd_i·n_i / Σ n_i — exactamente el Welch del buffer
+    completo cuando los chunks son contiguos).
+    """
+    n = len(mono)
+    nperseg = int(min(n_fft, max(8, n)))
+    if n <= nperseg:
+        window = np.hanning(nperseg)
+        frame = np.zeros(nperseg)
+        frame[:n] = mono[:n]
+        mag = np.abs(np.fft.rfft(frame * window))
+        if nperseg < n_fft:
+            target_len = n_fft // 2 + 1
+            mag = np.interp(np.linspace(0, 1, target_len), np.linspace(0, 1, len(mag)), mag)
+        return mag ** 2, 1  # psd = mag² (la sqrt la aplica el caller)
+    hop = max(1, nperseg // 4)
+    n_segments = (n - nperseg) // hop + 1
+    if n_segments > max_frames:
+        hop = max(nperseg // 4, (n - nperseg) // max_frames + 1)
+    noverlap = max(0, nperseg - hop)
+    _freqs, psd = welch(mono, fs=1.0, window="hann", nperseg=nperseg,
+                        noverlap=noverlap, scaling="spectrum", detrend=False,
+                        average="mean")
+    return psd, int(n_segments)
+
 
 def _averaged_magnitude_spectrum(mono: np.ndarray, n_fft: int, max_frames: int = 2000) -> np.ndarray:
     """Espectro de magnitud promediado (método de Welch) sobre TODA la señal,
@@ -4177,6 +4228,13 @@ def apply_mastering_chain(
     eq5_freq: float = 200.0,  eq5_gain: float = 0.0, eq5_q: float = 1.0,
     eq6_freq: float = 1000.0, eq6_gain: float = 0.0, eq6_q: float = 1.0,
     tonal_balance_bypass: bool = True,
+    # FIX (recomendación LANDR-gap #1 — tonal acumulativo): estado de
+    # espectro Welch compartido entre chunks CONTIGUOS de un mismo stream
+    # (lo crea iter_mastering_chunks; mutado in-place por auto_tonal_balance).
+    # Cada chunk deriva sus bandas del espectro ACUMULADO de todos los
+    # vistos — convergen a las del render final en vez de flapear. None =
+    # analizar sólo el buffer recibido (render final / análisis suelto).
+    tonal_balance_state: Optional[dict] = None,
     tonal_balance_amount: float = 1.0,
     tonal_balance_max_boost_db: float = 3.5,
     tonal_balance_max_cut_db: float = -4.5,
@@ -4493,6 +4551,7 @@ def apply_mastering_chain(
             max_boost_db=tonal_balance_max_boost_db,
             max_cut_db=tonal_balance_max_cut_db,
             max_eq_bands=int(tonal_balance_max_bands),
+            spectrum_state=tonal_balance_state,
         )
         audio = apply_tonal_balance(audio, sr, tb_result["eq_bands"],
                                     amount=tonal_balance_amount,

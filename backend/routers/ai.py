@@ -224,4 +224,46 @@ def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source
             "poll_url": f"/job/{job_id}",
         }
 
+    # FIX (recomendación LANDR-gap #4, fase 1 — datos): registro de feedback
+    # del asistente. 'accepted' cuando el usuario descarga el master
+    # propuesto tal cual, 'remastered'/'regenerated' cuando no. Este dataset
+    # (features → params → veredicto) es la base del futuro ranker entrenado.
+    try:
+        from typing import Optional as _Optional
+
+        from fastapi import Depends as _Depends
+        from pydantic import BaseModel as _BaseModel
+        from pydantic import Field as _Field
+
+        class _FeedbackRequest(_BaseModel):
+            action: str = _Field(..., description="accepted | remastered | regenerated")
+            analysis_features: _Optional[dict] = None
+            applied_params: _Optional[dict] = None
+            source: str = "assistant"
+
+        try:
+            from ..feedback_store import VALID_ACTIONS, feedback_stats, record_feedback
+        except ImportError:
+            from feedback_store import VALID_ACTIONS, feedback_stats, record_feedback
+
+        @router.post("/ai/feedback", tags=["Asistente IA"])
+        async def ai_feedback(
+            payload: _FeedbackRequest,
+            current_user: dict = _Depends(current_user_dependency),
+        ):
+            ok = record_feedback(
+                payload.action,
+                analysis_features=payload.analysis_features,
+                applied_params=payload.applied_params,
+                user_email=str(current_user.get("email") or "") or None,
+                source=payload.source,
+            )
+            return {"recorded": ok, "actions": VALID_ACTIONS, "stats": feedback_stats()}
+
+        @router.get("/ai/feedback/stats", tags=["Asistente IA"])
+        async def ai_feedback_stats(current_user: dict = _Depends(current_user_dependency)):
+            return feedback_stats()
+    except Exception:
+        logger.exception("No se pudo registrar el endpoint de feedback")
+
     return router
