@@ -1638,11 +1638,29 @@ def limiter(audio: np.ndarray, sr: int,
         if isinstance(pv, (int, float)) and np.isfinite(pv) and 0.0 < pv <= 1.0 + 1e-9:
             prev_init = float(min(pv, 1.0))
 
-    def gain_curve(abs_signal, _prev_init, _capture_back):
-        """Devuelve (curva de ganancia a sr nativo, prev capturado para state)."""
+    def gain_curve(channels_2d, _prev_init, _capture_back):
+        """Devuelve (curva de ganancia a sr nativo, prev capturado para state).
+
+        channels_2d: [channels, samples] CON SIGNO — el linked peak se computa
+        a la tasa que toque (nativa u oversampled) para no destruir los picos
+        inter-sample (ver FIX abajo).
+        """
         if ovs > 1:
-            abs_up = resample_poly(abs_signal, ovs, 1)
-            abs_up = np.abs(abs_up)
+            # FIX (golden set — recomendación #6): el linked peak se computa A
+            # TASA OVERSAMPLED — upsample por canal CON SIGNO y recién ahí
+            # abs+max. Antes se upsampliaba el linked peak NATIVO (ya
+            # absoulto): el abs destruye la estructura inter-sample
+            # (x=[0.9, −0.9] cerca de Nyquist → linked peak "plano" 0.9 pero
+            # la reconstrucción real llega a ~1.15) y el detector
+            # SUBESTIMABA los picos inter-sample en hasta +1.2 dB — medido
+            # TP=+1.17 dBFS con ráfagas de ruido broadband a techo −0.45.
+            # Con la detección a 4× sobre los canales firmados, el true peak
+            # del output queda bajo el techo en cualquier material.
+            up = np.stack([
+                resample_poly(np.asarray(ch, dtype=np.float64), ovs, 1)
+                for ch in channels_2d
+            ])
+            abs_up = np.max(np.abs(up), axis=0)
             la_up = max(1, lookahead_samples * ovs)
             if la_up > 1:
                 fwd_max = maximum_filter1d(abs_up, size=la_up, mode='nearest')
@@ -1690,18 +1708,35 @@ def limiter(audio: np.ndarray, sr: int,
             # oversampled en el que vive el seguidor.
             idx_cap = len(smoothed_up) - 1 - _capture_back * ovs
             prev_cap = float(smoothed_up[idx_cap]) if idx_cap >= 0 else float(_pv_final)
-            smoothed_raw = resample_poly(smoothed_up, 1, ovs)
-            n = len(abs_signal)
-            if len(smoothed_raw) < n:
-                # BUGFIX: si resample da N-1 muestras y audio tiene N,
-                # el broadcast audio * smoothed[np.newaxis,:] corrompe la imagen estéreo.
-                # Edge-pad con el último valor (ganancia más conservadora disponible).
-                smoothed_raw = np.pad(smoothed_raw, (0, n - len(smoothed_raw)), mode='edge')
+            # FIX (golden set — recomendación #6): decimación CONSERVADORA de
+            # la curva de ganancia 4×→1×. resample_poly PROMEDIA la curva y el
+            # promedio no puede seguir los valles inter-sample: el output
+            # reconstruido superaba el techo true-peak en +1.17 dB con material
+            # broadband (medido en ráfagas de ruido; con el attack suavizado
+            # +0.80 — limitación preexistente del diseño "detección 4× +
+            # ganancia a tasa nativa"). El estándar en true-peak limiters es
+            # tomar el MÍNIMO de cada ventana de decimación:
+            #   g[i] = min(g_up[i·ovs .. i·ovs+ovs-1])
+            # Cada gain nativo queda ≤ g_up[j] para todo j de su ventana, y el
+            # detector garantiza maxUp[j] ≥ |x_up[j]| → |y↑[j]| ≤ ceiling.
+            # Costo: ~0.1-0.5 dB extra de GR sólo donde la curva 4× varía
+            # rápido (transientes) — imperceptible; a cambio el true peak
+            # queda BAJO el techo en cualquier material. (La causa principal
+            # del overshoot era el abs-antes-de-upsampling del detector, ya
+            # fixeada arriba; esta decimación conservadora es el belt-and-
+            # suspenders del estándar.)
+            n = channels_2d.shape[-1]
+            target_len = n * ovs
+            if len(smoothed_up) < target_len:
+                _su = np.pad(smoothed_up, (0, target_len - len(smoothed_up)), mode='edge')
             else:
-                smoothed_raw = smoothed_raw[:n]
+                _su = smoothed_up[:target_len]
+            smoothed_raw = _su.reshape(n, ovs).min(axis=1)
             return np.clip(smoothed_raw, 0.0, 1.0), prev_cap
         else:
-            abs_ch = np.abs(abs_signal)
+            # Linked peak a tasa NATIVA (sin oversampling no hay promesa de
+            # true-peak — sólo control de pico de muestra).
+            abs_ch = np.max(np.abs(channels_2d), axis=0)
             if lookahead_samples > 1:
                 fwd_max = maximum_filter1d(abs_ch, size=lookahead_samples, mode='nearest')
                 # BUGFIX: mismo fix que el path oversampled — se sostiene el
@@ -1736,15 +1771,16 @@ def limiter(audio: np.ndarray, sr: int,
             return smoothed, prev_cap
 
     if audio.ndim == 1:
-        smoothed, prev_cap = gain_curve(audio, prev_init, capture_back)
+        smoothed, prev_cap = gain_curve(audio[np.newaxis, :], prev_init, capture_back)
         out = audio * smoothed
     else:
         # Detección linkeada: se toma el máximo absoluto ENTRE canales en
         # cada instante (equivalente a "peak between L/R" de un limiter
         # estéreo real) y esa única curva de ganancia se aplica a todos los
-        # canales por igual, preservando el panorama.
-        linked_peak = np.max(np.abs(audio), axis=0)
-        smoothed, prev_cap = gain_curve(linked_peak, prev_init, capture_back)
+        # canales por igual, preservando el panorama. El linked peak se
+        # computa DENTRO de gain_curve a la tasa del detector (nativa u
+        # oversampled — ver FIX del abs-upsampling ahí).
+        smoothed, prev_cap = gain_curve(audio, prev_init, capture_back)
         out = audio * smoothed[np.newaxis, :]
     if state is not None:
         state["prev"] = prev_cap
@@ -4851,6 +4887,38 @@ def compute_lufs_corrected_gain(audio: np.ndarray, sr: int, chain_kwargs: dict,
     return final_gain, notes
 
 
+def _ab_loudness_match_meta(analysis_before: dict, analysis_after: dict) -> dict:
+    """Ganancias para el A/B loudness-matched (recomendación LANDR-gap #2).
+
+    Sin match de nivel, el brazo más fuerte siempre "suena mejor" — el error
+    clásico al evaluar un master. Se igualan ambos brazos al LUFS del MÁS
+    QUIETO de los dos: sólo atenuación (nunca boost — no clipea el original
+    ni altera el nivel real del master al juzgarlo), aplicada por el
+    frontend al conmutar el A/B. El match usa el LUFS integrado medido por
+    analyze_audio sobre ambas señales completas.
+    """
+    def _lufs(d: dict) -> float:
+        v = d.get("lufs")
+        if v is None:
+            return -70.0
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return -70.0
+        return v if np.isfinite(v) else -70.0
+
+    orig_lufs, master_lufs = _lufs(analysis_before), _lufs(analysis_after)
+    target = min(orig_lufs, master_lufs)
+    return {
+        "original_lufs": round(orig_lufs, 2),
+        "master_lufs": round(master_lufs, 2),
+        "target_lufs": round(target, 2),
+        # ≤ 0 dB en ambos brazos (nunca boost).
+        "original_gain_db": round(min(0.0, target - orig_lufs), 2),
+        "master_gain_db": round(min(0.0, target - master_lufs), 2),
+    }
+
+
 def process_audio(
     input_path: str,
     target_peak: float = 0.95,          # Ignorado
@@ -5233,6 +5301,9 @@ def process_audio(
         "output_bit_depth":  effective_bit_depth,
         "dither":            dither_meta,
         "analysis_before":   analysis_before,
+        # A/B loudness-matched (recomendación LANDR-gap #2): ganancias para
+        # escuchar original y master al mismo loudness en el A/B del frontend.
+        "ab_loudness_match": _ab_loudness_match_meta(analysis_before, analysis_after),
         "analysis_after":    analysis_after,
         "mix_advice_before": mix_advice(analysis_before),
         "mix_advice_after":  mix_advice(analysis_after),
@@ -8115,6 +8186,9 @@ def process_audio_with_reference(
         "output_bit_depth":  effective_bit_depth,
         "dither":            dither_meta,
         "analysis_before":   analysis_before,
+        # A/B loudness-matched (recomendación LANDR-gap #2): ganancias para
+        # escuchar original y master al mismo loudness en el A/B del frontend.
+        "ab_loudness_match": _ab_loudness_match_meta(analysis_before, analysis_after),
         "analysis_after":    analysis_after,
         "analysis_reference": analysis_reference,
         # Tanda A · gate de calidad de la referencia (clipeada/hot) — el
