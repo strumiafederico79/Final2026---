@@ -5,6 +5,7 @@ import os
 import re
 import time
 import uuid
+from typing import Optional
 
 import librosa
 import numpy as np
@@ -52,6 +53,16 @@ class AiChatMessage(BaseModel):
     content: str
 
 
+class AiFeedbackRequest(BaseModel):
+    """FIX (bug de producción): modelo a nivel de módulo — los modelos
+    Pydantic anidados en funciones crean ForwardRefs que rompen
+    /openapi.json. Ver create_ai_router."""
+    action: str = Field(..., description="accepted | remastered | regenerated")
+    analysis_features: Optional[dict] = None
+    applied_params: Optional[dict] = None
+    source: str = "assistant"
+
+
 class AiChatRequest(BaseModel):
     message: str
     history: list[AiChatMessage] = Field(default_factory=list)
@@ -74,6 +85,16 @@ def _fix_ai_decision_params(decision: dict) -> dict:
 
 def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source, validate_audio_file, jobs, logger, run_mastering_job, current_user_dependency, limiter) -> APIRouter:
     router = APIRouter()
+
+    # FIX (bug de producción hallado al verificar /openapi.json): el modelo
+    # Pydantic de feedback definido DENTRO de la función creaba un ForwardRef
+    # que FastAPI no puede resolver al armar el schema OpenAPI → /openapi.json
+    # y /docs devolvían 500. Los modelos de request viven a nivel de módulo
+    # (ver AiFeedbackRequest abajo del todo), igual que AiChatRequest.
+    try:
+        from ..feedback_store import VALID_ACTIONS, feedback_stats, record_feedback
+    except ImportError:
+        from feedback_store import VALID_ACTIONS, feedback_stats, record_feedback
 
     @router.get("/ai/status", tags=["Asistente IA"])
     async def ai_status():
@@ -228,42 +249,27 @@ def create_ai_router(*, upload_dir: str, read_and_validate, resolve_input_source
     # del asistente. 'accepted' cuando el usuario descarga el master
     # propuesto tal cual, 'remastered'/'regenerated' cuando no. Este dataset
     # (features → params → veredicto) es la base del futuro ranker entrenado.
-    try:
-        from typing import Optional as _Optional
+    # FIX (bug de producción hallado al verificar /openapi.json): el modelo
+    # Pydantic definido DENTRO de la función creaba un ForwardRef que FastAPI
+    # no puede resolver al armar el schema → /openapi.json y /docs daban 500.
+    # AiFeedbackRequest vive a nivel de módulo (ver abajo), igual que
+    # AiChatRequest.
+    @router.post("/ai/feedback", tags=["Asistente IA"])
+    async def ai_feedback(
+        payload: AiFeedbackRequest,
+        current_user: dict = Depends(current_user_dependency),
+    ):
+        ok = record_feedback(
+            payload.action,
+            analysis_features=payload.analysis_features,
+            applied_params=payload.applied_params,
+            user_email=str(current_user.get("email") or "") or None,
+            source=payload.source,
+        )
+        return {"recorded": ok, "actions": VALID_ACTIONS, "stats": feedback_stats()}
 
-        from fastapi import Depends as _Depends
-        from pydantic import BaseModel as _BaseModel
-        from pydantic import Field as _Field
-
-        class _FeedbackRequest(_BaseModel):
-            action: str = _Field(..., description="accepted | remastered | regenerated")
-            analysis_features: _Optional[dict] = None
-            applied_params: _Optional[dict] = None
-            source: str = "assistant"
-
-        try:
-            from ..feedback_store import VALID_ACTIONS, feedback_stats, record_feedback
-        except ImportError:
-            from feedback_store import VALID_ACTIONS, feedback_stats, record_feedback
-
-        @router.post("/ai/feedback", tags=["Asistente IA"])
-        async def ai_feedback(
-            payload: _FeedbackRequest,
-            current_user: dict = _Depends(current_user_dependency),
-        ):
-            ok = record_feedback(
-                payload.action,
-                analysis_features=payload.analysis_features,
-                applied_params=payload.applied_params,
-                user_email=str(current_user.get("email") or "") or None,
-                source=payload.source,
-            )
-            return {"recorded": ok, "actions": VALID_ACTIONS, "stats": feedback_stats()}
-
-        @router.get("/ai/feedback/stats", tags=["Asistente IA"])
-        async def ai_feedback_stats(current_user: dict = _Depends(current_user_dependency)):
-            return feedback_stats()
-    except Exception:
-        logger.exception("No se pudo registrar el endpoint de feedback")
+    @router.get("/ai/feedback/stats", tags=["Asistente IA"])
+    async def ai_feedback_stats(current_user: dict = Depends(current_user_dependency)):
+        return feedback_stats()
 
     return router
