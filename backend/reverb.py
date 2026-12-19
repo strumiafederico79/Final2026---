@@ -186,8 +186,22 @@ def apply_convolution_reverb(
     else:
         audio_to_process = audio.reshape(1, -1)
 
-    # Escalar IR por room_size
-    ir_scaled = ir * room_size
+    # FIX (informe DSP): antes `ir_scaled = ir * room_size` seguido de la
+    # renormalización de pico era un NO-OP exacto (la normalización cancelaba
+    # el escalar) → el knob de room_size no hacía NADA sobre el reverb real.
+    # Ahora room_size escala el RT60 LINEALMENTE estirando el IR en tiempo
+    # con un resample racional (Fraction con denominador acotado para
+    # mantener el costo de resample_poly bajo): room_size=2 duplica la cola,
+    # 0.5 la divide a la mitad. El estiramiento preserva la envolvente de
+    # decaimiento (RT60 escala con la duración) y el color espectral
+    # aproximadamente (los delays de los combs se agrandan junto con la IR).
+    ir_scaled = ir
+    rs = float(np.clip(float(room_size), 0.05, 8.0))
+    if abs(rs - 1.0) > 1e-3 and ir.size > 8:
+        from fractions import Fraction
+        frac = Fraction(rs).limit_denominator(64)
+        ir_scaled = signal.resample_poly(ir, frac.numerator, frac.denominator)
+    ir_scaled = np.asarray(ir_scaled, dtype=np.float32)
     ir_scaled = ir_scaled / (np.max(np.abs(ir_scaled)) + 1e-8)
 
     # Pre-delay
@@ -207,15 +221,16 @@ def apply_convolution_reverb(
         dry = audio_to_process[ch]
         wet = signal.fftconvolve(dry, ir_scaled, mode='full')[:len(dry)]
 
-        # Normalizar wet al nivel del dry. Antes se normalizaba al pico
-        # absoluto 1.0, lo que hacía que el wet dominara la mezcla para drys
-        # tranquilos (wet pico 1.0 >> dry pico). Ahora el pico del wet matchea
-        # el pico del dry, así wet_amount controla la proporción wet/dry de
-        # forma independiente del nivel del dry (fix CC-2).
-        wet_max = np.max(np.abs(wet))
-        if wet_max > 1e-6:
-            dry_peak = np.max(np.abs(dry))
-            wet = wet * (dry_peak / wet_max)
+        # FIX (informe DSP): se igualaba el PICO del wet al pico del dry → la
+        # proporción percibida wet/dry dependía del crest factor (un dry
+        # transiente de pico alto y RMS bajo dejaba el reverb inaudible a
+        # wet_amount bajos; un dry comprimido quedaba inundado). Igualar por
+        # RMS (energía) hace que wet_amount sea ~lineal en loudness percibida:
+        # 0.5 ≈ mitad de la energía del dry y mitad del reverb.
+        wet_rms = float(np.sqrt(np.mean(wet ** 2))) if wet.size else 0.0
+        if wet_rms > 1e-9:
+            dry_rms = float(np.sqrt(np.mean(dry ** 2)))
+            wet = wet * (dry_rms / wet_rms)
 
         # Mix
         output[ch] = (1.0 - wet_amount) * dry + wet_amount * wet

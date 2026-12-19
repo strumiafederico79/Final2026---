@@ -727,7 +727,27 @@ def phantom_sub_bass(
             # Ahora: sintetizamos cada armónico h con fase CONTINUA (U-8).
             sub_mag = np.abs(sub_spectrum)
             sub_bin_max = int(np.argmax(sub_mag[1:])) + 1  # ignore DC
-            f0_hz = float(sub_bin_max * sr / n_fft) if sub_bin_max > 0 else 0.0
+            if sub_bin_max > 0:
+                f0_hz = float(sub_bin_max * sr / n_fft)
+                # FIX (informe DSP): interpolación parabólica en log-magnitud
+                # alrededor del pico → f0 sub-bin. Con n_fft=4096 cada bin son
+                # sr/4096 Hz (11.7 Hz @ 48 kHz): en sub-bass (30–90 Hz) el
+                # argmax puro tiene un error de hasta ±medio bin (~6 Hz), que
+                # hace que f0 salte entre bins vecinos de frame a frame y el
+                # avance de `running_phase` (U-8) pierda continuidad. La
+                # parábola sobre 20·log10|X| (los picos de FFT de un seno
+                # ventanaado tienen forma ~gaussiana en dB cerca del máximo)
+                # reduce el error a ≪1 Hz y estabiliza la fase.
+                if 1 <= sub_bin_max < len(sub_mag) - 1:
+                    lm = np.log(sub_mag[[sub_bin_max - 1, sub_bin_max, sub_bin_max + 1]] + 1e-12)
+                    denom = lm[0] - 2.0 * lm[1] + lm[2]
+                    if abs(denom) > 1e-12:
+                        delta = 0.5 * (lm[0] - lm[2]) / denom
+                        f0_hz = float(
+                            (sub_bin_max + float(np.clip(delta, -0.5, 0.5))) * sr / n_fft
+                        )
+            else:
+                f0_hz = 0.0
 
             # Envelope from sub_signal magnitude (smooth between frames)
             sub_env = np.abs(sub_signal)

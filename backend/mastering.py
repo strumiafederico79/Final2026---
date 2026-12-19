@@ -295,6 +295,12 @@ def _report(cb, pct: float, stage: str) -> None:
         pass
 
 DEFAULT_DSP_OVERSAMPLE = 4
+
+# Constantes de tiempo para convergencia del attack del limiter: una rampa
+# exponencial llega al 99.9% de su target en ~7·tau. La ventana de detección
+# del limiter se amplía en 7·attack_ms para que la rampa converja antes de
+# que llegue el pico (brickwall con attack suave; ver limiter()).
+_ATTACK_SETTLE_TAU = 7.0
 OVERSAMPLING_MODES = {"off": 1, "draft": 1, "fast": 2, "quality": 4, "ultra": 8}
 
 def resolve_oversample(mode: str | int | None = "quality") -> int:
@@ -834,21 +840,36 @@ if HAS_NUMBA:
         return gr
 
     @nb.jit(nopython=True, cache=False, fastmath=True, nogil=True)
-    def _limiter_gain_numba(instant_gain: np.ndarray, release_coef: float) -> np.ndarray:
+    def _limiter_gain_numba(instant_gain: np.ndarray, release_coef: float,
+                            attack_coef: float, prev_init: float) -> tuple:
         n = len(instant_gain)
         smoothed = np.empty(n, dtype=np.float64)
-        prev = 1.0
+        if n == 0:
+            return smoothed, prev_init
+        # prev_init (FIX informe DSP agente 2 — estado cross-chunk): el caller
+        # resuelve el valor inicial — el target instantáneo del primer sample
+        # (ig[0], comportamiento legacy) o el estado `prev` llevado del chunk
+        # anterior vía `state` cuando el limiter corre por bloques (streaming).
+        prev = prev_init
         for i in range(n):
             g = instant_gain[i]
             # Denormal flush (CC-1): zero sub-audible gain state.
             if abs(prev) < 1e-40:
                 prev = 0.0
             if g < prev:
-                prev = g
+                # Attack con ballistics (FIX informe DSP): antes el attack era
+                # instantáneo (prev = g), lo que sobre material de graves
+                # (periodo 20-50 ms) hacía que la ganancia saltara dentro de
+                # CADA ciclo de la detección → distorsión AM/Flutter en el
+                # bajo. attack_ms suaviza la bajada; la ventana de detección
+                # ampliada (lookahead + 7·attack) sostiene el target el
+                # tiempo suficiente para que la rampa converja antes de que
+                # llegue el pico → el techo sigue siendo brickwall.
+                prev = attack_coef * prev + (1.0 - attack_coef) * g
             else:
                 prev = release_coef * prev + (1.0 - release_coef) * g
             smoothed[i] = prev
-        return smoothed
+        return smoothed, prev
 
 def _apply_lookahead_shift(gr: np.ndarray, look_samples: int) -> np.ndarray:
     """Adelanta la curva de ganancia `look_samples` muestras.
@@ -1301,6 +1322,14 @@ def eq_low_pass(audio: np.ndarray, sr: int, cutoff_hz: float = 18000.0) -> np.nd
         return sosfiltfilt(sos, audio)
     return np.stack([sosfiltfilt(sos, ch) for ch in audio])
 
+# Pendiente del shelf según el RBJ Audio EQ Cookbook: S=1 es el estándar
+# ("máxima pendiente sin overshoot"). alpha = sin(w0)/2 · sqrt[(A + 1/A)(1/S − 1) + 2].
+# Con S=1 el término (1/S − 1) es 0 — es CORRECTO, no un colapso de la fórmula
+# (el "BUGFIX" anterior lo reemplazaba por 1.0, lo que equivale a S=0.5: un
+# shelf con la mitad de pendiente, que a f0 no llega al medio-gain y desvía
+# el boost/cut real del pedido por la UI/matching).
+_SHELF_SLOPE_S = 1.0
+
 def eq_high_shelf(audio: np.ndarray, sr: int,
                   cutoff_hz: float = 8000.0, gain_db: float = 2.0,
                   freq_hz: Optional[float] = None) -> np.ndarray:
@@ -1312,7 +1341,10 @@ def eq_high_shelf(audio: np.ndarray, sr: int,
     A = 10.0 ** (gain_db / 40.0)
     w0 = 2.0 * np.pi * cutoff_hz / sr
     cos_w0, sin_w0 = np.cos(w0), np.sin(w0)
-    alpha = sin_w0 / 2.0 * np.sqrt((A + 1.0 / A) * 1.0 + 2.0)  # BUGFIX: (1/1-1)=0 colapsaba la fórmula RBJ
+    # RBJ cookbook con S=_SHELF_SLOPE_S (ver comentario arriba): con S=1 esto
+    # se reduce a alpha = sin(w0)/2 · sqrt(2). Invariante verificable con
+    # sosfreqz: |H(f0)| = A (medio gain en dB) y |H(Nyquist)| = A² (gain total).
+    alpha = sin_w0 / 2.0 * np.sqrt((A + 1.0 / A) * (1.0 / _SHELF_SLOPE_S - 1.0) + 2.0)
     sqrtA = np.sqrt(A)
     b0 =  A * ((A + 1.0) + (A - 1.0) * cos_w0 + 2.0 * sqrtA * alpha)
     b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cos_w0)
@@ -1477,22 +1509,28 @@ def audio_clipper(audio: np.ndarray, sr: int,
     def process_channel(ch):
         driven = ch * drive
         if mode == "hard":
-            # 2x oversampling (U-6): hard-clip sin oversampling genera
-            # aliasing severo (las discontinuidades del clip producen
-            # armónicos infinitos que se doblan al sub-Nyquist). Se sube a
-            # 2x, se clipea, y se baja con el filtro anti-aliasing de
-            # resample_poly, que suaviza las esquinas clipeadas y elimina
-            # el aliasing. El soft mode (tanh) es un waveshaper suave whose
-            # contenido armónico decae naturalmente, así que no se le
-            # aplica oversampling (igual que antes). Round-trip
-            # resample_poly(x,2,1)→resample_poly(y,1,2) preserva el largo;
-            # el trim/pad es safety ante off-by-one. Nota: el pico del
-            # output queda algo por debajo de `ceiling` (el anti-alias
-            # redondea las esquinas) — esperable en un clipper
-            # oversampleado; el limitador posterior garantiza el true peak.
-            up = resample_poly(driven, 2, 1)
+            # Oversampling 4x (U-6, alineado con el limiter): hard-clip sin
+            # oversampling genera aliasing severo (las discontinuidades del
+            # clip producen armónicos infinitos que se doblan al sub-Nyquist).
+            # Con 2x los armónicos de 5º/7º orden de un clip a 44.1/48 kHz
+            # siguen plegándose (5×f0 puede superar Nyquist/2); 4x deja los
+            # productos de distorsión generados por el clip enteramente por
+            # encima del Nyquist de la señal original, y el filtro
+            # anti-aliasing de resample_poly los elimina al bajar. Se clipea
+            # a 4x, y se baja con el filtro anti-aliasing de resample_poly,
+            # que además suaviza las esquinas clipeadas. El soft mode (tanh)
+            # es un waveshaper suave whose contenido armónico decae
+            # naturalmente, así que no se le aplica oversampling (igual que
+            # antes). Round-trip resample_poly(x,4,1)→resample_poly(y,1,4)
+            # preserva el largo; el trim/pad es safety ante off-by-one.
+            # Nota: el pico del output queda algo por debajo de `ceiling`
+            # (el anti-alias redondea las esquinas) — esperable en un
+            # clipper oversampleado; el limitador posterior garantiza el
+            # true peak.
+            ovs = max(2, int(DEFAULT_DSP_OVERSAMPLE))
+            up = resample_poly(driven, ovs, 1)
             clipped = np.clip(up, -ceiling, ceiling)
-            down = resample_poly(clipped, 1, 2)
+            down = resample_poly(clipped, 1, ovs)
             if len(down) > len(ch):
                 down = down[:len(ch)]
             elif len(down) < len(ch):
@@ -1518,7 +1556,9 @@ def audio_clipper(audio: np.ndarray, sr: int,
 
 def limiter(audio: np.ndarray, sr: int,
             ceiling: float = 0.95, release_ms: float = 80.0,
-            lookahead_ms: float = 5.0, oversample: int = DEFAULT_DSP_OVERSAMPLE) -> np.ndarray:
+            lookahead_ms: float = 5.0, attack_ms: float = 0.0,
+            oversample: int = DEFAULT_DSP_OVERSAMPLE,
+            state: Optional[dict] = None) -> np.ndarray:
     """True Peak limiter brick-wall con lookahead, ganancia suavizada, oversampling
     y detección LINKEADA entre canales (estéreo).
 
@@ -1528,6 +1568,39 @@ def limiter(audio: np.ndarray, sr: int,
     esto "True Peak". Sin oversampling un -0.1 dBFS digital puede reproducirse
     en analógico como +0.5 dBFS o más, causando clipping en conversores DAC.
     Con oversampling 4x el margen de error se reduce a <0.01 dB típicamente.
+
+    attack_ms (FIX informe DSP): tiempo de ataque del seguidor de ganancia.
+    Antes el ataque era instantáneo (la ganancia saltaba al target de un
+    sample al otro). Sobre graves (un ciclo de 40 Hz dura 25 ms) el salto
+    dentro de cada ciclo de la detección modulaba la onda → distorsión AM
+    audible en el bajo. Con attack_ms > 0 la reducción entra como rampa
+    exponencial de constante attack_ms.
+
+    Brickwall con attack: la curva target ya se anuncia `lookahead_ms` antes
+    del pico; la rampa necesita ~7·attack_ms para converger al 99.9% del
+    target, así que la ventana de detección del max-filter se AMPLÍA a
+    `lookahead + 7·attack` (offline, latencia irrelevante): el target queda
+    anunciado el tiempo suficiente para que la rampa converja antes de que
+    llegue el pico → overshoot ≤ 0.1% del salto de ganancia (< 0.01 dB en
+    los peores casos de mastering). En el arranque del buffer la curva se
+    inicializa en el target instantáneo del primer sample (prev = ig[0]),
+    no en 1.0, para que un pico en los primeros samples tampoco produzca
+    overshoot. attack_ms=0.0 (default) restaura el comportamiento
+    instantáneo exacto de antes (ventana = lookahead, sin rampa).
+
+    state (FIX informe DSP agente 2 — TODO de largo plazo resuelto):
+    dict OPCIONAL mutado in-place para llevar el estado `prev` del seguidor
+    entre llamadas consecutivas sobre chunks contiguos (streaming). Claves:
+      - "prev" (out): estado del seguidor al final (o en el punto de
+        captura), listo para el siguiente chunk.
+      - "capture_back_samples" (in, default 0): samples a sr nativo hacia
+        ATRÁS desde el final en los que capturar el estado. Para streaming
+        con overlap de contexto: el chunk k+1 arranca a `overlap` del final
+        del chunk k (re-procesa esos samples como contexto), así que el
+        estado que necesita es el de esa posición, no el del final.
+    Sin estado previo válido (primer chunk) el comportamiento es EXACTAMENTE
+    el legacy (prev = ig[0]). Sin `state` (default) no hay ningún cambio
+    observable para los callers existentes.
 
     BUGFIX (corrimiento de imagen estéreo): antes cada canal calculaba su
     propia curva de ganancia de forma independiente. Si L pedía más
@@ -1539,10 +1612,34 @@ def limiter(audio: np.ndarray, sr: int,
     ganancia a ambos, preservando el panorama exactamente como estaba.
     """
     release_coef = float(np.exp(-1.0 / (sr * (release_ms / 1000.0) + 1e-9)))
-    lookahead_samples = max(1, int(sr * lookahead_ms / 1000.0))
+    # attack acotado a un rango sensato (un attack mayor agranda la ventana
+    # de detección 7:1 en samples — el costo del maximum_filter1d).
+    attack_ms = float(min(max(float(attack_ms), 0.0), 20.0))
+    if attack_ms > 0.0:
+        attack_coef = float(np.exp(-1.0 / (sr * (attack_ms / 1000.0) + 1e-9)))
+        # Ventana de detección ampliada: anuncia el target 7·attack antes
+        # para que la rampa converja (99.9%) antes de que llegue el pico.
+        lookahead_samples = max(
+            1, int(sr * (lookahead_ms + _ATTACK_SETTLE_TAU * attack_ms) / 1000.0)
+        )
+    else:
+        attack_coef = 0.0  # ataque instantáneo (comportamiento legacy)
+        lookahead_samples = max(1, int(sr * lookahead_ms / 1000.0))
     ovs = max(1, int(oversample))
 
-    def gain_curve(abs_signal):
+    # ── Estado cross-chunk (FIX informe DSP agente 2) ────────────────────
+    # Sin `state` o sin "prev" válido (primer chunk) → prev_init=None → el
+    # seguidor arranca en el target instantáneo del primer sample (legacy).
+    prev_init: Optional[float] = None
+    capture_back = 0
+    if state is not None:
+        capture_back = int(max(0, state.get("capture_back_samples", 0) or 0))
+        pv = state.get("prev")
+        if isinstance(pv, (int, float)) and np.isfinite(pv) and 0.0 < pv <= 1.0 + 1e-9:
+            prev_init = float(min(pv, 1.0))
+
+    def gain_curve(abs_signal, _prev_init, _capture_back):
+        """Devuelve (curva de ganancia a sr nativo, prev capturado para state)."""
         if ovs > 1:
             abs_up = resample_poly(abs_signal, ovs, 1)
             abs_up = np.abs(abs_up)
@@ -1565,17 +1662,34 @@ def limiter(audio: np.ndarray, sr: int,
             else:
                 abs_up_la = abs_up
             ig_up = np.minimum(1.0, ceiling / (abs_up_la + 1e-9)).astype(np.float64)
+            _pv0 = _prev_init if _prev_init is not None else (float(ig_up[0]) if ig_up.size else 1.0)
             if HAS_NUMBA:
-                smoothed_up = _limiter_gain_numba(ig_up, float(np.exp(-1.0 / (sr * ovs * (release_ms / 1000.0) + 1e-9))))
+                smoothed_up, _pv_final = _limiter_gain_numba(
+                    ig_up,
+                    float(np.exp(-1.0 / (sr * ovs * (release_ms / 1000.0) + 1e-9))),
+                    (float(np.exp(-1.0 / (sr * ovs * (attack_ms / 1000.0) + 1e-9)))
+                     if attack_ms > 0.0 else 0.0),
+                    _pv0,
+                )
             else:
                 rc = float(np.exp(-1.0 / (sr * ovs * (release_ms / 1000.0) + 1e-9)))
+                ac = float(np.exp(-1.0 / (sr * ovs * (attack_ms / 1000.0) + 1e-9))) if attack_ms > 0.0 else 0.0
                 n = len(ig_up)
                 smoothed_up = np.empty(n, dtype=np.float64)
-                prev = 1.0
+                prev = _pv0
                 for i in range(n):
                     g = ig_up[i]
-                    prev = g if g < prev else rc * prev + (1.0 - rc) * g
+                    if g < prev:
+                        prev = ac * prev + (1.0 - ac) * g
+                    else:
+                        prev = rc * prev + (1.0 - rc) * g
                     smoothed_up[i] = prev
+                _pv_final = prev
+            # Captura del estado para el siguiente chunk: `capture_back`
+            # samples a sr nativo hacia atrás = capture_back·ovs en el dominio
+            # oversampled en el que vive el seguidor.
+            idx_cap = len(smoothed_up) - 1 - _capture_back * ovs
+            prev_cap = float(smoothed_up[idx_cap]) if idx_cap >= 0 else float(_pv_final)
             smoothed_raw = resample_poly(smoothed_up, 1, ovs)
             n = len(abs_signal)
             if len(smoothed_raw) < n:
@@ -1585,7 +1699,7 @@ def limiter(audio: np.ndarray, sr: int,
                 smoothed_raw = np.pad(smoothed_raw, (0, n - len(smoothed_raw)), mode='edge')
             else:
                 smoothed_raw = smoothed_raw[:n]
-            return np.clip(smoothed_raw, 0.0, 1.0)
+            return np.clip(smoothed_raw, 0.0, 1.0), prev_cap
         else:
             abs_ch = np.abs(abs_signal)
             if lookahead_samples > 1:
@@ -1601,19 +1715,28 @@ def limiter(audio: np.ndarray, sr: int,
             else:
                 abs_ch_la = abs_ch
             ig = np.minimum(1.0, ceiling / (abs_ch_la + 1e-9)).astype(np.float64)
+            _pv0 = _prev_init if _prev_init is not None else (float(ig[0]) if ig.size else 1.0)
             if HAS_NUMBA:
-                return _limiter_gain_numba(ig, release_coef)
-            n = len(ig)
-            smoothed = np.empty(n, dtype=np.float64)
-            prev = 1.0
-            for i in range(n):
-                g = ig[i]
-                prev = g if g < prev else release_coef * prev + (1.0 - release_coef) * g
-                smoothed[i] = prev
-            return smoothed
+                smoothed, _pv_final = _limiter_gain_numba(ig, release_coef, attack_coef, _pv0)
+            else:
+                n = len(ig)
+                smoothed = np.empty(n, dtype=np.float64)
+                # Mismo init que _limiter_gain_numba: target del primer sample.
+                prev = _pv0
+                for i in range(n):
+                    g = ig[i]
+                    if g < prev:
+                        prev = attack_coef * prev + (1.0 - attack_coef) * g
+                    else:
+                        prev = release_coef * prev + (1.0 - release_coef) * g
+                    smoothed[i] = prev
+                _pv_final = prev
+            idx_cap = len(smoothed) - 1 - _capture_back
+            prev_cap = float(smoothed[idx_cap]) if idx_cap >= 0 else float(_pv_final)
+            return smoothed, prev_cap
 
     if audio.ndim == 1:
-        smoothed = gain_curve(audio)
+        smoothed, prev_cap = gain_curve(audio, prev_init, capture_back)
         out = audio * smoothed
     else:
         # Detección linkeada: se toma el máximo absoluto ENTRE canales en
@@ -1621,8 +1744,10 @@ def limiter(audio: np.ndarray, sr: int,
         # estéreo real) y esa única curva de ganancia se aplica a todos los
         # canales por igual, preservando el panorama.
         linked_peak = np.max(np.abs(audio), axis=0)
-        smoothed = gain_curve(linked_peak)
+        smoothed, prev_cap = gain_curve(linked_peak, prev_init, capture_back)
         out = audio * smoothed[np.newaxis, :]
+    if state is not None:
+        state["prev"] = prev_cap
     return out
 
 def mid_side_process(audio: np.ndarray,
@@ -1762,7 +1887,9 @@ def _design_high_shelf_sos(sr: int, freq: float, gain_db: float) -> np.ndarray:
     A = 10.0 ** (gain_db / 40.0)
     w0 = 2.0 * np.pi * freq / sr
     cos_w0, sin_w0 = np.cos(w0), np.sin(w0)
-    alpha = sin_w0 / 2.0 * np.sqrt((A + 1.0 / A) * 1.0 + 2.0)
+    # RBJ cookbook, S=_SHELF_SLOPE_S (=1): alpha = sin(w0)/2 · sqrt(2). El
+    # valor anterior sqrt(A + 1/A + 2) = (√A + 1/√A) equivale a S=0.5.
+    alpha = sin_w0 / 2.0 * np.sqrt((A + 1.0 / A) * (1.0 / _SHELF_SLOPE_S - 1.0) + 2.0)
     sqrtA = np.sqrt(A)
     b0 =  A * ((A + 1.0) + (A - 1.0) * cos_w0 + 2.0 * sqrtA * alpha)
     b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cos_w0)
@@ -1776,7 +1903,9 @@ def _design_low_shelf_sos(sr: int, freq: float, gain_db: float) -> np.ndarray:
     A = 10.0 ** (gain_db / 40.0)
     w0 = 2.0 * np.pi * freq / sr
     cos_w0, sin_w0 = np.cos(w0), np.sin(w0)
-    alpha = sin_w0 / 2.0 * np.sqrt((A + 1.0 / A) * 1.0 + 2.0)
+    # RBJ cookbook, S=_SHELF_SLOPE_S (=1): alpha = sin(w0)/2 · sqrt(2). El
+    # valor anterior sqrt(A + 1/A + 2) = (√A + 1/√A) equivale a S=0.5.
+    alpha = sin_w0 / 2.0 * np.sqrt((A + 1.0 / A) * (1.0 / _SHELF_SLOPE_S - 1.0) + 2.0)
     sqrtA = np.sqrt(A)
     b0 =    A * ((A + 1.0) - (A - 1.0) * cos_w0 + 2.0 * sqrtA * alpha)
     b1 =  2.0 * A * ((A - 1.0) - (A + 1.0) * cos_w0)
@@ -1813,9 +1942,12 @@ def linear_phase_eq(audio: np.ndarray, sr: int, bands: list, num_taps: Optional[
         {"type": "peak", "freq": 100.0, "gain_db": 2.0, "q": 1.0}
         {"type": "high_shelf", "freq": 8000.0, "gain_db": 2.0}
         {"type": "low_shelf",  "freq": 100.0,  "gain_db": 2.0}
-    Se combinan TODAS las bandas en una sola curva de magnitud (suma en dB),
-    y de ahí se diseña UN solo FIR (firwin2) — evita cascadear N filtros y
-    acumular N delays/errores de diseño por separado.
+    Se combinan TODAS las bandas en una sola curva de magnitud (suma en dB —
+    que es EXACTAMENTE la magnitud de cascadear los IIR: |H1·H2·…| suma en dB;
+    la combinación no es una aproximación). La única aproximación es el ajuste
+    del FIR firwin2 a esa curva combinada (y el pre-ringing acotado del FIR),
+    a cambio de delay de grupo constante: fase lineal exacta donde la cascada
+    IIR tendría la suma de fases no lineales de cada etapa.
     """
     bands = [b for b in (bands or []) if b.get("gain_db", 0.0) != 0.0]
     if not bands:
@@ -2592,15 +2724,38 @@ def noise_reduction(
             # logueado el motivo. Sigue siendo válido en el server cloud
             # (Ubuntu 26.04) aunque ya no haya que lidiar con Windows 7.
             logger.warning(f"noise_reduction: noisereduce falló ({type(e).__name__}: {e}), usando fallback manual con scipy")
-            # Fallback: sustracción espectral manual con scipy
+            # Fallback: reducción espectral con scipy — Wiener gain + floor
+            # adaptativo (FIX informe DSP). La sustracción pura anterior,
+            # max(mag − noise·strength, 0), produce "musical noise": bins
+            # que caen apenas por encima/abajo del perfil de ruido sobreviven
+            # al azar frame a frame → birdies aislados. El Wiener gain en
+            # potencia G = ξ/(1+ξ) con ξ = |X|²/N es el estimador MMSE: la
+            # transición es suave alrededor del umbral y un bin ruidoso se
+            # atenúa en proporción a su SNR local, no con un corte duro.
             from scipy.signal import istft, stft
             n_fft = 2048
             hop = n_fft // 4
             _, _, Zxx = stft(ch, fs=sr, nperseg=n_fft, noverlap=n_fft - hop)
-            noise_profile = np.mean(np.abs(Zxx[:, :max(1, noise_samples // hop)]), axis=1, keepdims=True)
+            noise_frames = max(1, noise_samples // hop)
+            # Perfil de ruido en POTENCIA (media de |Zxx|² de los frames de
+            # muestra): el Wiener opera en potencia, no en magnitud.
+            noise_pow = np.mean(np.abs(Zxx[:, :noise_frames]) ** 2, axis=1, keepdims=True)
             mag = np.abs(Zxx)
             phase = np.angle(Zxx)
-            mag_reduced = np.maximum(mag - noise_profile * strength, 0.0)
+            snr = (mag ** 2) / (noise_pow + 1e-12)
+            gain = snr / (snr + 1.0)
+            # Floor adaptativo: la atenuación máxima por bin escala con
+            # strength (a strength=1 → −40 dB). Sin el floor, un bin con SNR
+            # ≈ 0 se anula del todo y su vecino no → silencio "agujereado"
+            # (la firma del musical noise). Con el floor el residuo queda
+            # como un ruido natural por debajo del perfil estimado.
+            floor = 10.0 ** (-2.0 * strength)  # strength=1.0 → 10⁻² = −40 dB
+            gain = np.maximum(gain, floor)
+            # Semántica prop_decrease de noisereduce: strength interpola
+            # entre identidad (0.0 = sin reducción) y el Wiener completo
+            # (1.0), así el knob se comporta igual que la librería.
+            gain = 1.0 - strength * (1.0 - gain)
+            mag_reduced = mag * gain
             _, recovered = istft(mag_reduced * np.exp(1j * phase), fs=sr, nperseg=n_fft, noverlap=n_fft - hop)
             # Recortar o padear para preservar longitud exacta
             if len(recovered) >= len(ch):
@@ -4027,6 +4182,11 @@ def apply_mastering_chain(
     limiter_ceiling: float = 0.95,
     limiter_bypass: bool = False,
     limiter_release_ms: float = 80.0,
+    # Estado cross-chunk del limiter (FIX informe DSP agente 2): dict mutado
+    # in-place por limiter() — {"prev", "capture_back_samples"}. El streaming
+    # lo crea por generador para que el release del seguidor continúe entre
+    # chunks en vez de resetearse. None (default) = comportamiento anterior.
+    limiter_state: Optional[dict] = None,
     eq_mode: str = "iir",              # "iir" (zero-phase, actual) | "linear_phase" (FIR)
     linear_phase_taps: int = 2049,
     low_end_mono_freq: float = 120.0,
@@ -4506,8 +4666,15 @@ def apply_mastering_chain(
     if limiter_bypass:
         limiter_meters = {"bypass": True, "gr_db": 0.0}
     else:
+        # attack_ms=1.0 (FIX informe DSP): ataque suavizado del seguidor para
+        # evitar la distorsión AM que el salto instantáneo de ganancia produce
+        # en graves. La ventana de detección se amplía sola (lookahead+7·attack
+        # = 12 ms) para mantener el techo brickwall — offline, sin costo de
+        # latencia. Ver limiter() para el análisis completo.
+        # limiter_state (FIX informe DSP agente 2): dict in-place para que el
+        # streaming lleve el release del seguidor entre chunks. None = legacy.
         audio = limiter(audio, sr, ceiling=limiter_ceiling, release_ms=limiter_release_ms, lookahead_ms=5.0,
-                        oversample=ovs)
+                        attack_ms=1.0, oversample=ovs, state=limiter_state)
         limiter_meters = {"bypass": False, "gr_db": 0.0}
 
 
@@ -7686,7 +7853,9 @@ def process_audio_with_reference(
     # suenan bien en estéreo pero colapsan en mono (radio, parlantes chicos).
     # Se mide la correlación (var(M)-var(S))/(var(M)+var(S)) antes y después:
     # si degrada, el reporte lo dice (antes el flag era decorativo).
-    translation_meta = {"applied": bool(premium_translation_check), "degraded": False}
+    # FIX lint (mypy): la inferencia tomaba el dict como dict[str, bool] por
+    # los primeros valores y rechazaba los float de rho_before/rho_after.
+    translation_meta: dict = {"applied": bool(premium_translation_check), "degraded": False}
     if premium_translation_check and audio.ndim == 2 and audio.shape[0] == 2:
         _rho_after = stereo_mono_rho(audio)
         translation_meta["rho_before"] = round(_translation_rho_before, 3)
