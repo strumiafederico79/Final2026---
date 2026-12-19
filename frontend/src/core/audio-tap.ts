@@ -136,16 +136,23 @@ export function ensureAudioTap(candidate?: AudioNode | HTMLAudioElement): AudioT
   try { source.connect(splitter); } catch { /* ignore */ }
 
   // Main stereo analysers (2048 FFT).
+  // FIX (informe DSP agente 3): maxDecibels era -6 → en getByteFrequencyData
+  // todo contenido por encima de -6 dBFS satura a 255: un master caliente
+  // (true peak ≈ -0.1 dBFS, lo NORMAL después del limiter) mostraba el
+  // espectro "recortado" arriba. Con 0 dBFS de techo, el rango 0..255 mapea
+  // [-90, 0] dBFS con headroom completo. Los visualizadores consumen los
+  // bytes como intensidad relativa (/255), sin conversiones dB hardcodeadas,
+  // así que el cambio es puramente un remap del display.
   const analyserL = ctx.createAnalyser();
   analyserL.fftSize = 2048;
   analyserL.smoothingTimeConstant = 0;
   analyserL.minDecibels = -90;
-  analyserL.maxDecibels = -6;
+  analyserL.maxDecibels = 0;
   const analyserR = ctx.createAnalyser();
   analyserR.fftSize = 2048;
   analyserR.smoothingTimeConstant = 0;
   analyserR.minDecibels = -90;
-  analyserR.maxDecibels = -6;
+  analyserR.maxDecibels = 0;
   try { splitter.connect(analyserL, 0); } catch { /* ignore */ }
   try { splitter.connect(analyserR, 1); } catch { /* ignore */ }
 
@@ -154,12 +161,12 @@ export function ensureAudioTap(candidate?: AudioNode | HTMLAudioElement): AudioT
   analyserGonioL.fftSize = 1024;
   analyserGonioL.smoothingTimeConstant = 0;
   analyserGonioL.minDecibels = -90;
-  analyserGonioL.maxDecibels = -6;
+  analyserGonioL.maxDecibels = 0;
   const analyserGonioR = ctx.createAnalyser();
   analyserGonioR.fftSize = 1024;
   analyserGonioR.smoothingTimeConstant = 0;
   analyserGonioR.minDecibels = -90;
-  analyserGonioR.maxDecibels = -6;
+  analyserGonioR.maxDecibels = 0;
   try { splitter.connect(analyserGonioL, 0); } catch { /* ignore */ }
   try { splitter.connect(analyserGonioR, 1); } catch { /* ignore */ }
 
@@ -168,14 +175,14 @@ export function ensureAudioTap(candidate?: AudioNode | HTMLAudioElement): AudioT
   analyserWaterfall.fftSize = 2048;
   analyserWaterfall.smoothingTimeConstant = 0.65;
   analyserWaterfall.minDecibels = -90;
-  analyserWaterfall.maxDecibels = -6;
+  analyserWaterfall.maxDecibels = 0;
   try { splitter.connect(analyserWaterfall, 0); } catch { /* ignore */ }
 
   const analyserAurora = ctx.createAnalyser();
   analyserAurora.fftSize = 2048;
   analyserAurora.smoothingTimeConstant = 0.78;
   analyserAurora.minDecibels = -90;
-  analyserAurora.maxDecibels = -6;
+  analyserAurora.maxDecibels = 0;
   try { splitter.connect(analyserAurora, 0); } catch { /* ignore */ }
 
   const bandAnalysers: AnalyserNode[][] = [];
@@ -195,12 +202,12 @@ export function ensureAudioTap(candidate?: AudioNode | HTMLAudioElement): AudioT
     aL.fftSize = 512;
     aL.smoothingTimeConstant = 0;
     aL.minDecibels = -90;
-    aL.maxDecibels = -6;
+    aL.maxDecibels = 0;
     const aR = ctx.createAnalyser();
     aR.fftSize = 512;
     aR.smoothingTimeConstant = 0;
     aR.minDecibels = -90;
-    aR.maxDecibels = -6;
+    aR.maxDecibels = 0;
     try { fL.connect(aL); } catch { /* ignore */ }
     try { fR.connect(aR); } catch { /* ignore */ }
     bandAnalysers.push([aL, aR]);

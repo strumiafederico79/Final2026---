@@ -25,6 +25,12 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+# Tolerancia de segmentación de la curva de pitch: centros consecutivos con
+# rango ≤ 1 cent forman UN segmento (una "nota sostenida") que se procesa con
+# una sola pasada exacta de apply_pitch_shift. Ver
+# apply_time_varying_pitch_shift para el análisis completo.
+_SEGMENT_TOL_CENTS = 1.0
+
 
 # Pitch classes (C=0 ... B=11)
 SCALES = {
@@ -127,11 +133,24 @@ def detect_pitch_contour(
             indexes = np.argmax(magnitudes, axis=0)
             frame_idx = np.arange(magnitudes.shape[1])
             pitches_hz = pitches[indexes, frame_idx].astype(float)
-            confidence = magnitudes[indexes, frame_idx].astype(float)
+            selected_mag = magnitudes[indexes, frame_idx].astype(float)
 
-            max_conf = np.max(confidence) if confidence.size else 0.0
-            if max_conf > 0:
-                confidence /= max_conf
+            # FIX (informe DSP agente 3): la "confianza" era una normalización
+            # GLOBAL (dividir por el máx de TODO el track) → un frame con pitch
+            # nítido en un pasaje quedado recibía confianza ~0 y era descartado
+            # por confidence_threshold, aunque la nota fuera clara. Ahora se
+            # usa SALIENCIA POR FRAME: magnitud del pico elegido sobre la suma
+            # de magnitudes del propio frame. Un tono concentra la energía en
+            # pocos bins (saliencia alta); ruido blanco la reparte entre todos
+            # (saliencia ≈ 1/n_bins) — discrimina tono vs ruido dentro de cada
+            # frame, con la semántica 0..1 de la voiced probability de pYIN.
+            frame_sum = np.sum(magnitudes, axis=0)
+            confidence = np.where(
+                frame_sum > 0.0,
+                selected_mag / np.maximum(frame_sum, 1e-12),
+                0.0,
+            )
+            confidence = np.clip(confidence, 0.0, 1.0)
             pitches_hz[pitches_hz <= 0] = np.nan
 
             times = librosa.frames_to_time(
@@ -374,10 +393,29 @@ def apply_time_varying_pitch_shift(
     hop_length: int = 512,
     window_length: int = 4096,
 ) -> np.ndarray:
-    """Aplica una curva de pitch variable en el tiempo con overlap-add.
+    """Aplica una curva de pitch variable en el tiempo con UNA pasada exacta
+    por segmento (notas) y crossfades Hann periódicos sólo en los cambios.
 
-    Cada bloque recibe el shift correspondiente a su centro temporal y se
-    mezcla con ventanas Hann para reducir clicks entre bloques.
+    FIX (informe DSP agente 3, extendido por verificación con invariantes):
+    el OLA por bloques shift-eados INDEPENDIENTEMENTE con overlap denso
+    (hop=512/wl=2048, los defaults reales de PitchCorrectionProcessor)
+    reinicia la fase del phase vocoder en cada bloque; los resets suman
+    incoherentemente y el pitch de SALIDA se desvía mediblemente de la
+    curva pedida: +33 cents sobre un tono sostenido con +50 pedidos (y
+    −8 cents con wl=4096) — un corrector de pitch que cuantiza a la escala
+    no puede darse ese lujo: la corrección llega desviada en más de medio
+    semitono.
+
+    Diseño nuevo (el clásico de los correctores por bloques de notas):
+    1) Resamplear la curva de cents a la grilla de centros (como antes).
+    2) Segmentarla en runs (casi) constantes (rango ≤ _SEGMENT_TOL_CENTS):
+       las notas sostenidas — el caso de uso real de la cuantización.
+    3) Aplicar UN solo `apply_pitch_shift` de buffer entero por segmento
+       (phase vocoder SIN resets intermedios → pitch exacto en el tramo).
+    4) Crossfadear entre segmentos con rampas Hann periódicas
+       complementarias (suman exactamente 1.0), de 2·hop de ancho,
+       centradas en el cambio de nota. Los glides del smoothing quedan
+       como segmentos cortos con el shift mediano del tránsito.
     """
     if librosa is None:
         return _as_audio_array(audio).copy()
@@ -387,18 +425,18 @@ def apply_time_varying_pitch_shift(
         return audio.copy()
 
     n_samples = audio.shape[-1]
-    window_length = int(min(max(window_length, 1024), n_samples))
-    if window_length < 1024:
-        # Audio muy corto: no hay suficientes samples para overlap-add.
-        # Aplicar shift global como fallback (promedio de la curva).
+
+    # Audio muy corto: no hay lugar para segmentos ni crossfades; shift
+    # global con la mediana de la curva (mismo fallback que antes).
+    if n_samples < 1024:
         median_shift = float(np.nanmedian(shifts_cents)) if np.any(np.isfinite(shifts_cents)) else 0.0
-        logger.debug(f"Audio muy corto ({n_samples} samples); aplicando shift global de {median_shift:.1f} cents")
+        logger.debug(f"Audio muy corto ({n_samples} samples); shift global de {median_shift:.1f} cents")
         return apply_pitch_shift(audio, sr, median_shift)
 
-    if window_length % 2:
-        window_length -= 1
-    hop = max(256, min(int(hop_length * 2), window_length // 2))
-
+    # Grilla de centros: hop de análisis de la curva y también mitad del
+    # crossfade entre segmentos. La fórmula conserva el hop de producción
+    # anterior (512 con los defaults del processor).
+    hop = max(256, min(int(hop_length * 2), max(window_length // 4, 256)))
     centers = np.arange(0, n_samples, hop, dtype=int)
     center_times = centers / float(sr)
     block_shifts = _resample_shifts(
@@ -407,72 +445,87 @@ def apply_time_varying_pitch_shift(
         center_times,
     )
 
-    # Procesar una primera señal seca para conservar transitorios en los
-    # bloques donde el shift es prácticamente 0.
-    if np.nanmax(np.abs(block_shifts)) < 1.0:
+    if float(np.max(np.abs(block_shifts))) < 1.0:
         return audio.copy()
+
+    # ── 1. Segmentación greedy en runs de rango ≤ tol ─────────────────────
+    tol = _SEGMENT_TOL_CENTS
+    segments: list = []  # (i0, i1) índices de centros inclusivos
+    i0 = 0
+    seg_min = seg_max = float(block_shifts[0])
+    for i in range(1, len(block_shifts)):
+        lo = min(seg_min, float(block_shifts[i]))
+        hi = max(seg_max, float(block_shifts[i]))
+        if hi - lo > tol:
+            segments.append((i0, i - 1))
+            i0 = i
+            seg_min = seg_max = float(block_shifts[i])
+        else:
+            seg_min, seg_max = lo, hi
+    segments.append((i0, len(block_shifts) - 1))
+
+    # ── 2. Regiones en samples con overlap de 2·hop en cada frontera ─────
+    # Frontera k (entre segmento k y k+1) en el punto medio de los centros
+    # que rodean el cambio; la región k cubre [m_{k-1}-hop, m_k+hop) para
+    # que el crossfade de la frontera tenga contenido válido de ambos lados.
+    boundaries = []
+    for k in range(len(segments) - 1):
+        last_center_of_k = centers[segments[k][1]]
+        first_center_of_next = centers[segments[k + 1][0]]
+        boundaries.append(int((last_center_of_k + first_center_of_next) // 2))
+
+    regions: list = []  # (s, e, shift_cents)
+    for k, (c0, c1) in enumerate(segments):
+        s = 0 if k == 0 else max(0, boundaries[k - 1] - hop)
+        e = n_samples if k == len(segments) - 1 else min(n_samples, boundaries[k] + hop)
+        if e <= s:
+            continue
+        seg_shift = float(np.median(block_shifts[c0:c1 + 1]))
+        regions.append((s, e, seg_shift))
+
+    # ── 3. Rampas Hann periódicas complementarias ─────────────────────────
+    # hann_periódica(2n)[i] + hann_periódica(2n)[n+i] = 1 exacto → el
+    # crossfade suma 1.0 en toda la zona de solape (COLA exacto).
+    ramp: np.ndarray = np.hanning(2 * hop + 1)[:-1].astype(np.float32)
+    rising, falling = ramp[:hop], ramp[hop:]
 
     if audio.ndim == 1:
         out = np.zeros(n_samples, dtype=np.float32)
     else:
         out = np.zeros_like(audio, dtype=np.float32)
-
     weight = np.zeros(n_samples, dtype=np.float32)
-    window = np.hanning(window_length).astype(np.float32)
 
-    for center, shift in zip(centers, block_shifts):
-        center_i = int(center)
-        wl = int(window_length)
-        start = max(0, center_i - wl // 2)
-        end = min(n_samples, start + wl)
-        start = max(0, end - wl)
-        block_len = end - start
-
-        if block_len < 256:
-            continue
-
-        block = audio[..., start:end]
-        if abs(float(shift)) < 1.0:
-            shifted = block
+    for s, e, seg_shift in regions:
+        region_audio = audio[..., s:e]
+        if abs(seg_shift) < 1.0:
+            shifted = region_audio
         else:
             shifted = apply_pitch_shift(
-                block,
-                sr,
-                float(shift),
-                n_fft=min(2048, block_len),
+                region_audio, sr, seg_shift,
+                n_fft=min(2048, e - s),
             )
-
-        local_window = window[:block_len]
+        w = np.ones(e - s, dtype=np.float32)
+        if s > 0:
+            w[:hop] = rising
+        if e < n_samples:
+            w[-hop:] = falling
         if audio.ndim == 1:
-            out[start:end] += shifted.astype(np.float32) * local_window
+            out[s:e] += shifted.astype(np.float32) * w
         else:
-            out[..., start:end] += shifted.astype(np.float32) * local_window
+            out[..., s:e] += shifted.astype(np.float32) * w[np.newaxis, :]
+        weight[s:e] += w
 
-        weight[start:end] += local_window
-
-    # Evita división por cero en los extremos y conserva audio original donde
-    # un bloque no pudo procesarse.
-    # BUGFIX: para estéreo, weight es 1D (n_samples,); sin newaxis,
-    # NumPy hace broadcast correcto con (n_channels, n_samples).
+    # Normalización por peso (COLA exacto en las zonas de fade; 1.0 en los
+    # interiores). Donde el peso quedó ~0 (no debería ocurrir: las regiones
+    # tapan todo el buffer) se conserva el audio original.
     weight_mask = weight > 1e-6
-    if audio.ndim == 1:
-        processed = np.divide(
-            out,
-            np.maximum(weight, 1e-6),
-            out=np.zeros_like(out),
-            where=weight_mask,
-        )
-        processed = np.where(weight_mask, processed, audio)
-    else:
-        # Para multicanal, weight_mask se expande automáticamente
-        processed = np.divide(
-            out,
-            np.maximum(weight, 1e-6),
-            out=np.zeros_like(out),
-            where=weight_mask,
-        )
-        processed = np.where(weight_mask, processed, audio)
-
+    processed = np.divide(
+        out,
+        np.maximum(weight, 1e-6),
+        out=np.zeros_like(out),
+        where=weight_mask,
+    )
+    processed = np.where(weight_mask, processed, audio)
     return processed.astype(audio.dtype, copy=False)
 
 

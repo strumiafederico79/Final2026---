@@ -53,12 +53,39 @@ def _to_mono(stem_audio: np.ndarray) -> np.ndarray:
     return a
 
 
-def _band_energy_profile(mono: np.ndarray, sr: int) -> tuple:
-    """Devuelve {banda: fracción de energía total} usando Welch PSD."""
-    if mono.size < 256:
+def _band_energy_profile(audio: np.ndarray, sr: int) -> tuple:
+    """Devuelve {banda: fracción de energía total} usando Welch PSD.
+
+    FIX (informe DSP agente 3): antes se pasaba el mono-sum (mean de canales),
+    que CANCELA material en antifase (stereo ancho / Haas): un stem con L=-R
+    quedaba "vacío" en el perfil espectral y las colisiones de masking no se
+    detectaban — el mismo bug que ya se había fixeado para peak/rms en
+    analyze_stem pero quedó vivo en ESTE camino. Ahora se computa el PSD por
+    canal y se toma el MÁXIMO por bin entre canales: el contenido estéreo
+    sobrevive a la agregación. Para mono es idéntico a antes.
+
+    FIX welch explícito (informe agente 3): `detrend="constant"` (remueve DC,
+    para que el bin 0 no contamine la banda más grave) y `window="hann"` se
+    fijan explícitamente — son los defaults de scipy HOY, pero dejarlos
+    implícitos rompería silenciosamente la fracción de energía por banda si
+    el default cambiara en una versión futura.
+    """
+    a = np.asarray(audio, dtype=np.float32)
+    if a.shape[-1] < 256:
         return {b: 0.0 for b in CRITICAL_BANDS}, np.array([]), np.array([])
-    nperseg = min(8192, mono.size)
-    freqs, psd = welch(mono, fs=sr, nperseg=nperseg)
+    nperseg = min(8192, a.shape[-1])
+    psd: np.ndarray = np.array([])
+    freqs: np.ndarray = np.array([])
+    if a.ndim == 2 and a.shape[0] > 1:
+        for ch in a:
+            freqs, p_ch = welch(ch, fs=sr, nperseg=nperseg,
+                                window="hann", detrend="constant")
+            # Máx por bin entre canales: conserva material en antifase.
+            psd = p_ch if psd.size == 0 else np.maximum(psd, p_ch)
+    else:
+        mono = a[0] if a.ndim == 2 else a
+        freqs, psd = welch(mono, fs=sr, nperseg=nperseg,
+                           window="hann", detrend="constant")
     total = float(np.sum(psd)) + 1e-12
     profile = {}
     for band, (lo, hi) in CRITICAL_BANDS.items():
@@ -75,12 +102,31 @@ def _dominant_freq(freqs: np.ndarray, psd: np.ndarray, lo: float, hi: float) -> 
     return float(freqs[mask][idx])
 
 
-def _low_band_envelope(mono: np.ndarray, sr: int, lo=30, hi=250, hop=512) -> np.ndarray:
+def _low_band_envelope(audio: np.ndarray, sr: int, lo=30, hi=250, hop=512) -> np.ndarray:
     """Envolvente RMS de la banda baja, para medir coincidencia rítmica (kick vs bajo).
 
     Se downsamplea antes de filtrar: la banda de interés (30-250 Hz) no
     necesita más que ~1kHz de sample rate, y correr filtfilt sobre el sr
-    original (44.1/48kHz) es ~10x más caro sin ninguna ganancia real."""
+    original (44.1/48kHz) es ~10x más caro sin ninguna ganancia real.
+
+    FIX (informe DSP agente 3): acepta 1D o [channels, samples]. Para estéreo
+    se calcula la envolvente POR CANAL y se combina como potencia SUMADA
+    (sqrt(env_L² + env_R²)) en vez del mono-sum — sobrevive material en
+    antifase. Para mono es idéntico a antes.
+    """
+    a = np.asarray(audio, dtype=np.float32)
+    if a.ndim == 2 and a.shape[0] > 1:
+        envs = [_low_band_envelope(a[ch_idx], sr, lo=lo, hi=hi, hop=hop)
+                for ch_idx in range(a.shape[0])]
+        n = min(len(e) for e in envs)
+        if n == 0:
+            return np.zeros(0, dtype=np.float32)
+        combined: np.ndarray = envs[0][:n] ** 2
+        for e in envs[1:]:
+            combined = combined + e[:n] ** 2
+        return np.sqrt(combined)
+
+    mono = a
     target_sr = 2000
     if sr > target_sr:
         from math import gcd
@@ -125,13 +171,16 @@ def analyze_stem(name: str, stem_audio: np.ndarray, sr: int, lufs_fn=None) -> di
     # pese a tener los canales a tope. peak = máximo entre canales (estándar),
     # rms = potencia total (todos los canales). Para mono idéntico a antes.
     trimmed = _trim_for_analysis(np.asarray(stem_audio, dtype=np.float32), sr)
-    mono = trimmed.mean(axis=0) if trimmed.ndim == 2 else trimmed  # perfil espectral
+    mono = trimmed.mean(axis=0) if trimmed.ndim == 2 else trimmed  # fallback LUFS mono
     peak = float(np.max(np.abs(trimmed))) if trimmed.size else 0.0
     rms = float(np.sqrt(np.mean(trimmed ** 2))) if trimmed.size else 0.0
     peak_db = 20.0 * np.log10(peak + 1e-9) if peak > 0 else -120.0
     rms_db = 20.0 * np.log10(rms + 1e-9) if rms > 0 else -120.0
 
-    profile, freqs, psd = _band_energy_profile(mono, sr)
+    # FIX (informe DSP agente 3): el perfil espectral se calcula sobre el stem
+    # MULTICANAL (no sobre el mono-sum) — _band_energy_profile ahora agrega
+    # por canal con máx por bin, conservando material en antifase.
+    profile, freqs, psd = _band_energy_profile(trimmed, sr)
     dominant_band = max(profile, key=profile.get) if profile else None
 
     lufs = None
@@ -158,7 +207,14 @@ def detect_masking(stems: dict, sr: int) -> list:
     stems: {name: np.ndarray}. Devuelve lista de recomendaciones estructuradas:
     [{"stems":[a,b], "type":..., "band_hz":[lo,hi], "score":.., "message": "..."}]
     """
-    mono_stems = {name: _trim_for_analysis(_to_mono(a), sr) for name, a in stems.items() if not _is_silent(a)}
+    # FIX (informe DSP agente 3): los stems ya NO se colapsan a mono-sum para
+    # el análisis — _band_energy_profile (máx por bin entre canales) y
+    # _low_band_envelope (potencia sumada por canal) conservan el material en
+    # antifase que el mean de canales cancelaba. La clave se sigue llamando
+    # mono_stems para no romper a _check_kick_bass, pero ahora lleva el stem
+    # completo (1D o 2D).
+    mono_stems = {name: _trim_for_analysis(np.asarray(a, dtype=np.float32), sr)
+                  for name, a in stems.items() if not _is_silent(a)}
     if len(mono_stems) < 2:
         return []
 
@@ -211,10 +267,16 @@ def detect_masking(stems: dict, sr: int) -> list:
 
 
 def _is_silent(stem_audio: np.ndarray) -> bool:
-    mono = _to_mono(stem_audio)
-    if mono.size == 0:
+    # FIX (informe DSP agente 3): RMS por canal MÁXIMO en vez del mono-sum.
+    # Un stem con L=-R tiene ambos canales a tope pero mono-sum ≈ 0 → antes
+    # se lo filtraba como "silencio" y ni entraba al análisis de masking.
+    a = np.asarray(stem_audio, dtype=np.float32)
+    if a.size == 0:
         return True
-    rms = np.sqrt(np.mean(mono ** 2))
+    if a.ndim == 2 and a.shape[0] > 1:
+        rms = max(float(np.sqrt(np.mean(ch ** 2))) for ch in a)
+    else:
+        rms = float(np.sqrt(np.mean(a ** 2)))
     return (20.0 * np.log10(rms + 1e-9)) < -55.0
 
 
