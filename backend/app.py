@@ -58,6 +58,7 @@ try:
     from .routers import (
         create_advanced_dsp_router,
         create_ai_router,
+        create_album_router,
         create_analysis_router,
         create_audio_router,
         create_auth_router,
@@ -84,6 +85,7 @@ except ImportError:  # pragma: no cover - fallback for direct script execution
     from routers import (
         create_advanced_dsp_router,
         create_ai_router,
+        create_album_router,
         create_analysis_router,
         create_audio_router,
         create_auth_router,
@@ -869,6 +871,14 @@ app.include_router(create_library_router(
 app.include_router(create_reference_library_router(
     reference_library_module=ref_lib,
     reference_library_dir=REFERENCE_LIBRARY_DIR,
+    current_user_dependency=get_current_user,
+), dependencies=[Depends(get_current_user)])
+# Modo Álbum/EP (recomendación LANDR-gap #3): consistencia de loudness entre
+# pistas de la librería — plan + render nivelado en PROCESSED_DIR.
+app.include_router(create_album_router(
+    library_module=library,
+    library_dir=LIBRARY_DIR,
+    processed_dir=PROCESSED_DIR,
     current_user_dependency=get_current_user,
 ), dependencies=[Depends(get_current_user)])
 # dashboard mezcla un GET normal con un WebSocket — el WS no puede llevar

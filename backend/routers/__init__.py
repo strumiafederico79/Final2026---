@@ -1,6 +1,7 @@
 """FastAPI routers for the Audio Mastering API."""
 
 from .ai import create_ai_router
+from .album import create_album_router
 from .analysis import create_analysis_router
 from .audio import create_audio_router
 from .auth import create_auth_router
@@ -13,6 +14,7 @@ from .reference_library import create_reference_library_router
 
 __all__ = [
     "create_ai_router",
+    "create_album_router",
     "create_analysis_router",
     "create_auth_router",
     "create_dashboard_router",
